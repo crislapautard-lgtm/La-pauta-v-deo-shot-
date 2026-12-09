@@ -1,3 +1,5 @@
+import * as vision from '@mediapipe/tasks-vision';
+
 const TAU = Math.PI * 2;
 const maskCache = new WeakMap();
 
@@ -180,12 +182,13 @@ export function detectFaceAndPose(vision,image){
 }
 
 export async function loadVision(){
-  const vision=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm');
-  const files=await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  const assetBase = `${import.meta.env.BASE_URL}models/`;
+  const wasmBase = `${import.meta.env.BASE_URL}mediapipe/wasm`;
+  const files=await vision.FilesetResolver.forVisionTasks(wasmBase);
   const [face,pose,segmenter]=await Promise.all([
-    vision.FaceLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'},runningMode:'IMAGE',numFaces:1}),
-    vision.PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'},runningMode:'IMAGE',numPoses:1}),
-    vision.ImageSegmenter.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite'},runningMode:'IMAGE',outputCategoryMask:false,outputConfidenceMasks:true})
+    vision.FaceLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:`${assetBase}face_landmarker.task`},runningMode:'IMAGE',numFaces:1}),
+    vision.PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:`${assetBase}pose_landmarker_lite.task`},runningMode:'IMAGE',numPoses:1}),
+    vision.ImageSegmenter.createFromOptions(files,{baseOptions:{modelAssetPath:`${assetBase}selfie_segmenter.tflite`},runningMode:'IMAGE',outputCategoryMask:false,outputConfidenceMasks:true})
   ]);
   return{face,pose,segmenter};
 }
