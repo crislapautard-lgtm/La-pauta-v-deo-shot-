@@ -5,11 +5,11 @@ const FORMATS = {
   '16:9': { label: '16:9 horizontal', width: 1280, height: 720 },
 };
 const ALLOWED_COUNTS = [2, 3, 6];
-const MIN_SHOT_SECONDS = 5;
-const LINE_GAP = 0.35;
-const CHUNK_GAP = 0.12;
-const SHOT_PAD = 0.5;
-const FADE = 0.45;
+const MIN_SHOT_SECONDS = 2.5;
+const LINE_GAP = 0.15;
+const CHUNK_GAP = 0.05;
+const SHOT_PAD = 0.2;
+const TRANSITION = 0.22;
 const FPS = 30;
 
 // Voces de Puter.js (Amazon Polly). Si la voz "neural" falla, prueba la siguiente de la lista.
@@ -175,27 +175,56 @@ function peakOf(buffer) {
   return peak || 1;
 }
 
-function drawCover(ctx, image, w, h, zoom, dx, dy, rotation) {
+// Dibuja la foto llenando el cuadro y hace el zoom hacia un punto de enfoque (anchorY = altura de la cara, 0 a 1).
+function drawCover(ctx, image, w, h, zoom, dx, dy, rotation, anchorY = 0.5) {
+  const base = Math.max(w / image.width, h / image.height);
+  const iw = image.width * base;
+  const ih = image.height * base;
+  const ax = w / 2;
+  const ay = h * anchorY;
   ctx.save();
-  ctx.translate(w / 2 + dx, h / 2 + dy);
+  ctx.translate(ax + dx, ay + dy);
   if (rotation) ctx.rotate(rotation);
-  const scale = Math.max(w / image.width, h / image.height) * zoom;
-  const iw = image.width * scale;
-  const ih = image.height * scale;
-  ctx.drawImage(image, -iw / 2, -ih / 2, iw, ih);
+  ctx.scale(zoom, zoom);
+  ctx.drawImage(image, (w - iw) / 2 - ax, (h - ih) / 2 - ay, iw, ih);
   ctx.restore();
 }
 
-function wrapText(ctx, text, maxWidth) {
-  const lines = [];
-  let line = '';
-  for (const word of text.split(/\s+/)) {
-    const test = line ? `${line} ${word}` : word;
-    if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = word; } else line = test;
+// Fuerza de la voz a 60 muestras por segundo (0 a 1), para mover la imagen al ritmo de lo que se dice.
+function envelopeOf(buffer) {
+  const data = buffer.getChannelData(0);
+  const win = Math.max(1, Math.floor(buffer.sampleRate / 60));
+  const raw = new Float32Array(Math.ceil(data.length / win));
+  let max = 0;
+  for (let i = 0; i < raw.length; i += 1) {
+    const start = i * win;
+    const end = Math.min(data.length, start + win);
+    let sum = 0;
+    let n = 0;
+    for (let j = start; j < end; j += 4) { sum += data[j] * data[j]; n += 1; }
+    raw[i] = Math.sqrt(sum / Math.max(1, n));
+    if (raw[i] > max) max = raw[i];
   }
-  if (line) lines.push(line);
+  const out = new Float32Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) {
+    const smooth = ((raw[i - 1] || raw[i]) + raw[i] * 2 + (raw[i + 1] || raw[i])) / 4;
+    out[i] = max > 0 ? Math.min(1, smooth / max) : 0;
+  }
+  return out;
+}
+
+function wrapWords(ctx, text, maxWidth) {
+  const lines = [];
+  let line = [];
+  for (const word of text.split(/\s+/)) {
+    const test = [...line, word].join(' ');
+    if (ctx.measureText(test).width > maxWidth && line.length) { lines.push(line); line = [word]; } else line.push(word);
+  }
+  if (line.length) lines.push(line);
   return lines;
 }
+
+const easeOutBack = (t) => 1 + 2.9 * ((t - 1) ** 3) + 1.9 * ((t - 1) ** 2);
 
 function roundedRect(ctx, x, y, width, height, radius) {
   ctx.beginPath();
@@ -207,29 +236,51 @@ function roundedRect(ctx, x, y, width, height, radius) {
   ctx.closePath();
 }
 
-function drawCaption(ctx, w, h, item) {
-  const fontSize = Math.round(Math.min(w, h) * 0.048);
-  const pad = fontSize * 0.8;
-  ctx.font = `500 ${fontSize}px system-ui, sans-serif`;
-  const boxWidth = w * 0.88;
-  let lines = wrapText(ctx, item.text, boxWidth - pad * 2);
-  if (lines.length > 4) { lines = lines.slice(0, 4); lines[3] = `${lines[3]}…`; }
-  const lineHeight = fontSize * 1.3;
+// Subtítulo que "salta" al aparecer y resalta la palabra que se está diciendo.
+function drawCaption(ctx, w, h, item, age, progress) {
+  const color = CHARACTERS[item.voice].color;
+  const fontSize = Math.round(Math.min(w, h) * 0.056);
+  const pad = fontSize * 0.75;
+  ctx.font = `800 ${fontSize}px system-ui, sans-serif`;
+  const boxWidth = w * 0.9;
+  let lines = wrapWords(ctx, item.text, boxWidth - pad * 2);
+  if (lines.length > 4) lines = lines.slice(0, 4);
+  const lineHeight = fontSize * 1.25;
   const boxHeight = pad * 2 + fontSize * 1.2 + lines.length * lineHeight;
   const x = (w - boxWidth) / 2;
-  const y = h - boxHeight - (h > w ? h * 0.12 : h * 0.07);
-  ctx.fillStyle = 'rgba(12, 11, 16, 0.74)';
+  const y = h - boxHeight - (h > w ? h * 0.12 : h * 0.06);
+  const pop = age < 0.2 ? easeOutBack(Math.max(0, age) / 0.2) : 1;
+  const totalWords = lines.reduce((sum, line) => sum + line.length, 0);
+  const current = Math.min(totalWords - 1, Math.floor(Math.max(0, Math.min(1, progress)) * totalWords));
+
+  ctx.save();
+  ctx.translate(w / 2, y + boxHeight / 2);
+  ctx.scale(0.8 + 0.2 * pop, 0.8 + 0.2 * pop);
+  ctx.translate(-w / 2, -(y + boxHeight / 2));
+  ctx.globalAlpha = Math.min(1, 0.3 + Math.max(0, age) / 0.12);
+  ctx.fillStyle = 'rgba(12, 11, 16, 0.8)';
   roundedRect(ctx, x, y, boxWidth, boxHeight, fontSize * 0.6);
   ctx.fill();
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = CHARACTERS[item.voice].color;
-  ctx.font = `800 ${fontSize}px system-ui, sans-serif`;
+  ctx.fillStyle = color;
+  ctx.font = `900 ${fontSize}px system-ui, sans-serif`;
   ctx.fillText(item.voice, x + pad, y + pad + fontSize);
-  ctx.fillStyle = '#fff';
-  ctx.font = `500 ${fontSize}px system-ui, sans-serif`;
-  lines.forEach((line, index) => {
-    ctx.fillText(line, x + pad, y + pad + fontSize * 1.2 + (index + 1) * lineHeight - fontSize * 0.25);
+  ctx.font = `800 ${fontSize}px system-ui, sans-serif`;
+  const space = ctx.measureText(' ').width;
+  let wordIndex = 0;
+  lines.forEach((line, row) => {
+    let cursorX = x + pad;
+    const baseline = y + pad + fontSize * 1.2 + (row + 1) * lineHeight - fontSize * 0.25;
+    line.forEach((word) => {
+      if (wordIndex === current) ctx.fillStyle = color;
+      else if (wordIndex < current) ctx.fillStyle = '#fff';
+      else ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.fillText(word, cursorX, baseline);
+      cursorX += ctx.measureText(word).width + space;
+      wordIndex += 1;
+    });
   });
+  ctx.restore();
 }
 
 function App() {
@@ -318,7 +369,7 @@ function App() {
       const plan = [];
       for (let i = 0; i < count; i += 1) {
         const items = [];
-        let cursor = 0.3;
+        let cursor = 0.1;
         for (const line of parsed.shots[i]) {
           const character = CHARACTERS[line.voice];
           const parts = splitText(line.text);
@@ -337,6 +388,8 @@ function App() {
               text: parts[p],
               buffer,
               gain: Math.min(4, 0.85 / peakOf(buffer)),
+              env: envelopeOf(buffer),
+              dramatic: /[!?¡¿]|\.\.\.|…/.test(parts[p]),
               rate: character.rate,
               start: cursor,
               end: cursor + length,
@@ -402,61 +455,83 @@ function App() {
       grade.addColorStop(1, 'rgb(255,160,90)');
 
       // 3) Una toma con movimiento 2.5D: fondo lento + primer plano más rápido (parallax).
-      const renderShot = (index, local, t) => {
+      // Cámara estilo fruti-novela: empuje dramático hacia la cara, "crash zoom" en las frases fuertes
+      // y la imagen respira con la fuerza de la voz.
+      // "kick" = zoom extra al entrar una toma; "shakeBoost" = sacudida extra en el corte.
+      const renderShot = (index, local, t, kick = 0, shakeBoost = 0) => {
         const shot = plan[index];
         const image = images[index];
         const progress = Math.min(1, Math.max(0, local / shot.duration));
         const e = easeInOutCubic(progress);
         const k = e - 0.5;
-        const s = Math.sin(e * Math.PI);
-        let zoomBase = 1.1;
-        let zoomFront = 1.2;
+        const anchorY = vertical ? 0.22 : 0.34;
+
+        // Línea que se está diciendo ahora y cómo cambia el encuadre entre líneas.
+        let prevTarget = 0;
+        let target = 0;
+        let since = 0;
+        let cur = null;
+        shot.items.forEach((item, j) => {
+          if (local >= item.start) {
+            prevTarget = target;
+            target = (j % 2 === 0 ? 0.1 : 0.02) + (item.dramatic ? 0.08 : 0);
+            since = local - item.start;
+            cur = item;
+          }
+        });
+        const grow = 1 - Math.exp(-since * 12);
+        const step = cur ? prevTarget + (target - prevTarget) * grow : 0;
+        const dramatic = Boolean(cur && cur.dramatic);
+        const punch = cur ? (dramatic ? 0.16 : 0.05) * Math.exp(-since * (dramatic ? 7 : 9)) : 0;
+        const tilt = dramatic ? 0.025 * grow + 0.03 * Math.sin(since * 20) * Math.exp(-since * 5) : 0;
+
+        // Voz a movimiento: la imagen respira con lo que se dice.
+        let talk = 0;
+        if (cur && local <= cur.end) {
+          const at = Math.floor((local - cur.start) * cur.rate * 60);
+          talk = cur.env[Math.min(cur.env.length - 1, Math.max(0, at))] || 0;
+        }
+
+        let zoomBase = 1.14;
         let baseX = 0;
         let baseY = 0;
-        let frontX = 0;
-        let frontY = 0;
         let rotation = 0;
-        switch (index % 4) {
-          case 0: // empuje hacia adentro
-            zoomBase = 1.08 + 0.08 * e;
-            zoomFront = 1.14 + 0.2 * e;
-            frontX = 0.012 * w * k;
-            frontY = -0.01 * h * k;
+        switch (index % 3) {
+          case 0: // empuje dramático hacia la cara
+            zoomBase = 1.12 + 0.2 * e;
+            baseX = 0.012 * w * k;
             break;
-          case 1: // alejamiento
-            zoomBase = 1.18 - 0.09 * e;
-            zoomFront = 1.34 - 0.2 * e;
-            frontX = -0.012 * w * k;
-            frontY = 0.01 * h * k;
+          case 1: // revelación: empieza cerca y se abre
+            zoomBase = 1.32 - 0.16 * e;
+            baseX = -0.012 * w * k;
+            baseY = 0.008 * h * k;
             break;
-          case 2: // paneo lateral con ligera rotación
-            zoomBase = 1.12;
-            zoomFront = 1.2;
-            baseX = 0.06 * w * k;
-            frontX = 0.12 * w * k;
-            rotation = 0.012 * k;
-            break;
-          default: // orbital sutil
-            zoomBase = 1.1 + 0.04 * s;
-            zoomFront = 1.18 + 0.06 * s;
-            baseX = 0.025 * w * Math.cos(e * Math.PI);
-            baseY = 0.015 * h * s;
-            frontX = baseX * 2.2;
-            frontY = baseY * 2.2;
+          default: // empuje con inclinación lenta
+            zoomBase = 1.14 + 0.16 * e;
+            baseX = 0.02 * w * k;
+            rotation = 0.02 * k;
             break;
         }
+        const extra = step + punch + kick;
+        const zoomBack = zoomBase + extra + talk * 0.01;
+        const zoomFront = zoomBase * 1.08 + extra * 1.5 + talk * 0.03;
+        rotation += tilt;
+        const frontX = baseX * 2;
         const unit = w / 720;
-        const shakeX = (Math.sin(t * 2.3) * 1.2 + Math.sin(t * 5.1) * 0.6) * unit;
-        const shakeY = (Math.cos(t * 1.9) * 1.0 + Math.sin(t * 4.3) * 0.5) * unit;
+        const bob = -talk * 4 * unit;
+        const frontY = baseY * 2 + bob * 1.6;
+        const amount = (1.2 + shakeBoost * 6) * unit;
+        const shakeX = (Math.sin(t * 2.3) * 1.2 + Math.sin(t * 5.1) * 0.6 + Math.sin(t * 47) * shakeBoost) * amount;
+        const shakeY = (Math.cos(t * 1.9) * 1.0 + Math.sin(t * 4.3) * 0.5 + Math.cos(t * 53) * shakeBoost) * amount + bob;
 
         shotCtx.globalAlpha = 1;
         shotCtx.fillStyle = '#000';
         shotCtx.fillRect(0, 0, w, h);
-        drawCover(shotCtx, image, w, h, zoomBase, baseX + shakeX, baseY + shakeY, rotation);
+        drawCover(shotCtx, image, w, h, zoomBack, baseX + shakeX, baseY + shakeY, rotation, anchorY);
 
         fgCtx.globalCompositeOperation = 'source-over';
         fgCtx.clearRect(0, 0, w, h);
-        drawCover(fgCtx, image, w, h, zoomFront, frontX + shakeX, frontY + shakeY, rotation * 1.3);
+        drawCover(fgCtx, image, w, h, zoomFront, frontX + shakeX, frontY + shakeY, rotation * 1.3, anchorY);
         fgCtx.globalCompositeOperation = 'destination-in';
         fgCtx.drawImage(maskCanvas, 0, 0);
         fgCtx.globalCompositeOperation = 'source-over';
@@ -472,14 +547,17 @@ function App() {
         ctx.globalAlpha = 1;
         ctx.fillStyle = '#000';
         ctx.fillRect(0, 0, w, h);
-        if (index > 0 && local < FADE) {
-          // Fundido cruzado desde el último cuadro de la toma anterior.
+        let flash = 0;
+        if (index > 0 && local < TRANSITION) {
+          // Corte rápido: la toma nueva entra con golpe de zoom, sacudida y destello.
+          const amount = 1 - local / TRANSITION;
           renderShot(index - 1, plan[index - 1].duration, t);
           ctx.drawImage(shotCanvas, 0, 0);
-          renderShot(index, local, t);
-          ctx.globalAlpha = local / FADE;
+          renderShot(index, local, t, amount * amount * 0.18, amount);
+          ctx.globalAlpha = Math.min(1, local / (TRANSITION * 0.6));
           ctx.drawImage(shotCanvas, 0, 0);
           ctx.globalAlpha = 1;
+          flash = amount * 0.4;
         } else {
           renderShot(index, local, t);
           ctx.drawImage(shotCanvas, 0, 0);
@@ -502,9 +580,25 @@ function App() {
           ctx.restore();
         }
 
+        if (flash > 0) {
+          ctx.fillStyle = `rgba(255,255,255,${flash})`;
+          ctx.fillRect(0, 0, w, h);
+        }
+
         let current = null;
         for (const item of shot.items) { if (local >= item.start - 0.05) current = item; }
-        if (current && local <= current.end + 0.6) drawCaption(ctx, w, h, current);
+        if (current && current.dramatic) {
+          // Frase fuerte: los bordes se oscurecen un momento para dar tensión.
+          ctx.save();
+          ctx.globalAlpha = Math.exp(-(local - current.start) * 2.5) * 0.9;
+          ctx.fillStyle = vignette;
+          ctx.fillRect(0, 0, w, h);
+          ctx.restore();
+        }
+        if (current && local <= current.end + 0.3) {
+          const progress = (local - current.start) / Math.max(0.1, current.end - current.start);
+          drawCaption(ctx, w, h, current, local - current.start, progress);
+        }
       };
 
       // 4) Grabación: audio y video salen del mismo reloj para que queden sincronizados.
