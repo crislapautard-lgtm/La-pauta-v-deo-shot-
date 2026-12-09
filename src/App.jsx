@@ -494,6 +494,7 @@ function App() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
+  const [videoExtension, setVideoExtension] = useState('webm');
   const canvasRef = useRef(null);
 
   const { width: canvasWidth, height: canvasHeight } = FORMATS[format];
@@ -801,8 +802,18 @@ function App() {
       const canvasStream = canvas.captureStream(FPS);
       const destination = audioContext.createMediaStreamDestination();
       stream = new MediaStream([...canvasStream.getVideoTracks(), ...destination.stream.getAudioTracks()]);
-      const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((type) => MediaRecorder.isTypeSupported(type));
-      if (!mimeType) throw new Error('Este navegador no permite exportar video. Prueba Chrome o Edge actualizado.');
+      // Prioriza MP4 real cuando el navegador puede codificar H.264 + AAC.
+      // Si no está disponible, conserva WebM y muestra la extensión verdadera.
+      const supportedType = [
+        { type: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', extension: 'mp4' },
+        { type: 'video/mp4', extension: 'mp4' },
+        { type: 'video/webm;codecs=vp9,opus', extension: 'webm' },
+        { type: 'video/webm;codecs=vp8,opus', extension: 'webm' },
+        { type: 'video/webm', extension: 'webm' },
+      ].find((item) => MediaRecorder.isTypeSupported(item.type));
+      if (!supportedType) throw new Error('Este navegador no permite exportar video. Prueba Chrome, Edge o Safari actualizado.');
+      const mimeType = supportedType.type;
+      setVideoExtension(supportedType.extension);
 
       const chunks = [];
       recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6000000 });
@@ -854,7 +865,7 @@ function App() {
       const blob = new Blob(chunks, { type: mimeType });
       if (!blob.size || !chunks.length) throw new Error('No se pudo crear el archivo de video.');
       setVideoUrl(URL.createObjectURL(blob));
-      setStatus(`Video listo: ${count} tomas, ${Math.round(total)} segundos, formato ${format}.`);
+      setStatus(`Video listo: ${count} tomas, ${Math.round(total)} segundos, formato ${format}, archivo ${videoExtension.toUpperCase()}.`);
     } catch (caught) {
       console.error(caught);
       stopAudio.forEach((stop) => stop());
@@ -1042,7 +1053,7 @@ function App() {
           <video src={videoUrl} controls playsInline style={{ ...mediaStyle, marginTop: 0, display: 'block' }} />
           <a
             href={videoUrl}
-            download={`la-pauta-videoshot-${format.replace(':', 'x')}.webm`}
+            download={`la-pauta-videoshot-${format.replace(':', 'x')}.${videoExtension}`}
             style={{ ...btn, display: 'inline-block', marginTop: 12, textDecoration: 'none' }}
           >
             Descargar video
