@@ -357,10 +357,10 @@ function drawWarpedCharacter(ctx, image, w, h, t, tracking, zoom, dx, dy, anchor
     { i: 23, x: stride * w * 0.005, y: -breath * h * 0.004, r: 0.17 },
     { i: 24, x: stride * w * 0.005, y: -breath * h * 0.004, r: 0.17 },
     // Balanceo de brazos y manos: solo si las articulaciones se ven en la foto.
-    { i: 13, x: -stride * w * 0.009, y: Math.cos(phase) * h * 0.007, r: 0.12 },
-    { i: 15, x: -stride * w * 0.018, y: Math.cos(phase + 0.45) * h * 0.014, r: 0.10 },
-    { i: 14, x: stride * w * 0.009, y: Math.cos(phase + Math.PI) * h * 0.007, r: 0.12 },
-    { i: 16, x: stride * w * 0.018, y: Math.cos(phase + Math.PI + 0.45) * h * 0.014, r: 0.10 },
+    { i: 13, x: -stride * w * 0.018, y: Math.cos(phase) * h * 0.014, r: 0.13 },
+    { i: 15, x: -stride * w * 0.042, y: Math.cos(phase + 0.45) * h * 0.032, r: 0.11 },
+    { i: 14, x: stride * w * 0.018, y: Math.cos(phase + Math.PI) * h * 0.014, r: 0.13 },
+    { i: 16, x: stride * w * 0.042, y: Math.cos(phase + Math.PI + 0.45) * h * 0.032, r: 0.11 },
     // Pasos pequeños: solo se activan si rodillas y tobillos fueron detectados.
     { i: 25, x: -stride * w * 0.012, y: Math.max(0, stride) * h * 0.018, r: 0.10 },
     { i: 27, x: -stride * w * 0.022, y: Math.max(0, stride) * h * 0.025, r: 0.08 },
@@ -499,19 +499,32 @@ function drawLiveFace(ctx, image, w, h, t, audioLevel, tracking, zoom, dx, dy, a
   if (!left || !right || !upper || !lower) return;
   const cx = (left.x + right.x) / 2;
   const cy = (upper.y + lower.y) / 2;
-  const mouthWidth = Math.max(2.5 * unit, Math.hypot(right.x - left.x, right.y - left.y) * 0.18);
-  const level = Math.max(0, Math.min(1, audioLevel * 2.8));
-  const syllable = 0.35 + 0.65 * Math.abs(Math.sin(t * 12.5));
-  const mouthHeight = Math.max(1.2 * unit, mouthWidth * (0.035 + level * 0.24 * syllable));
+  // Apertura más visible y ligada al volumen de la voz, con pulsos rápidos
+  // para que se note el habla incluso cuando el audio está comprimido.
+  const mouthWidth = Math.max(3.2 * unit, Math.hypot(right.x - left.x, right.y - left.y) * 0.22);
+  const level = Math.max(0, Math.min(1, audioLevel * 5.2));
+  const syllable = 0.18 + 0.82 * Math.abs(Math.sin(t * 15.5));
+  const mouthHeight = Math.max(1.8 * unit, mouthWidth * (0.075 + level * 0.38 * syllable));
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(Math.atan2(right.y - left.y, right.x - left.x));
-  ctx.fillStyle = 'rgba(45, 8, 16, 0.92)';
+  ctx.fillStyle = 'rgba(34, 3, 12, 0.97)';
   ctx.beginPath();
   ctx.ellipse(0, 0, mouthWidth, mouthHeight, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 185, 165, 0.55)';
-  ctx.lineWidth = Math.max(0.7, unit);
+  // Interior rojizo y destello de dientes cuando la boca se abre bastante.
+  if (mouthHeight > mouthWidth * 0.13) {
+    ctx.fillStyle = 'rgba(176, 42, 62, 0.88)';
+    ctx.beginPath();
+    ctx.ellipse(0, mouthHeight * 0.30, mouthWidth * 0.68, mouthHeight * 0.42, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 235, 222, 0.9)';
+    ctx.beginPath();
+    ctx.ellipse(0, -mouthHeight * 0.38, mouthWidth * 0.53, Math.max(unit, mouthHeight * 0.18), 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(255, 185, 165, 0.9)';
+  ctx.lineWidth = Math.max(1, 1.5 * unit);
   ctx.stroke();
   ctx.restore();
 
