@@ -326,107 +326,54 @@ function projectTrackedPoint(point, image, w, h, zoom, dx, dy, anchorY) {
 }
 
 function drawCharacterMotion(ctx, image, w, h, t, talk, vertical, tracking, zoom, dx, dy, anchorY) {
-  const intensity = Math.max(0, Math.min(1, talk));
-  const unit = Math.min(w, h) / 720;
   const face = tracking?.face;
-  const pose = tracking?.pose;
-  const point = (index) => face?.[index] ? projectTrackedPoint(face[index], image, w, h, zoom, dx, dy, anchorY) : null;
+  if (!face) return;
+  const unit = Math.min(w, h) / 720;
+  const project = (index) => projectTrackedPoint(face[index], image, w, h, zoom, dx, dy, anchorY);
+  const left = project(61);
+  const right = project(291);
+  const upper = project(13);
+  const lower = project(14);
+  if (!left || !right || !upper || !lower) return;
 
-  // La boca se coloca usando los puntos reales detectados en la cara, no en el centro fijo de la foto.
-  const left = point(61);
-  const right = point(291);
-  const upper = point(13);
-  const lower = point(14);
-  if (left && right && upper && lower) {
-    const cx = (left.x + right.x) / 2;
-    const cy = (upper.y + lower.y) / 2;
-    const width = Math.max(3 * unit, Math.hypot(right.x - left.x, right.y - left.y) * 0.5);
-    const natural = Math.hypot(lower.x - upper.x, lower.y - upper.y);
-    const audioOpen = intensity * width * 0.23 * (0.35 + 0.65 * Math.abs(Math.sin(t * 12.8)));
-    const height = Math.max(1.2 * unit, natural + audioOpen);
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(Math.atan2(right.y - left.y, right.x - left.x));
-    ctx.fillStyle = 'rgba(35, 5, 12, 0.88)';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, width, height, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(130, 35, 52, 0.8)';
-    ctx.lineWidth = 1.4 * unit;
-    ctx.stroke();
-    if (height > width * 0.2) {
-      ctx.fillStyle = 'rgba(218, 90, 112, 0.65)';
-      ctx.beginPath();
-      ctx.ellipse(0, height * 0.48, width * 0.48, height * 0.22, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  } else {
-    // Respaldo para ilustraciones o fotos donde el detector no encuentre una cara.
-    const faceX = w * 0.5;
-    const faceY = h * (vertical ? 0.335 : 0.39);
-    const mouthOpen = (0.12 + intensity * 0.88) * (0.35 + 0.65 * Math.abs(Math.sin(t * 13.5)));
-    ctx.save();
-    ctx.translate(faceX, faceY);
-    ctx.fillStyle = 'rgba(32, 5, 12, 0.78)';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 13 * unit, (1.2 + mouthOpen * 7) * unit, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
+  // Ajuste pequeño y centrado dentro de los labios detectados.
+  const cx = (left.x + right.x) / 2;
+  const cy = (upper.y + lower.y) / 2;
+  const rx = Math.max(2 * unit, Math.hypot(right.x - left.x, right.y - left.y) * 0.22);
+  const baseRy = Math.max(1.1 * unit, Math.hypot(lower.x - upper.x, lower.y - upper.y) * 0.48);
+  const audio = Math.max(0, Math.min(1, talk));
+  const syllable = 0.25 + 0.75 * Math.abs(Math.sin(t * 10.5));
+  const ry = Math.min(rx * 0.32, baseRy + audio * rx * 0.12 * syllable);
 
-  // Parpadeo sobre la ubicación real de ambos ojos.
-  const blinkCycle = t % 4.1;
-  const blink = blinkCycle > 3.88 ? Math.sin(((blinkCycle - 3.88) / 0.22) * Math.PI) : 0;
-  if (blink > 0.05 && face) {
-    [[159, 145], [386, 374]].forEach(([top, bottom]) => {
-      const a = point(top);
-      const b = point(bottom);
-      if (!a || !b) return;
-      const x = (a.x + b.x) / 2;
-      const y = (a.y + b.y) / 2;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(Math.atan2(right.y - left.y, right.x - left.x));
+  ctx.fillStyle = 'rgba(38, 8, 15, 0.82)';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(120, 48, 58, 0.5)';
+  ctx.lineWidth = 0.8 * unit;
+  ctx.stroke();
+  ctx.restore();
+
+  // Parpadeo discreto sobre los ojos detectados.
+  const phase = t % 4.3;
+  const blink = phase > 4.08 ? Math.sin(((phase - 4.08) / 0.22) * Math.PI) : 0;
+  if (blink > 0.05) {
+    [[159,145],[386,374]].forEach(([top,bottom]) => {
+      const p = project(top);
+      const q = project(bottom);
+      if (!p || !q) return;
+      const x = (p.x + q.x) / 2;
+      const y = (p.y + q.y) / 2;
       ctx.save();
-      ctx.strokeStyle = 'rgba(35, 20, 20, 0.82)';
-      ctx.lineWidth = 2.8 * unit;
+      ctx.strokeStyle = 'rgba(45, 25, 25, 0.75)';
+      ctx.lineWidth = 1.6 * unit;
       ctx.beginPath();
-      ctx.moveTo(x - 7 * unit, y);
-      ctx.quadraticCurveTo(x, y + blink * 5 * unit, x + 7 * unit, y);
+      ctx.moveTo(x - 5 * unit, y);
+      ctx.quadraticCurveTo(x, y + blink * 3 * unit, x + 5 * unit, y);
       ctx.stroke();
-      ctx.restore();
-    });
-  }
-
-  // Gestos de brazos guiados por hombro, codo y muñeca detectados en la foto.
-  // Es un rig 2D superpuesto: no reemplaza una reconstrucción 3D ni separa los brazos del fondo.
-  if (pose && pose.length > 16) {
-    const limbPairs = [[11, 13, 15, -1], [12, 14, 16, 1]];
-    const shoulderSpan = Math.max(24 * unit, Math.hypot(
-      (pose[11].x - pose[12].x) * w,
-      (pose[11].y - pose[12].y) * h
-    ));
-    limbPairs.forEach(([shoulderId, elbowId, wristId, side]) => {
-      const a = projectTrackedPoint(pose[shoulderId], image, w, h, zoom, dx, dy, anchorY);
-      const b = projectTrackedPoint(pose[elbowId], image, w, h, zoom, dx, dy, anchorY);
-      const c = projectTrackedPoint(pose[wristId], image, w, h, zoom, dx, dy, anchorY);
-      if (!a || !b || !c) return;
-      const gesture = Math.sin(t * 4.4 + side * 0.9) * shoulderSpan * 0.11 * (0.25 + intensity);
-      const elbow = { x: b.x + side * gesture * 0.35, y: b.y - Math.abs(gesture) * 0.2 };
-      const wrist = { x: c.x + side * gesture, y: c.y - gesture * 0.45 };
-      ctx.save();
-      ctx.globalAlpha = 0.52;
-      ctx.strokeStyle = 'rgba(255, 211, 164, 0.9)';
-      ctx.lineWidth = Math.max(5 * unit, shoulderSpan * 0.105);
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.quadraticCurveTo(elbow.x, elbow.y, wrist.x, wrist.y);
-      ctx.stroke();
-      ctx.globalAlpha = 0.72;
-      ctx.fillStyle = 'rgba(255, 220, 178, 0.85)';
-      ctx.beginPath();
-      ctx.arc(wrist.x, wrist.y, Math.max(3 * unit, shoulderSpan * 0.055), 0, Math.PI * 2);
-      ctx.fill();
       ctx.restore();
     });
   }
@@ -582,21 +529,10 @@ function App() {
       const w = canvas.width;
       const h = canvas.height;
       const ctx = canvas.getContext('2d');
-      const makeLayer = () => { const layer = document.createElement('canvas'); layer.width = w; layer.height = h; return layer; };
-      const shotCanvas = makeLayer();
-      const fgCanvas = makeLayer();
-      const maskCanvas = makeLayer();
+      const shotCanvas = document.createElement('canvas');
+      shotCanvas.width = w;
+      shotCanvas.height = h;
       const shotCtx = shotCanvas.getContext('2d');
-      const fgCtx = fgCanvas.getContext('2d');
-
-      // Máscara de primer plano: centro opaco, bordes transparentes (da la sensación de profundidad).
-      const maskCtx = maskCanvas.getContext('2d');
-      const mask = maskCtx.createRadialGradient(w / 2, h * 0.48, Math.min(w, h) * 0.12, w / 2, h * 0.48, Math.max(w, h) * 0.5);
-      mask.addColorStop(0, 'rgba(0,0,0,1)');
-      mask.addColorStop(0.6, 'rgba(0,0,0,0.85)');
-      mask.addColorStop(1, 'rgba(0,0,0,0)');
-      maskCtx.fillStyle = mask;
-      maskCtx.fillRect(0, 0, w, h);
 
       // Grano de película, viñeta y corrección de color.
       const grain = document.createElement('canvas');
@@ -620,91 +556,37 @@ function App() {
       grade.addColorStop(0, 'rgb(70,120,160)');
       grade.addColorStop(1, 'rgb(255,160,90)');
 
-      // 3) Una toma con movimiento 2.5D: fondo lento + primer plano más rápido (parallax).
-      // Cámara estilo fruti-novela: empuje dramático hacia la cara, "crash zoom" en las frases fuertes
-      // y la imagen respira con la fuerza de la voz.
-      // "kick" = zoom extra al entrar una toma; "shakeBoost" = sacudida extra en el corte.
-      const renderShot = (index, local, t, kick = 0, shakeBoost = 0) => {
+      // 3) Movimiento discreto y estable: sin crash zoom, doble capa ni sacudidas.
+      const renderShot = (index, local, t) => {
         const shot = plan[index];
         const image = images[index];
         const progress = Math.min(1, Math.max(0, local / shot.duration));
-        const e = easeInOutCubic(progress);
-        const k = e - 0.5;
-        const anchorY = vertical ? 0.22 : 0.34;
+        const anchorY = vertical ? 0.28 : 0.38;
 
-        // Línea que se está diciendo ahora y cómo cambia el encuadre entre líneas.
-        let prevTarget = 0;
-        let target = 0;
-        let since = 0;
         let cur = null;
-        shot.items.forEach((item, j) => {
-          if (local >= item.start) {
-            prevTarget = target;
-            target = (j % 2 === 0 ? 0.1 : 0.02) + (item.dramatic ? 0.08 : 0);
-            since = local - item.start;
-            cur = item;
-          }
+        shot.items.forEach((item) => {
+          if (local >= item.start && local <= item.end) cur = item;
         });
-        const grow = 1 - Math.exp(-since * 12);
-        const step = cur ? prevTarget + (target - prevTarget) * grow : 0;
-        const dramatic = Boolean(cur && cur.dramatic);
-        const punch = cur ? (dramatic ? 0.16 : 0.05) * Math.exp(-since * (dramatic ? 7 : 9)) : 0;
-        const tilt = dramatic ? 0.025 * grow + 0.03 * Math.sin(since * 20) * Math.exp(-since * 5) : 0;
 
-        // Voz a movimiento: la imagen respira con lo que se dice.
         let talk = 0;
-        if (cur && local <= cur.end) {
+        if (cur) {
           const at = Math.floor((local - cur.start) * cur.rate * 60);
           talk = cur.env[Math.min(cur.env.length - 1, Math.max(0, at))] || 0;
         }
 
-        let zoomBase = 1.14;
-        let baseX = 0;
-        let baseY = 0;
-        let rotation = 0;
-        switch (index % 3) {
-          case 0: // empuje dramático hacia la cara
-            zoomBase = 1.12 + 0.2 * e;
-            baseX = 0.012 * w * k;
-            break;
-          case 1: // revelación: empieza cerca y se abre
-            zoomBase = 1.32 - 0.16 * e;
-            baseX = -0.012 * w * k;
-            baseY = 0.008 * h * k;
-            break;
-          default: // empuje con inclinación lenta
-            zoomBase = 1.14 + 0.16 * e;
-            baseX = 0.02 * w * k;
-            rotation = 0.02 * k;
-            break;
-        }
-        const extra = step + punch + kick;
-        const zoomBack = zoomBase + extra + talk * 0.01;
-        const zoomFront = zoomBase * 1.08 + extra * 1.5 + talk * 0.03;
-        rotation += tilt;
-        const frontX = baseX * 2;
-        const unit = w / 720;
-        const bob = -talk * 4 * unit;
-        const walk = Math.sin(t * 5.2 + index * 0.8) * (0.0025 * h);
-        const frontY = baseY * 2 + bob * 1.6 + walk;
-        const amount = (1.2 + shakeBoost * 6) * unit;
-        const shakeX = (Math.sin(t * 2.3) * 1.2 + Math.sin(t * 5.1) * 0.6 + Math.sin(t * 47) * shakeBoost) * amount;
-        const shakeY = (Math.cos(t * 1.9) * 1.0 + Math.sin(t * 4.3) * 0.5 + Math.cos(t * 53) * shakeBoost) * amount + bob;
+        // Encuadre casi fijo con una deriva lenta, como cámara en trípode.
+        const zoom = 1.045 + progress * 0.025;
+        const speaking = cur ? 1 : 0;
+        const swayX = Math.sin(t * 0.75 + index) * w * 0.002;
+        const swayY = Math.sin(t * 2.1) * h * 0.0012 + (speaking ? -talk * h * 0.0008 : 0);
 
         shotCtx.globalAlpha = 1;
         shotCtx.fillStyle = '#000';
         shotCtx.fillRect(0, 0, w, h);
-        drawCover(shotCtx, image, w, h, zoomBack, baseX + shakeX, baseY + shakeY, rotation, anchorY);
+        drawCover(shotCtx, image, w, h, zoom, swayX, swayY, 0, anchorY);
 
-        fgCtx.globalCompositeOperation = 'source-over';
-        fgCtx.clearRect(0, 0, w, h);
-        drawCover(fgCtx, image, w, h, zoomFront, frontX + shakeX, frontY + shakeY, rotation * 1.3, anchorY);
-        fgCtx.globalCompositeOperation = 'destination-in';
-        fgCtx.drawImage(maskCanvas, 0, 0);
-        fgCtx.globalCompositeOperation = 'source-over';
-        shotCtx.drawImage(fgCanvas, 0, 0);
-        if (cur && local >= cur.start && local <= cur.end) {
-          drawCharacterMotion(shotCtx, image, w, h, local - cur.start, talk, vertical, tracking[index], zoomFront, frontX + shakeX, frontY + shakeY, anchorY);
+        if (cur) {
+          drawCharacterMotion(shotCtx, image, w, h, local - cur.start, talk, vertical, tracking[index], zoom, swayX, swayY, anchorY);
         }
       };
 
@@ -717,17 +599,14 @@ function App() {
         ctx.globalAlpha = 1;
         ctx.fillStyle = '#000';
         ctx.fillRect(0, 0, w, h);
-        let flash = 0;
         if (index > 0 && local < TRANSITION) {
-          // Corte rápido: la toma nueva entra con golpe de zoom, sacudida y destello.
-          const amount = 1 - local / TRANSITION;
+          const amount = Math.max(0, Math.min(1, local / TRANSITION));
           renderShot(index - 1, plan[index - 1].duration, t);
           ctx.drawImage(shotCanvas, 0, 0);
-          renderShot(index, local, t, amount * amount * 0.18, amount);
-          ctx.globalAlpha = Math.min(1, local / (TRANSITION * 0.6));
+          renderShot(index, local, t);
+          ctx.globalAlpha = amount;
           ctx.drawImage(shotCanvas, 0, 0);
           ctx.globalAlpha = 1;
-          flash = amount * 0.4;
         } else {
           renderShot(index, local, t);
           ctx.drawImage(shotCanvas, 0, 0);
