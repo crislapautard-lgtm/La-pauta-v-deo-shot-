@@ -629,11 +629,6 @@ function App() {
           ctx.restore();
         }
 
-        if (flash > 0) {
-          ctx.fillStyle = `rgba(255,255,255,${flash})`;
-          ctx.fillRect(0, 0, w, h);
-        }
-
         let current = null;
         for (const item of shot.items) { if (local >= item.start - 0.05) current = item; }
         if (current && current.dramatic) {
