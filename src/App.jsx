@@ -283,6 +283,54 @@ function drawCaption(ctx, w, h, item, age, progress) {
   ctx.restore();
 }
 
+
+function drawCharacterMotion(ctx, w, h, t, talk, active, vertical) {
+  if (!active) return;
+  const intensity = Math.max(0, Math.min(1, talk));
+  const faceX = w * 0.5;
+  const faceY = h * (vertical ? 0.335 : 0.39);
+  const unit = Math.min(w, h) / 720;
+  const mouthOpen = (0.12 + intensity * 0.88) * (0.35 + 0.65 * Math.abs(Math.sin(t * 13.5)));
+  const mouthW = 13 * unit;
+  const mouthH = (1.2 + mouthOpen * 7) * unit;
+
+  // Boca animada al ritmo de la envolvente de la voz.
+  ctx.save();
+  ctx.translate(faceX, faceY);
+  ctx.fillStyle = 'rgba(32, 5, 12, 0.78)';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, mouthW, mouthH, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(110, 24, 38, 0.72)';
+  ctx.lineWidth = 1.5 * unit;
+  ctx.stroke();
+  if (mouthOpen > 0.55) {
+    ctx.fillStyle = 'rgba(210, 80, 95, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(0, mouthH * 0.42, mouthW * 0.48, mouthH * 0.25, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Parpadeo breve y natural, repetido durante la toma.
+  const blinkCycle = (t % 4.1);
+  const blink = blinkCycle > 3.88 ? Math.sin(((blinkCycle - 3.88) / 0.22) * Math.PI) : 0;
+  if (blink > 0.05) {
+    for (const side of [-1, 1]) {
+      const ex = faceX + side * 22 * unit;
+      const ey = faceY - 30 * unit;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(35, 20, 20, 0.72)';
+      ctx.lineWidth = (2 + blink * 2) * unit;
+      ctx.beginPath();
+      ctx.moveTo(ex - 7 * unit, ey);
+      ctx.quadraticCurveTo(ex, ey + blink * 5 * unit, ex + 7 * unit, ey);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
 function App() {
   const [count, setCount] = useState(3);
   const [format, setFormat] = useState('9:16');
@@ -519,7 +567,7 @@ function App() {
         const frontX = baseX * 2;
         const unit = w / 720;
         const bob = -talk * 4 * unit;
-        const frontY = baseY * 2 + bob * 1.6;
+        const walk = Math.sin(t * 5.2 + index * 0.8) * (0.0025 * h);\n        const frontY = baseY * 2 + bob * 1.6 + walk;
         const amount = (1.2 + shakeBoost * 6) * unit;
         const shakeX = (Math.sin(t * 2.3) * 1.2 + Math.sin(t * 5.1) * 0.6 + Math.sin(t * 47) * shakeBoost) * amount;
         const shakeY = (Math.cos(t * 1.9) * 1.0 + Math.sin(t * 4.3) * 0.5 + Math.cos(t * 53) * shakeBoost) * amount + bob;
@@ -535,7 +583,7 @@ function App() {
         fgCtx.globalCompositeOperation = 'destination-in';
         fgCtx.drawImage(maskCanvas, 0, 0);
         fgCtx.globalCompositeOperation = 'source-over';
-        shotCtx.drawImage(fgCanvas, 0, 0);
+        shotCtx.drawImage(fgCanvas, 0, 0);\n        if (cur && local >= cur.start && local <= cur.end) {\n          drawCharacterMotion(shotCtx, w, h, local - cur.start, talk, true, vertical);\n        }
       };
 
       const renderFrame = (t) => {
@@ -677,8 +725,8 @@ function App() {
   const parsed = parseScript(script, count);
   const perShot = parsed.shots.map((shotLines, index) => `Toma ${index + 1}: ${shotLines.length}`).join(' · ');
 
-  const box = { background: '#1b1a21', border: '1px solid #33313d', borderRadius: 12, padding: 16, marginBottom: 16 };
-  const btn = { background: '#ffd45c', color: '#111014', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 700, cursor: 'pointer' };
+  const box = { background: 'linear-gradient(145deg, rgba(30,27,43,.96), rgba(18,17,27,.98))', border: '1px solid rgba(255,255,255,.10)', borderRadius: 22, padding: 20, marginBottom: 18, boxShadow: '0 14px 38px rgba(0,0,0,.28)' };
+  const btn = { background: 'linear-gradient(135deg, #ffdf75, #ff9b69)', color: '#21131a', border: '1px solid rgba(255,255,255,.18)', borderRadius: 999, padding: '13px 21px', fontWeight: 850, cursor: 'pointer', boxShadow: '0 8px 22px rgba(255,151,105,.18)', transition: 'transform .18s ease, filter .18s ease' };
   const mediaStyle = {
     width: '100%',
     maxWidth: vertical ? 380 : '100%',
@@ -689,8 +737,8 @@ function App() {
   };
 
   return (
-    <main style={{ maxWidth: 760, margin: '0 auto', padding: 20, color: '#fff', background: '#111014', minHeight: '100vh', fontFamily: 'system-ui, sans-serif' }}>
-      <h1 style={{ marginTop: 0 }}>La Pauta VideoShot</h1>
+    <main className="app-shell" style={{ maxWidth: 820, margin: '0 auto', padding: 22, color: '#fff', background: 'radial-gradient(ellipse at 12% 0%, rgba(130,62,125,.28), transparent 38%), radial-gradient(ellipse at 95% 20%, rgba(255,126,96,.16), transparent 32%), #0b0a12', minHeight: '100vh', fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif' }}>\n      <style>{`.app-shell h1{font-size:clamp(30px,6vw,46px);letter-spacing:-1.7px;line-height:1.04;background:linear-gradient(100deg,#fff 15%,#ffd77c 55%,#ff8ea7);-webkit-background-clip:text;background-clip:text;color:transparent;margin-bottom:10px}.app-shell p{line-height:1.55}.app-shell button:hover{filter:brightness(1.08);transform:translateY(-1px)}.app-shell button:disabled{cursor:wait;filter:saturate(.5)}.app-shell textarea{outline:none;transition:border .2s,box-shadow .2s}.app-shell textarea:focus{border-color:#ffb879!important;box-shadow:0 0 0 3px rgba(255,184,121,.13)}.app-shell label{border:1px solid rgba(255,255,255,.08);background:linear-gradient(145deg,#292538,#191722)!important;border-radius:18px!important;box-shadow:0 8px 24px rgba(0,0,0,.2);transition:transform .2s,border-color .2s}.app-shell label:hover{transform:translateY(-2px);border-color:rgba(255,190,130,.5)}.app-shell img{box-shadow:0 5px 18px rgba(0,0,0,.3)}.app-shell video{box-shadow:0 15px 40px rgba(0,0,0,.35)}@media(max-width:560px){.app-shell{padding:15px!important}.app-shell section{padding:16px!important}}`}</style>
+      <h1 style={{ marginTop: 0 }}>La Pauta VideoShot</h1>\n      <div style={{display:'inline-flex',alignItems:'center',gap:8,padding:'7px 13px',borderRadius:999,background:'rgba(255,255,255,.07)',border:'1px solid rgba(255,255,255,.1)',color:'#ffd58a',fontSize:12,fontWeight:800,letterSpacing:'.08em',textTransform:'uppercase',marginBottom:8}}>🎬 Fruti novela · Studio</div>
       <p style={{ color: '#b9b6c4' }}>
         Sube una foto por toma, escribe el guion y genera el video con la voz de cada personaje.
       </p>
@@ -731,7 +779,7 @@ function App() {
         <strong>Fotos</strong>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12, marginTop: 10 }}>
           {shots.map((shot, index) => (
-            <label key={shot.id} style={{ display: 'block', background: '#25232d', borderRadius: 10, padding: 10, cursor: 'pointer' }}>
+            <label key={shot.id} style={{ display: 'block', background: 'linear-gradient(145deg,#292538,#191722)', borderRadius: 18, padding: 12, cursor: 'pointer' }}>
               <div style={{ marginBottom: 6, fontWeight: 700 }}>Toma {shot.id}</div>
               {shot.preview ? (
                 <img src={shot.preview} alt={`Toma ${shot.id}`} style={{ width: '100%', height: 120, objectFit: 'cover', borderRadius: 8 }} />
@@ -763,7 +811,7 @@ function App() {
           onChange={(event) => updateScript(event.target.value)}
           rows={Math.max(8, count * 3)}
           placeholder={'TOMA 1\nRUBEN: Hola, bienvenidos.\nLUISA: Hoy vamos a probar algo nuevo.\n\nTOMA 2\nALVARO: Empecemos.'}
-          style={{ width: '100%', boxSizing: 'border-box', background: '#111014', color: '#fff', border: '1px solid #33313d', borderRadius: 8, padding: 10, fontFamily: 'inherit', fontSize: 15 }}
+          style={{ width: '100%', boxSizing: 'border-box', background: '#111014', color: '#fff', border: '1px solid #33313d', borderRadius: 14, padding: 14, fontFamily: 'inherit', fontSize: 15, lineHeight: 1.55 }}
         />
         <div style={{ color: parsed.error ? '#ff6f9c' : '#83d67a', marginTop: 6 }}>
           {parsed.error || `${parsed.total} líneas válidas · ${perShot}`}
