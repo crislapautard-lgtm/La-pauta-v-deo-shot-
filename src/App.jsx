@@ -358,7 +358,7 @@ function drawWarpedCharacter(ctx, image, w, h, t, tracking, zoom, dx, dy, anchor
     { i: 28, x: Math.sin(phase) * w * 0.035, y: Math.max(0, -stride) * h * 0.045, r: 0.15 },
     { i: 11, x: Math.sin(phase) * w * 0.006, y: Math.sin(phase * 0.5) * h * 0.008, r: 0.28 },
     { i: 12, x: Math.sin(phase) * w * 0.006, y: Math.sin(phase * 0.5) * h * 0.008, r: 0.28 },
-  ].filter((joint) => pose[joint.i] && pose[joint.i].visibility > 0.25);
+  ].filter((joint) => pose[joint.i] && (pose[joint.i].visibility == null || pose[joint.i].visibility > 0.25));
 
   const cols = 9;
   const rows = 13;
@@ -556,6 +556,9 @@ function App() {
     if (parsed.error) { setError(parsed.error); return; }
     const emptyShot = parsed.shots.findIndex((shotLines) => !shotLines.length);
     if (emptyShot >= 0) { setError(`La toma ${emptyShot + 1} no tiene diálogo.`); return; }
+    const speakers = [...new Set(parsed.shots.flat().map((line) => line.voice))];
+    const missingCharacter = speakers.find((name) => !characterPhotos[name]?.file);
+    if (missingCharacter) { setError(`Falta la foto del personaje ${missingCharacter}. Sube su imagen en “Fotos reales de tus personajes”.`); return; }
     const missingImage = shots.findIndex((shot) => !shot.image);
     if (missingImage >= 0) { setError(`Falta la foto de la toma ${missingImage + 1}.`); return; }
     if (!window.MediaRecorder || !canvasRef.current?.captureStream) {
@@ -897,7 +900,7 @@ function App() {
 
       <section style={box}>
         <strong>Fotos reales de tus personajes · cambio por nombre del guion</strong>
-        <p style={{ color: '#b9b6c4', margin: '6px 0 12px' }}>Las fotos que subas son los personajes del vídeo. El nombre que habla en el guion selecciona su propia imagen y su voz; se aplica movimiento suave y animación facial sobre esa misma foto, sin añadir dibujos artificiales.</p>
+        <p style={{ color: '#b9b6c4', margin: '6px 0 12px' }}>Las fotos que subas son los personajes del vídeo. El nombre que habla en el guion selecciona su propia imagen y su voz; se aplica movimiento suave y animación facial sobre esa misma foto, sin añadir dibujos artificiales. Para que se note el movimiento de brazos y piernas, usa fotos de cuerpo completo, con las extremidades visibles y preferiblemente con fondo sencillo.</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: 10, marginBottom: 18 }}>
           {Object.keys(CHARACTERS).map((name) => (
             <label key={name} style={{ display: 'block', padding: 10, cursor: 'pointer' }}>
