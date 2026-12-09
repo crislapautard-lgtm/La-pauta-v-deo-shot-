@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { strToU8, zipSync } from 'fflate';
 
 const FORMATS = {
   '9:16': { label: '9:16 vertical', width: 720, height: 1280 },
@@ -614,6 +615,8 @@ function App() {
   const [error, setError] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
   const [audioUrl, setAudioUrl] = useState('');
+  const [productionData, setProductionData] = useState(null);
+  const [packBusy, setPackBusy] = useState(false);
   const [videoExtension, setVideoExtension] = useState('webm');
   const canvasRef = useRef(null);
 
@@ -632,6 +635,7 @@ function App() {
   function clearVideo() {
     setVideoUrl((old) => { if (old) URL.revokeObjectURL(old); return ''; });
     setAudioUrl((old) => { if (old) URL.revokeObjectURL(old); return ''; });
+    setProductionData(null);
     setError('');
     setStatus('');
   }
@@ -692,6 +696,97 @@ function App() {
       return { ...old, [name]: { file, preview } };
     });
     clearVideo();
+  }
+
+  async function exportAiProductionPack() {
+    if (!productionData || packBusy) return;
+    setPackBusy(true);
+    setStatus('Preparando imágenes, diálogos y audios para el motor de IA…');
+    try {
+      const files = {};
+      const manifest = {
+        app: 'La Pauta VideoShot',
+        version: 1,
+        format: productionData.format,
+        fps: 24,
+        note: 'Cada clip corresponde a una intervención de un personaje. Usa la imagen indicada como referencia y conserva el diseño del personaje.',
+        characters: {},
+        scenes: [],
+      };
+      const extensionOf = (file) => {
+        const fromName = file.name?.match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase();
+        if (fromName) return fromName;
+        if (file.type === 'image/png') return 'png';
+        if (file.type === 'image/webp') return 'webp';
+        return 'jpg';
+      };
+      const safeName = (value) => String(value || 'personaje').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-|-$/g, '') || 'personaje';
+
+      for (const [name, photo] of Object.entries(productionData.characterPhotos)) {
+        if (!photo?.file) continue;
+        const ext = extensionOf(photo.file);
+        const path = `personajes/${safeName(name)}.${ext}`;
+        files[path] = new Uint8Array(await photo.file.arrayBuffer());
+        manifest.characters[name] = path;
+      }
+
+      for (let shotIndex = 0; shotIndex < productionData.plan.length; shotIndex += 1) {
+        const shot = productionData.plan[shotIndex];
+        const sceneNumber = String(shotIndex + 1).padStart(2, '0');
+        const scene = { scene: shotIndex + 1, clips: [] };
+        const scenePhoto = productionData.shots[shotIndex]?.image;
+        if (scenePhoto) {
+          const ext = extensionOf(scenePhoto);
+          const path = `escenas/escena-${sceneNumber}/referencia.${ext}`;
+          files[path] = new Uint8Array(await scenePhoto.arrayBuffer());
+          scene.reference = path;
+        }
+        for (let clipIndex = 0; clipIndex < shot.items.length; clipIndex += 1) {
+          const item = shot.items[clipIndex];
+          const clipNumber = String(clipIndex + 1).padStart(3, '0');
+          const audioPath = `escenas/escena-${sceneNumber}/audio/clip-${clipNumber}.wav`;
+          const wav = audioBufferToWavBlob(item.buffer);
+          files[audioPath] = new Uint8Array(await wav.arrayBuffer());
+          scene.clips.push({
+            speaker: item.voice,
+            text: item.text,
+            audio: audioPath,
+            characterImage: manifest.characters[item.voice] || null,
+            startSeconds: Number(item.start.toFixed(3)),
+            endSeconds: Number(item.end.toFixed(3)),
+            playbackRate: item.rate,
+            suggestedAction: 'Personaje hablando a cámara o al otro personaje; gestos naturales de manos y brazos, movimiento corporal suave, conservar rostro y apariencia de la imagen.',
+          });
+        }
+        manifest.scenes.push(scene);
+      }
+
+      files['proyecto.json'] = strToU8(JSON.stringify(manifest, null, 2));
+      files['LEEME.txt'] = strToU8(
+        'LA PAUTA VIDEOSHOT - PAQUETE DE ESCENAS PARA IA\n\n' +
+        'Incluye las fotos originales de cada personaje, los audios WAV separados por intervención y el guion con tiempos.\n' +
+        'Abre MediaForge en Google Colab: https://colab.research.google.com/github/bigmo6286/mediaforge/blob/main/colab/MediaForge_FreeGPU.ipynb\n' +
+        'Activa GPU si Colab la ofrece y ejecuta las celdas.\n' +
+        'Usa Motion para generar movimiento desde la imagen y Talking Avatar para sincronización de voz cuando esté disponible.\n' +
+        'IMPORTANTE: son dos procesos separados en MediaForge; este paquete organiza los archivos, pero no combina automáticamente movimiento corporal y lip-sync. La GPU gratuita no está garantizada.\n'
+      );
+      const zipped = zipSync(files, { level: 0 });
+      const url = URL.createObjectURL(new Blob([zipped], { type: 'application/zip' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'la-pauta-videoshot-paquete-ia.zip';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setStatus('Paquete IA descargado: contiene fotos, WAV por intervención y guion con tiempos.');
+    } catch (caught) {
+      console.error(caught);
+      setError('No se pudo preparar el paquete IA: ' + errText(caught));
+      setStatus('');
+    } finally {
+      setPackBusy(false);
+    }
   }
 
   async function createVideo() {
@@ -1039,6 +1134,7 @@ function App() {
         setAudioUrl('');
       }
 
+      setProductionData({ plan, characterPhotos: { ...characterPhotos }, shots: [...shots], script, format });
       setVideoUrl(URL.createObjectURL(blob));
       setStatus(`Video listo: ${count} tomas, ${Math.round(total)} segundos, formato ${format}, archivo ${videoExtension.toUpperCase()}.`);
     } catch (caught) {
@@ -1234,6 +1330,23 @@ function App() {
           >
             Descargar video
           </a>
+          {productionData && (
+            <div style={{ marginTop: 18, padding: 14, borderRadius: 14, background: 'rgba(75,145,255,.10)', border: '1px solid rgba(120,170,255,.28)' }}>
+              <strong>Preparar escenas para animación con IA</strong>
+              <p style={{ color: '#d2d0da', margin: '7px 0 12px', lineHeight: 1.5 }}>
+                Descarga un paquete con cada foto, cada intervención en WAV y el guion con tiempos. El motor gratuito de Colab puede generar movimiento desde imágenes; la sincronización de labios es otro proceso y no se combina automáticamente.
+              </p>
+              <button type="button" disabled={packBusy} onClick={exportAiProductionPack} style={{ ...btn, display: 'inline-block', background: 'linear-gradient(135deg,#a8d7ff,#78aaff)', opacity: packBusy ? .65 : 1 }}>
+                {packBusy ? 'Preparando paquete…' : 'Descargar paquete de escenas IA (ZIP)'}
+              </button>
+              <a href="https://colab.research.google.com/github/bigmo6286/mediaforge/blob/main/colab/MediaForge_FreeGPU.ipynb" target="_blank" rel="noreferrer" style={{ ...btn, display: 'inline-block', marginLeft: 8, textDecoration: 'none', background: '#30394b', color: '#fff' }}>
+                Abrir motor IA gratuito
+              </a>
+              <p style={{ color: '#aaa6b5', fontSize: 12, margin: '9px 0 0', lineHeight: 1.45 }}>
+                Requiere una sesión de Google Colab con GPU disponible. El paquete facilita preparar los recursos, pero todavía hay que generar las escenas y montar el resultado en el motor externo.
+              </p>
+            </div>
+          )}
           {audioUrl && (
             <a
               href={audioUrl}
