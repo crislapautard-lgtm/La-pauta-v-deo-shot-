@@ -383,6 +383,7 @@ function App() {
   const [count, setCount] = useState(3);
   const [format, setFormat] = useState('9:16');
   const [shots, setShots] = useState(() => emptyShots(3));
+  const [characterPhotos, setCharacterPhotos] = useState(() => Object.fromEntries(Object.keys(CHARACTERS).map((name) => [name, { file: null, preview: '' }])));
   const [script, setScript] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -395,6 +396,7 @@ function App() {
 
   useEffect(() => () => {
     shots.forEach((shot) => shot.preview && URL.revokeObjectURL(shot.preview));
+    Object.values(characterPhotos).forEach((photo) => photo.preview && URL.revokeObjectURL(photo.preview));
     if (videoUrl) URL.revokeObjectURL(videoUrl);
   // Keep the URLs owned by this component and release them on unmount.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -430,6 +432,17 @@ function App() {
     const preview = URL.createObjectURL(file);
     if (shots[index]?.preview) URL.revokeObjectURL(shots[index].preview);
     setShots((old) => old.map((shot, i) => (i === index ? { ...shot, image: file, preview } : shot)));
+    clearVideo();
+  }
+
+  function setCharacterImage(name, file) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { setError('Elige una imagen válida para el personaje.'); return; }
+    const preview = URL.createObjectURL(file);
+    setCharacterPhotos((old) => {
+      if (old[name]?.preview) URL.revokeObjectURL(old[name].preview);
+      return { ...old, [name]: { file, preview } };
+    });
     clearVideo();
   }
 
@@ -501,28 +514,36 @@ function App() {
 
       // 2) Fotos y capas de dibujo.
       setStatus('Preparando fotos…');
-      const images = await Promise.all(shots.map((shot) => new Promise((resolve, reject) => {
+      const loadImage = (src, description) => new Promise((resolve, reject) => {
         const image = new Image();
         image.onload = () => resolve(image);
-        image.onerror = () => reject(new Error(`No se pudo abrir la foto de la toma ${shot.id}.`));
-        image.src = shot.preview;
-      })));
+        image.onerror = () => reject(new Error(`No se pudo abrir ${description}.`));
+        image.src = src;
+      });
+      const images = await Promise.all(shots.map((shot) => loadImage(shot.preview, `la foto de la toma ${shot.id}`)));
+      const characterImages = {};
+      for (const [name, photo] of Object.entries(characterPhotos)) {
+        if (photo.preview) characterImages[name] = await loadImage(photo.preview, `la foto de ${name}`);
+      }
 
-      setStatus('Analizando rostros y poses para animar los personajes…');
+      setStatus('Analizando rostros y poses de los personajes…');
       let vision = null;
       const tracking = images.map(() => ({ face: null, pose: null }));
+      const characterTracking = {};
       try {
         vision = await loadCharacterVision();
         images.forEach((image, index) => {
           const faceResult = vision.face.detect(image);
           const poseResult = vision.pose.detect(image);
-          tracking[index] = {
-            face: faceResult.faceLandmarks?.[0] || null,
-            pose: poseResult.landmarks?.[0] || null,
-          };
+          tracking[index] = { face: faceResult.faceLandmarks?.[0] || null, pose: poseResult.landmarks?.[0] || null };
+        });
+        Object.entries(characterImages).forEach(([name, image]) => {
+          const faceResult = vision.face.detect(image);
+          const poseResult = vision.pose.detect(image);
+          characterTracking[name] = { face: faceResult.faceLandmarks?.[0] || null, pose: poseResult.landmarks?.[0] || null };
         });
       } catch (visionError) {
-        console.warn('El análisis facial/corporal no estuvo disponible; se usará la animación básica.', visionError);
+        console.warn('El análisis de personajes no estuvo disponible; se usará el movimiento suave de cámara.', visionError);
       }
 
       const canvas = canvasRef.current;
@@ -559,9 +580,8 @@ function App() {
       // 3) Movimiento discreto y estable: sin crash zoom, doble capa ni sacudidas.
       const renderShot = (index, local, t) => {
         const shot = plan[index];
-        const image = images[index];
+        const sceneImage = images[index];
         const progress = Math.min(1, Math.max(0, local / shot.duration));
-        const anchorY = vertical ? 0.28 : 0.38;
 
         let cur = null;
         shot.items.forEach((item) => {
@@ -573,21 +593,20 @@ function App() {
           const at = Math.floor((local - cur.start) * cur.rate * 60);
           talk = cur.env[Math.min(cur.env.length - 1, Math.max(0, at))] || 0;
         }
-
-        // Encuadre casi fijo con una deriva lenta, como cámara en trípode.
-        const zoom = 1.045 + progress * 0.025;
+        // El personaje activo se selecciona por el nombre del diálogo.
+        const image = (cur && characterImages[cur.voice]) || sceneImage;
+        const characterTrack = (cur && characterImages[cur.voice] && characterTracking[cur.voice]) || tracking[index];
+        const anchorY = vertical ? 0.28 : 0.38;
         const speaking = cur ? 1 : 0;
-        const swayX = Math.sin(t * 0.75 + index) * w * 0.002;
-        const swayY = Math.sin(t * 2.1) * h * 0.0012 + (speaking ? -talk * h * 0.0008 : 0);
-
+        const beat = Math.sin(t * (speaking ? 5.2 : 2.4) + index * 1.7);
+        const zoom = 1.045 + progress * 0.018 + Math.abs(beat) * 0.004;
+        const swayX = Math.sin(t * 0.85 + index) * w * 0.003;
+        const swayY = beat * h * (speaking ? 0.0028 : 0.0018) - talk * h * 0.001;
         shotCtx.globalAlpha = 1;
         shotCtx.fillStyle = '#000';
         shotCtx.fillRect(0, 0, w, h);
-        drawCover(shotCtx, image, w, h, zoom, swayX, swayY, 0, anchorY);
-
-        if (cur) {
-          drawCharacterMotion(shotCtx, image, w, h, local - cur.start, talk, vertical, tracking[index], zoom, swayX, swayY, anchorY);
-        }
+        drawCover(shotCtx, image, w, h, zoom, swayX, swayY, Math.sin(t * 1.4 + index) * 0.003, anchorY);
+        if (cur) drawCharacterMotion(shotCtx, image, w, h, local - cur.start, talk, vertical, characterTrack, zoom, swayX, swayY, anchorY);
       };
 
       const renderFrame = (t) => {
@@ -772,7 +791,18 @@ function App() {
       </section>
 
       <section style={box}>
-        <strong>Fotos</strong>
+        <strong>Fotos de personajes · cambio automático por diálogo</strong>
+        <p style={{ color: '#b9b6c4', margin: '6px 0 12px' }}>Sube una imagen para cada personaje. Cuando el guion indique quién habla, se mostrará su imagen y se aplicará el movimiento suave y la animación facial disponible.</p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: 10, marginBottom: 18 }}>
+          {Object.keys(CHARACTERS).map((name) => (
+            <label key={name} style={{ display: 'block', padding: 10, cursor: 'pointer' }}>
+              <div style={{ fontWeight: 800, marginBottom: 7, color: CHARACTERS[name].color }}>{name}</div>
+              {characterPhotos[name]?.preview ? <img src={characterPhotos[name].preview} alt={name} style={{ width: '100%', height: 116, objectFit: 'cover', borderRadius: 10 }} /> : <div style={{ height: 116, display: 'grid', placeItems: 'center', border: '2px dashed #4a4757', borderRadius: 10, color: '#8b879a', fontSize: 12 }}>Foto de {name}</div>}
+              <input type="file" accept="image/*" disabled={busy} style={{ display: 'none' }} onChange={(event) => { setCharacterImage(name, event.target.files?.[0]); event.target.value = ''; }} />
+            </label>
+          ))}
+        </div>
+        <strong>Fotos por toma (se usan cuando no hay retrato del personaje)</strong>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12, marginTop: 10 }}>
           {shots.map((shot, index) => (
             <label key={shot.id} style={{ display: 'block', background: 'linear-gradient(145deg,#292538,#191722)', borderRadius: 18, padding: 12, cursor: 'pointer' }}>
