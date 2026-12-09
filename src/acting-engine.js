@@ -222,9 +222,9 @@ function drawArticulatedMotion(ctx, image, pose, box, time, emotion, isSpeaking)
   const shoulderWidth = Math.max(5, Math.hypot(rightShoulder.x - leftShoulder.x, rightShoulder.y - leftShoulder.y));
   const armWidth = Math.max(5, shoulderWidth * 0.17);
   const legWidth = Math.max(6, shoulderWidth * 0.22);
-  const phase = time * (emotion === 'walk' ? 8.2 : 3.1);
+  const phase = time * (emotion === 'walk' || emotion === 'exit' ? 8.2 : 3.1);
   const energy = isSpeaking ? 1 : 0.42;
-  const gesture = emotion === 'greet' ? 0.9 : emotion === 'emphatic' || emotion === 'angry' ? 0.75 : emotion === 'point' ? 0.62 : 0.34;
+  const gesture = emotion === 'greet' || emotion === 'phone' ? 0.9 : emotion === 'emphatic' || emotion === 'angry' ? 0.75 : emotion === 'point' || emotion === 'hug' ? 0.62 : 0.34;
   const swing = Math.sin(phase) * gesture * energy;
 
   // Pose-guided limb overlays add visible, timed joint movement without warping the face or body.
@@ -234,7 +234,7 @@ function drawArticulatedMotion(ctx, image, pose, box, time, emotion, isSpeaking)
   ];
   armSets.forEach(({ shoulder, elbow, wrist, side, e, w }) => {
     if (!elbow || !wrist || !confidence(e) || !confidence(w)) return;
-    const amount = swing * side;
+    const actionLift = emotion === 'greet' || emotion === 'phone' ? -0.48 : emotion === 'point' ? -0.32 : emotion === 'hug' ? 0.38 : 0;\n    const amount = swing * side + actionLift * (side > 0 ? 1 : -1);
     const movedElbow = rotatePoint(shoulder, elbow, amount * 0.22);
     const movedWrist = rotatePoint(elbow, wrist, amount * 0.52 + Math.sin(phase * 1.7 + side) * 0.12);
     const upperColor = colorAt({ x: (shoulder.x + elbow.x) / 2, y: (shoulder.y + elbow.y) / 2 });
@@ -244,7 +244,7 @@ function drawArticulatedMotion(ctx, image, pose, box, time, emotion, isSpeaking)
     ctx.fillStyle = lowerColor; ctx.beginPath(); ctx.arc(movedWrist.x, movedWrist.y, armWidth * 0.38, 0, TAU); ctx.fill();
   });
 
-  if (emotion === 'walk' && leftHip && rightHip) {
+  if ((emotion === 'walk' || emotion === 'exit') && leftHip && rightHip) {
     [
       { hip: leftHip, knee: leftKnee0, ankle: leftAnkle0, side: -1, k: 25, a: 27 },
       { hip: rightHip, knee: rightKnee0, ankle: rightAnkle0, side: 1, k: 26, a: 28 },
@@ -264,22 +264,42 @@ export function drawPortrait(ctx, image, face, box, options = {}) {
   const scale = Math.min(box.width / image.width, box.height / image.height);
   const width = image.width * scale;
   const height = image.height * scale;
-  const x = box.x + (box.width - width) / 2;
-  const y = box.y + (box.height - height) / 2;
+  const baseX = box.x + (box.width - width) / 2;
+  const baseY = box.y + (box.height - height) / 2;
 
-  // Keep the original image intact; animate only tracked facial features.
+  // Procedural blocking: continuous breathing, weight shifts, walking bounce and exits.
+  const activeWalk = emotion === 'walk' || emotion === 'exit';
+  const phase = time * (activeWalk ? 8.2 : 2.4);
+  const bob = activeWalk ? Math.abs(Math.sin(phase)) * height * 0.012 : Math.sin(phase) * height * 0.004;
+  const sway = activeWalk ? Math.sin(phase * 0.5) * box.width * 0.018 : Math.sin(phase) * box.width * 0.006;
+  const turn = emotion === 'turn' ? 1 - Math.min(1, Math.max(0, (time % 1.8) / 0.9)) : 0;
+  const flip = emotion === 'turn' && Math.floor(time / 1.8) % 2 === 1 ? -1 : 1;
+  const exitProgress = emotion === 'exit' ? Math.min(1, Math.max(0, (time % 5.5) / 3.2)) : 0;
+  const exitX = emotion === 'exit' ? -box.width * 1.25 * exitProgress : 0;
+  const movingBox = { ...box, x: box.x + sway + exitX, y: box.y + bob, width: box.width * (1 - turn * 0.72), height: box.height };
+  const drawScale = Math.min(movingBox.width / image.width, movingBox.height / image.height);
+  const drawWidth = image.width * drawScale;
+  const drawHeight = image.height * drawScale;
+  const x = movingBox.x + (movingBox.width - drawWidth) / 2;
+  const y = movingBox.y + (movingBox.height - drawHeight) / 2;
+
   ctx.save();
-  ctx.globalAlpha = emotion === 'listen' ? 0.94 : 1;
-  ctx.drawImage(image, x, y, width, height);
+  ctx.globalAlpha = emotion === 'listen' ? 0.97 : 1;
+  if (flip < 0) {
+    ctx.translate(x + drawWidth / 2, 0);
+    ctx.scale(-1, 1);
+    ctx.translate(-(x + drawWidth / 2), 0);
+  }
+  ctx.drawImage(image, x, y, drawWidth, drawHeight);
   ctx.restore();
-  // Body pose must animate even when the face detector cannot find a face.
-  drawArticulatedMotion(ctx, image, pose, box, time, emotion, isSpeaking);
-  if (!face?.length) return;
 
-  const point = (index) => mapFacePoint(face[index], image, box);
-  drawMouth(ctx, point, width, speech, emotion, isSpeaking);
-  drawBrows(ctx, point, emotion, width, height);
-  drawBlink(ctx, point, time, width, height, emotion);
+  // Keep facial/body overlays aligned with the character's current screen position.
+  drawArticulatedMotion(ctx, image, pose, movingBox, time, emotion, isSpeaking);
+  if (!face?.length) return;
+  const point = (index) => mapFacePoint(face[index], image, movingBox);
+  drawMouth(ctx, point, drawWidth, speech, emotion, isSpeaking);
+  drawBrows(ctx, point, emotion, drawWidth, drawHeight);
+  drawBlink(ctx, point, time, drawWidth, drawHeight, emotion);
 }
 
 export function detectFaceAndPose(vision, image) {
