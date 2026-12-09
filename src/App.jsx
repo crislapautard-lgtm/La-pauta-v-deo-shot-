@@ -747,15 +747,42 @@ function App() {
           const audioPath = `escenas/escena-${sceneNumber}/audio/clip-${clipNumber}.wav`;
           const wav = audioBufferToWavBlob(item.buffer);
           files[audioPath] = new Uint8Array(await wav.arrayBuffer());
+          const dialogue = String(item.text || '');
+          const mood = /[!?¡¿]/.test(dialogue) || /por qué|qué\?|cómo\?|dónde\?/i.test(dialogue)
+            ? 'The character reacts with a clear expressive face, eyebrows and head movement, then speaks with visible natural mouth motion.'
+            : /jaja|ríe|😂|🤣/i.test(dialogue)
+              ? 'The character laughs naturally, shoulders and upper body bounce subtly, hands react playfully, mouth opens and closes.'
+              : /no!|basta|vete|maldito|odio|cállate|mentira/i.test(dialogue)
+                ? 'The character speaks emphatically with a firm expression, decisive hand gestures and a brief forward body movement.'
+                : /hola|buenos días|buenas|ven|mira/i.test(dialogue)
+                  ? 'The character greets warmly, raises one hand, makes a small welcoming gesture and speaks with clear mouth movement.'
+                  : 'The character speaks naturally, moves both hands in expressive conversational gestures, shifts weight slightly and makes small head movements.';
+          const imageToVideoPrompt = [
+            'Create a high-quality cinematic 3D animated fruit-character scene, vertical 9:16.',
+            'Use the uploaded reference image as the exact identity and appearance guide. Preserve the same fruit species, face, eyes, mouth, colors, clothing, body proportions and accessories. Do not redesign or replace the character.',
+            mood,
+            'Show visible full upper-body acting: shoulders, elbows, forearms and hands move in a coordinated natural way; clear readable gestures timed to the spoken line; subtle breathing and body weight shifts; natural blinking and eye focus.',
+            'The character remains in the same scene and environment, with coherent anatomy and smooth continuous motion. Keep the face unobstructed and centered enough to read the expression.',
+            'Camera: stable medium shot, gentle cinematic depth, no random zoom, no jump cuts, no scene changes.',
+            'Spoken dialogue in Spanish: ' + dialogue,
+            'The character is the speaker; animate the mouth as if delivering this exact Spanish line.'
+          ].join(' ');
+          const negativePrompt = 'static photograph, frozen pose, slideshow, still image, random zoom, camera-only movement, scene cut, character morphing, different fruit, face replacement, extra limbs, extra fingers, broken hands, deformed mouth, floating objects, flicker, jitter, text, subtitles, watermark, low resolution.';
+          const promptPath = `escenas/escena-${sceneNumber}/prompts/clip-${clipNumber}.txt`;
+          files[promptPath] = strToU8('IMAGE-TO-VIDEO PROMPT\\n\\n' + imageToVideoPrompt + '\\n\\nNEGATIVE PROMPT\\n\\n' + negativePrompt);
           scene.clips.push({
             speaker: item.voice,
-            text: item.text,
+            text: dialogue,
             audio: audioPath,
             characterImage: manifest.characters[item.voice] || null,
+            prompt: promptPath,
+            imageToVideoPrompt,
+            negativePrompt,
             startSeconds: Number(item.start.toFixed(3)),
             endSeconds: Number(item.end.toFixed(3)),
+            durationSeconds: Number((item.end - item.start).toFixed(3)),
             playbackRate: item.rate,
-            suggestedAction: 'Personaje hablando a cámara o al otro personaje; gestos naturales de manos y brazos, movimiento corporal suave, conservar rostro y apariencia de la imagen.',
+            actingDirection: mood,
           });
         }
         manifest.scenes.push(scene);
@@ -764,11 +791,12 @@ function App() {
       files['proyecto.json'] = strToU8(JSON.stringify(manifest, null, 2));
       files['LEEME.txt'] = strToU8(
         'LA PAUTA VIDEOSHOT - PAQUETE DE ESCENAS PARA IA\n\n' +
-        'Incluye las fotos originales de cada personaje, los audios WAV separados por intervención y el guion con tiempos.\n' +
+        'Incluye fotos originales, un WAV por intervención, guion con tiempos y prompts cinematográficos individuales.\n' +
+        'Cada prompt pide conservar la identidad del personaje y mostrar gestos de manos, brazos, rostro y postura; evita depender solo del zoom.\n' +
         'Abre MediaForge en Google Colab: https://colab.research.google.com/github/bigmo6286/mediaforge/blob/main/colab/MediaForge_FreeGPU.ipynb\n' +
-        'Activa GPU si Colab la ofrece y ejecuta las celdas.\n' +
-        'Usa Motion para generar movimiento desde la imagen y Talking Avatar para sincronización de voz cuando esté disponible.\n' +
-        'IMPORTANTE: son dos procesos separados en MediaForge; este paquete organiza los archivos, pero no combina automáticamente movimiento corporal y lip-sync. La GPU gratuita no está garantizada.\n'
+        'Activa GPU si Colab la ofrece y ejecuta las celdas. En Motion usa Image-to-Video con la foto del personaje y el prompt correspondiente de la carpeta prompts.\n' +
+        'Para sincronizar labios, procesa el clip con Talking Avatar/SadTalker usando el mismo WAV. Esto puede alterar el movimiento corporal; revisa el resultado y monta los clips en orden con su audio.\n' +
+        'IMPORTANTE: este ZIP prepara los recursos y prompts; no genera ni monta automáticamente el video final. La GPU gratuita no está garantizada y la calidad depende del modelo y de la foto.\n'
       );
       const zipped = zipSync(files, { level: 0 });
       const url = URL.createObjectURL(new Blob([zipped], { type: 'application/zip' }));
