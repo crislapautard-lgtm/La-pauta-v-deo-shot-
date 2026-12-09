@@ -68,7 +68,7 @@ function parseScript(script, count) {
     .filter((row) => row.raw);
   if (!rows.length) return result;
 
-  const invalid = (row) => `La línea ${row.n} debe empezar con un personaje: RUBEN, LUISA, ALVARO o PLATANO (ejemplo: RUBEN: Hola).`;
+  const invalid = (row) => `La línea ${row.n} debe empezar con el nombre de un personaje seguido de dos puntos (ejemplo: MI PERSONAJE: Hola).`;
 
   if (rows.some((row) => HEADER.test(row.raw))) {
     let current = -1;
@@ -238,7 +238,7 @@ function roundedRect(ctx, x, y, width, height, radius) {
 
 // Subtítulo que "salta" al aparecer y resalta la palabra que se está diciendo.
 function drawCaption(ctx, w, h, item, age, progress) {
-  const color = CHARACTERS[item.voice].color;
+  const color = CHARACTERS[item.voice]?.color || ['#ff9a42','#ff6f9c','#83d67a','#ffd45c','#78c8ff','#c69bff'][Array.from(item.voice).reduce((a,c)=>a+c.charCodeAt(0),0)%6];
   const fontSize = Math.round(Math.min(w, h) * 0.056);
   const pad = fontSize * 0.75;
   ctx.font = `800 ${fontSize}px system-ui, sans-serif`;
@@ -486,7 +486,9 @@ function App() {
   const [count, setCount] = useState(3);
   const [format, setFormat] = useState('9:16');
   const [shots, setShots] = useState(() => emptyShots(3));
-  const [characterPhotos, setCharacterPhotos] = useState(() => Object.fromEntries(Object.keys(CHARACTERS).map((name) => [name, { file: null, preview: '' }])));
+  const [characterList, setCharacterList] = useState([{ id: 1, name: '' }]);
+  const [nextCharacterId, setNextCharacterId] = useState(2);
+  const [characterPhotos, setCharacterPhotos] = useState({});
   const [script, setScript] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -557,6 +559,9 @@ function App() {
     const emptyShot = parsed.shots.findIndex((shotLines) => !shotLines.length);
     if (emptyShot >= 0) { setError(`La toma ${emptyShot + 1} no tiene diálogo.`); return; }
     const speakers = [...new Set(parsed.shots.flat().map((line) => line.voice))];
+    const configuredNames = characterList.map((item) => normalizeName(item.name.trim())).filter(Boolean);
+    const unknownCharacter = speakers.find((name) => !configuredNames.includes(name));
+    if (unknownCharacter) { setError(`El personaje ${unknownCharacter} no está creado. Agrégalo en “Mis personajes” y sube su foto.`); return; }
     const missingCharacter = speakers.find((name) => !characterPhotos[name]?.file);
     if (missingCharacter) { setError(`Falta la foto del personaje ${missingCharacter}. Sube su imagen en “Fotos reales de tus personajes”.`); return; }
     const missingImage = shots.findIndex((shot) => !shot.image);
@@ -586,7 +591,7 @@ function App() {
         const items = [];
         let cursor = 0.1;
         for (const line of parsed.shots[i]) {
-          const character = CHARACTERS[line.voice];
+          const character = CHARACTERS[line.voice] || { rate: 1, voices: [{ voice: 'Lupe', engine: 'neural', language: 'es-US' }, { voice: 'Penelope', engine: 'standard', language: 'es-US' }] };
           const parts = splitText(line.text);
           for (let p = 0; p < parts.length; p += 1) {
             setStatus(`Generando voces ${done + 1} de ${totalChunks}…`);
@@ -899,10 +904,13 @@ function App() {
       </section>
 
       <section style={box}>
-        <strong>Fotos reales de tus personajes · cambio por nombre del guion</strong>
-        <p style={{ color: '#b9b6c4', margin: '6px 0 12px' }}>Las fotos que subas son los personajes del vídeo. El nombre que habla en el guion selecciona su propia imagen y su voz; se aplica movimiento suave y animación facial sobre esa misma foto, sin añadir dibujos artificiales. Para que se note el movimiento de brazos y piernas, usa fotos de cuerpo completo, con las extremidades visibles y preferiblemente con fondo sencillo.</p>
+        <strong>Mis personajes</strong>
+        <p style={{ color: '#b9b6c4', margin: '6px 0 12px' }}>Crea los personajes que quieras: escribe el nombre de cada uno y carga su foto. Luego usa exactamente ese nombre antes de los dos puntos en el guion. Cada persona puede crear sus propios personajes.</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: 10, marginBottom: 18 }}>
-          {Object.keys(CHARACTERS).map((name) => (
+          {characterList.map((person) => {
+            const name = normalizeName(person.name.trim());
+            const color = CHARACTERS[name]?.color || ['#ff9a42','#ff6f9c','#83d67a','#ffd45c','#78c8ff','#c69bff'][person.id % 6];
+            return (
             <label key={name} style={{ display: 'block', padding: 10, cursor: 'pointer' }}>
               <div style={{ fontWeight: 800, marginBottom: 7, color: CHARACTERS[name].color }}>{name}</div>
               {characterPhotos[name]?.preview ? <img src={characterPhotos[name].preview} alt={name} style={{ width: '100%', height: 116, objectFit: 'cover', borderRadius: 10 }} /> : <div style={{ height: 116, display: 'grid', placeItems: 'center', border: '2px dashed #4a4757', borderRadius: 10, color: '#8b879a', fontSize: 12 }}>Foto de {name}</div>}
@@ -937,7 +945,7 @@ function App() {
       <section style={box}>
         <strong>Guion</strong>
         <p style={{ color: '#b9b6c4', margin: '6px 0' }}>
-          Escribe varias líneas por toma. Usa encabezados TOMA 1, TOMA 2, etc.; sin encabezados, las líneas se reparten entre las tomas. Personajes: RUBEN, LUISA, ALVARO, PLATANO.
+          Escribe varias líneas por toma. Usa encabezados TOMA 1, TOMA 2, etc.; sin encabezados, las líneas se reparten entre las tomas. Personajes: escribe el nombre que creaste, seguido de dos puntos.
         </p>
         <textarea
           value={script}
