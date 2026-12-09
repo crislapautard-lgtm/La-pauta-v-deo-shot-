@@ -324,23 +324,33 @@ function makeForegroundLayer(image, segmenter) {
   const mask = result.categoryMask;
   if (!mask) throw new Error('El modelo no devolvió una máscara de personaje.');
   const labels = mask.getAsUint8Array();
-  const maskWidth = mask.width;
-  const maskHeight = mask.height;
+  const maskCanvas = document.createElement('canvas');
+  maskCanvas.width = mask.width;
+  maskCanvas.height = mask.height;
+  const maskCtx = maskCanvas.getContext('2d', { willReadFrequently: true });
+  const maskPixels = maskCtx.createImageData(mask.width, mask.height);
+  for (let i = 0; i < labels.length; i += 1) {
+    // En el modelo selfie multiclass, la clase 0 corresponde al fondo.
+    const alpha = labels[i] === 0 ? 0 : 255;
+    const p = i * 4;
+    maskPixels.data[p] = 255;
+    maskPixels.data[p + 1] = 255;
+    maskPixels.data[p + 2] = 255;
+    maskPixels.data[p + 3] = alpha;
+  }
+  maskCtx.putImageData(maskPixels, 0, 0);
+
   const canvas = document.createElement('canvas');
   canvas.width = image.width;
   canvas.height = image.height;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const ctx = canvas.getContext('2d');
   ctx.drawImage(image, 0, 0);
-  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  for (let y = 0; y < canvas.height; y += 1) {
-    const my = Math.min(maskHeight - 1, Math.floor((y / canvas.height) * maskHeight));
-    for (let x = 0; x < canvas.width; x += 1) {
-      const mx = Math.min(maskWidth - 1, Math.floor((x / canvas.width) * maskWidth));
-      const label = labels[my * maskWidth + mx];
-      pixels.data[(y * canvas.width + x) * 4 + 3] = label === 0 ? 0 : 255;
-    }
-  }
-  ctx.putImageData(pixels, 0, 0);
+  // Suaviza el borde de la máscara para evitar el recorte dentado.
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.filter = 'blur(1.6px)';
+  ctx.drawImage(maskCanvas, 0, 0, canvas.width, canvas.height);
+  ctx.restore();
   result.close?.();
   return canvas;
 }
@@ -362,10 +372,11 @@ function projectTrackedPoint(point, image, w, h, zoom, dx, dy, anchorY) {
 
 function getActingStyle(text = '') {
   const value = String(text).toLowerCase();
-  if (/\b(hola|buenos días|buenas|saluda|bienvenid|ven acá)\b/.test(value)) return 'greeting';
+  if (/\b(caminar|camina|caminando|corre|corriendo|vamos|sígueme|ven conmigo)\b/.test(value)) return 'walk';
+  if (/\b(hola|buenos días|buenas|saluda|bienvenid|ven acá|adiós|hasta luego)\b/.test(value)) return 'greeting';
   if (/jaja|jeje|ríe|riendo|😂|🤣/.test(value)) return 'laugh';
   if (/\?|¿|por qué|cómo|dónde|qué pasó/.test(value)) return 'question';
-  if (/\b(no|basta|vete|mentira|cállate|escúchame|jamás)\b|!/.test(value)) return 'emphatic';
+  if (/\b(no|basta|vete|mentira|cállate|escúchame|jamás|ahora mismo)\b|!/.test(value)) return 'emphatic';
   return 'talk';
 }
 
@@ -397,9 +408,10 @@ function drawWarpedCharacter(ctx, image, w, h, t, tracking, zoom, dx, dy, anchor
   const emphatic = acting === 'emphatic';
   const question = acting === 'question';
   const laughing = acting === 'laugh';
-  const leftRaise = greeting ? 0.075 : emphatic ? 0.045 : question ? 0.025 : 0;
-  const rightRaise = greeting ? 0.018 : emphatic ? 0.045 : question ? 0.025 : 0;
-  const armSwing = (greeting || emphatic || question) ? 0.012 : 0.025;
+  const walking = acting === 'walk';
+  const leftRaise = greeting ? 0.09 + Math.sin(t * 8) * 0.018 : emphatic ? 0.055 : question ? 0.035 : 0;
+  const rightRaise = greeting ? 0.02 : emphatic ? 0.055 : question ? 0.035 : 0;
+  const armSwing = walking ? 0.055 : (greeting || emphatic || question) ? 0.016 : 0.028;
   const joints = [
     { i: 11, x: -stride * w * 0.006, y: breath * h * 0.008, r: 0.10 },
     { i: 12, x: stride * w * 0.006, y: breath * h * 0.008, r: 0.10 },
@@ -409,13 +421,14 @@ function drawWarpedCharacter(ctx, image, w, h, t, tracking, zoom, dx, dy, anchor
     { i: 15, x: -stride * w * (armSwing * 1.7), y: -leftRaise * h * 1.8 + Math.cos(phase + 0.45) * h * 0.025, r: 0.060 },
     { i: 14, x: stride * w * armSwing, y: -rightRaise * h + Math.cos(phase + Math.PI) * h * 0.012, r: 0.075 },
     { i: 16, x: stride * w * (armSwing * 1.7), y: -rightRaise * h * 1.8 + Math.cos(phase + Math.PI + 0.45) * h * 0.025, r: 0.060 },
-    { i: 25, x: -stride * w * 0.018, y: Math.max(0, stride) * h * 0.035, r: 0.055 },
-    { i: 27, x: -stride * w * 0.025, y: Math.max(0, stride) * h * 0.055, r: 0.045 },
-    { i: 26, x: stride * w * 0.018, y: Math.max(0, -stride) * h * 0.035, r: 0.055 },
-    { i: 28, x: stride * w * 0.025, y: Math.max(0, -stride) * h * 0.055, r: 0.045 },
+    { i: 25, x: -stride * w * (walking ? 0.035 : 0.018), y: Math.max(0, stride) * h * (walking ? 0.075 : 0.035), r: 0.055 },
+    { i: 27, x: -stride * w * (walking ? 0.05 : 0.025), y: Math.max(0, stride) * h * (walking ? 0.10 : 0.055), r: 0.045 },
+    { i: 26, x: stride * w * (walking ? 0.035 : 0.018), y: Math.max(0, -stride) * h * (walking ? 0.075 : 0.035), r: 0.055 },
+    { i: 28, x: stride * w * (walking ? 0.05 : 0.025), y: Math.max(0, -stride) * h * (walking ? 0.10 : 0.055), r: 0.045 },
   ].map((joint) => {
     if (laughing && [11,12,23,24].includes(joint.i)) return { ...joint, y: joint.y + Math.abs(gesture) * h * 0.012 };
     if (emphatic && [13,14,15,16].includes(joint.i)) return { ...joint, x: joint.x * 1.5 };
+    if (walking && [13,14,15,16].includes(joint.i)) return { ...joint, y: joint.y + Math.cos(phase) * h * 0.025 };
     return joint;
   }).filter((joint) => pose[joint.i] && (pose[joint.i].visibility == null || pose[joint.i].visibility > 0.45));
 
