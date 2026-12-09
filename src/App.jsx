@@ -528,6 +528,26 @@ function App() {
 
   function updateScript(value) {
     setScript(value);
+
+    // Crea automáticamente una tarjeta por cada nombre que aparezca hablando
+    // en el guion. Así el usuario solo tiene que subir la foto, sin registrar
+    // el mismo nombre manualmente en dos lugares.
+    const detectedNames = [];
+    value.split(/\r?\n/).forEach((raw) => {
+      const match = raw.trim().match(DIALOGUE);
+      if (!match) return;
+      const name = normalizeName(match[1].trim());
+      if (name && !detectedNames.includes(name)) detectedNames.push(name);
+    });
+
+    setCharacterList((current) => {
+      const existing = new Set(current.map((person) => normalizeName(person.name.trim())).filter(Boolean));
+      const missing = detectedNames.filter((name) => !existing.has(name));
+      if (!missing.length) return current;
+      const additions = missing.map((name, index) => ({ id: nextCharacterId + index, name }));
+      setNextCharacterId((id) => id + additions.length);
+      return [...current, ...additions];
+    });
     clearVideo();
   }
 
