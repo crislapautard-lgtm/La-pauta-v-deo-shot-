@@ -105,6 +105,7 @@ export default function App() {
   const [count, setCount] = useState(2);
   const [characters, setCharacters] = useState([{ name: 'CARLOS', file: null }, { name: 'MARÍA', file: null }]);
   const [shots, setShots] = useState([null, null]);
+  const [motionShots, setMotionShots] = useState([null, null]);
   const [script, setScript] = useState('TOMA 1\nCARLOS: ¿Qué tú haces aquí?\nMARÍA: Vine a buscarte.\nCARLOS: ¡No puedo creerlo!\n\nTOMA 2\nMARÍA: Tenemos que hablar.\nCARLOS: Te escucho.');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
