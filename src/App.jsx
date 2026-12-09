@@ -1,238 +1,156 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { FFmpeg } from '@ffmpeg/ffmpeg';
-import { toBlobURL } from '@ffmpeg/util';
-import {
-  Check, Clapperboard, Copy, Download, FileText, ImagePlus, LoaderCircle,
-  Play, RotateCcw, Sparkles, Upload, X,
-} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
-const SHOT_COUNT = 6;
-const SHOT_SECONDS = 5;
-const CORE_VERSION = '0.12.10';
-const MAX_IMAGE_SIZE = 20 * 1024 * 1024;
-const shotsInfo = [
-  'Apertura', 'Presentación', 'Detalle', 'Desarrollo', 'Momento clave', 'Cierre',
-];
+const SECONDS = 5;
+const ALLOWED_COUNTS = [2, 3, 6];
+const VOICES = ['RUBEN', 'LUISA', 'ALVARO', 'PLATANO'];
+const VOICE_NAMES = { RUBEN: 'voz grave', LUISA: 'voz aguda', ALVARO: 'voz suave', PLATANO: 'voz media' };
+const emptyShots = (count) => Array.from({ length: count }, (_, i) => ({ id: i + 1, image: null, audio: null, preview: '' }));
 
-function formatSize(bytes) {
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+function scriptLines(script) {
+  const regex = /^\s*(?:TOMA\s*\d+\s*)?\[?\s*(RUB[EÉ]N|LU[IÍ]SA|[ÁA]LVARO|PL[AÁ]TANO)\s*\]?\s*:\s*(.+)$/gim;
+  return [...script.matchAll(regex)].map((match) => ({ voice: match[1].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(), text: match[2].trim() }));
 }
 
-function safeExtension(name) {
-  const extension = name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '');
-  return extension || 'jpg';
-}
-
-export default function App() {
+function App() {
+  const [count, setCount] = useState(3);
+  const [shots, setShots] = useState(() => emptyShots(3));
   const [script, setScript] = useState('');
-  const [shots, setShots] = useState(() => Array.from({ length: SHOT_COUNT }, (_, index) => ({
-    id: index + 1,
-    image: null,
-    preview: '',
-  })));
   const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
-  const [copied, setCopied] = useState(false);
-  const ffmpegRef = useRef(null);
-  const fileInputs = useRef([]);
-  const uploadedCount = useMemo(() => shots.filter((shot) => shot.image).length, [shots]);
-  const canCreate = script.trim().length > 0 && uploadedCount === SHOT_COUNT;
+  const canvasRef = useRef(null);
+  const imagesRef = useRef([]);
 
   useEffect(() => () => {
     shots.forEach((shot) => shot.preview && URL.revokeObjectURL(shot.preview));
     if (videoUrl) URL.revokeObjectURL(videoUrl);
-  // Object URLs are released when the page unmounts.
+  // Clean up object URLs when replacing the project or leaving the page.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function selectImage(id, file) {
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setError('Elige un archivo de imagen (JPG, PNG o WebP).');
-      return;
-    }
-    if (file.size > MAX_IMAGE_SIZE) {
-      setError('La imagen debe pesar menos de 20 MB.');
-      return;
-    }
-    setError('');
-    setStatus('');
-    setVideoUrl((old) => { if (old) URL.revokeObjectURL(old); return ''; });
-    setShots((current) => current.map((shot) => {
-      if (shot.id !== id) return shot;
-      if (shot.preview) URL.revokeObjectURL(shot.preview);
-      return { ...shot, image: file, preview: URL.createObjectURL(file) };
-    }));
-  }
-
-  function removeImage(id) {
-    setShots((current) => current.map((shot) => {
-      if (shot.id !== id) return shot;
-      if (shot.preview) URL.revokeObjectURL(shot.preview);
-      return { ...shot, image: null, preview: '' };
-    }));
-    setVideoUrl((old) => { if (old) URL.revokeObjectURL(old); return ''; });
-  }
-
-  function resetProject() {
-    shots.forEach((shot) => shot.preview && URL.revokeObjectURL(shot.preview));
-    setShots(Array.from({ length: SHOT_COUNT }, (_, index) => ({ id: index + 1, image: null, preview: '' })));
-    setScript('');
-    setError('');
-    setStatus('');
-    setProgress(0);
-    setVideoUrl((old) => { if (old) URL.revokeObjectURL(old); return ''; });
-  }
-
-  async function copyScript() {
-    try {
-      await navigator.clipboard.writeText(script);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      setError('No se pudo copiar el guion. Selecciónalo y cópialo manualmente.');
-    }
-  }
-
-  async function getFFmpeg() {
-    if (ffmpegRef.current) return ffmpegRef.current;
-    const ffmpeg = new FFmpeg();
-    ffmpeg.on('progress', ({ progress: value }) => setProgress(Math.min(98, Math.round(value * 100))));
-    setStatus('Preparando el editor de video en tu navegador…');
-    const base = `https://unpkg.com/@ffmpeg/core@${CORE_VERSION}/dist/umd`;
-    await ffmpeg.load({
-      coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, 'text/javascript'),
-      wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, 'application/wasm'),
+  function updateCount(value) {
+    const next = Number(value);
+    setCount(next);
+    setShots((old) => {
+      old.forEach((shot) => shot.preview && URL.revokeObjectURL(shot.preview));
+      return emptyShots(next);
     });
-    ffmpegRef.current = ffmpeg;
-    return ffmpeg;
+    imagesRef.current = [];
+    clearVideo();
+  }
+
+  function clearVideo() {
+    setVideoUrl((old) => { if (old) URL.revokeObjectURL(old); return ''; });
+    setError(''); setStatus('');
+  }
+
+  function setFile(index, kind, file) {
+    if (!file) return;
+    if (kind === 'image' && !file.type.startsWith('image/')) { setError('Elige un archivo de imagen.'); return; }
+    if (kind === 'audio' && !file.type.startsWith('audio/')) { setError('Elige un archivo de audio con la voz de esta toma.'); return; }
+    setShots((old) => old.map((shot, i) => {
+      if (i !== index) return shot;
+      if (kind === 'image' && shot.preview) URL.revokeObjectURL(shot.preview);
+      return { ...shot, [kind]: file, ...(kind === 'image' ? { preview: URL.createObjectURL(file) } : {}) };
+    }));
+    clearVideo();
   }
 
   async function createVideo() {
-    if (!canCreate) {
-      setError('Escribe el guion y carga una imagen para cada una de las seis tomas.');
-      return;
-    }
+    setError(''); setStatus(''); clearVideo();
+    if (!script.trim()) { setError('Escribe el guion antes de generar el video.'); return; }
+    const missingImage = shots.findIndex((shot) => !shot.image);
+    if (missingImage >= 0) { setError(`Falta la foto de la toma ${missingImage + 1}.`); return; }
+    const missingAudio = shots.findIndex((shot) => !shot.audio);
+    if (missingAudio >= 0) { setError(`Error de audio: falta la voz de la toma ${missingAudio + 1}. No se generó ningún video.`); return; }
+
     setBusy(true);
-    setError('');
-    setProgress(0);
-    setVideoUrl((old) => { if (old) URL.revokeObjectURL(old); return ''; });
+    let context;
+    let recorder;
     try {
-      const ffmpeg = await getFFmpeg();
-      const concatList = [];
-      for (let index = 0; index < shots.length; index += 1) {
-        const shot = shots[index];
-        const input = `still-${index + 1}.${safeExtension(shot.image.name)}`;
-        const output = `scene-${index + 1}.mp4`;
-        setStatus(`Creando movimiento para la toma ${index + 1} de ${SHOT_COUNT}…`);
-        await ffmpeg.writeFile(input, new Uint8Array(await shot.image.arrayBuffer()));
-        await ffmpeg.exec([
-          '-loop', '1', '-framerate', '30', '-i', input,
-          '-vf', "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,setsar=1,zoompan=z='min(zoom+0.0007,1.1)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=150:s=1280x720:fps=30,format=yuv420p",
-          '-t', String(SHOT_SECONDS), '-r', '30', '-an', '-c:v', 'libx264',
-          '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', output,
-        ]);
-        concatList.push(`file '${output}'`);
-        setProgress(Math.round(((index + 1) / SHOT_COUNT) * 80));
-      }
-      await ffmpeg.writeFile('scenes.txt', new TextEncoder().encode(concatList.join('\n')));
-      setStatus('Uniendo las seis tomas en un solo video de 30 segundos…');
-      await ffmpeg.exec([
-        '-f', 'concat', '-safe', '0', '-i', 'scenes.txt', '-c', 'copy',
-        '-movflags', '+faststart', 'historia-30-segundos.mp4',
-      ]);
-      const result = await ffmpeg.readFile('historia-30-segundos.mp4');
-      const blob = new Blob([result.buffer], { type: 'video/mp4' });
+      const parsed = scriptLines(script);
+      if (parsed.length && parsed.length < count) throw new Error(`Error de audio: el guion solo tiene ${parsed.length} línea(s) con personaje y hacen falta ${count}, una por toma.`);
+      const decoded = await Promise.all(shots.map(async (shot, index) => {
+        const bytes = await shot.audio.arrayBuffer();
+        const audioContext = new AudioContext();
+        try {
+          const buffer = await audioContext.decodeAudioData(bytes.slice(0));
+          let peak = 0;
+          for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+            const data = buffer.getChannelData(channel);
+            const stride = Math.max(1, Math.floor(data.length / 50000));
+            for (let i = 0; i < data.length; i += stride) peak = Math.max(peak, Math.abs(data[i]));
+          }
+          if (!buffer.duration || peak < 0.0001) throw new Error(`Error de audio: el archivo de la toma ${index + 1} está vacío o en silencio.`);
+          return buffer;
+        } finally { await audioContext.close(); }
+      }));
+      const loaded = await Promise.all(shots.map((shot) => new Promise((resolve, reject) => {
+        const image = new Image(); image.onload = () => resolve(image); image.onerror = () => reject(new Error('No se pudo abrir una de las fotos.')); image.src = shot.preview;
+      })));
+      imagesRef.current = loaded;
+      const canvas = canvasRef.current;
+      const ctx = canvas.getContext('2d');
+      const stream = canvas.captureStream(30);
+      context = new AudioContext();
+      const audioOut = context.createMediaStreamDestination();
+      audioOut.stream.getAudioTracks().forEach((track) => stream.addTrack(track));
+      const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((type) => MediaRecorder.isTypeSupported(type));
+      if (!mimeType) throw new Error('Este navegador no permite exportar video con audio. Prueba la última versión de Chrome, Edge o Firefox.');
+      const chunks = [];
+      recorder = new MediaRecorder(stream, { mimeType });
+      recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+      const finished = new Promise((resolve, reject) => { recorder.onstop = resolve; recorder.onerror = () => reject(new Error('Falló la grabación del video con audio.')); });
+      const startAt = context.currentTime + 0.15;
+      decoded.forEach((buffer, index) => {
+        const source = context.createBufferSource(); source.buffer = buffer;
+        const gain = context.createGain(); source.connect(gain); gain.connect(audioOut);
+        source.start(startAt + index * SECONDS, 0, Math.min(buffer.duration, SECONDS));
+      });
+      const draw = (timestamp) => {
+        const elapsed = Math.max(0, (timestamp - startedAt) / 1000);
+        const index = Math.min(count - 1, Math.floor(elapsed / SECONDS));
+        const image = loaded[index];
+        ctx.fillStyle = '#101114'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        const scale = Math.min(canvas.width / image.width, canvas.height / image.height);
+        const w = image.width * scale, h = image.height * scale;
+        ctx.drawImage(image, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+        if (elapsed < count * SECONDS && recorder.state === 'recording') requestAnimationFrame(draw);
+      };
+      await context.resume();
+      const startedAt = performance.now();
+      recorder.start(250);
+      requestAnimationFrame(draw);
+      setStatus(`Grabando ${count} tomas; cada voz empieza junto a su foto…`);
+      await new Promise((resolve) => setTimeout(resolve, count * SECONDS * 1000));
+      if (recorder.state === 'recording') recorder.stop();
+      await finished;
+      stream.getTracks().forEach((track) => track.stop());
+      const blob = new Blob(chunks, { type: mimeType });
+      if (!blob.size || !chunks.length || decoded.length !== count) throw new Error('Error de audio: el video generado no contiene audio válido. No se puede descargar.');
       setVideoUrl(URL.createObjectURL(blob));
-      setProgress(100);
-      setStatus('¡Tu video de 30 segundos está listo para descargar!');
+      setStatus(`Video con ${count} tomas y audio sincronizado (${count * SECONDS} segundos).`);
     } catch (caught) {
       console.error(caught);
-      setError('No se pudo generar el video. Prueba con imágenes JPG o PNG más pequeñas y vuelve a intentarlo.');
+      setError(caught.message?.startsWith('Error de audio') ? caught.message : `Error de audio: ${caught.message || 'no se pudieron validar las voces'}. No se generó un video descargable.`);
       setStatus('');
     } finally {
+      if (recorder?.state === 'recording') recorder.stop();
+      if (context && context.state !== 'closed') await context.close();
       setBusy(false);
     }
   }
 
-  return (
-    <main className="app-shell" id="inicio">
-      <header className="topbar">
-        <a className="brand" href="#inicio" aria-label="Pauta Video Shot, inicio">
-          <span className="brand-icon"><Clapperboard size={19} /></span>
-          <span>pauta<span className="brand-light">video</span><b>shot</b></span>
-        </a>
-        <a className="top-link" href="#flujo">Cómo funciona</a>
-      </header>
-
-      <section className="hero">
-        <div className="eyebrow"><span className="live-dot" /> TU ESTUDIO DE VIDEO</div>
-        <h1>Tu guion y tus imágenes.<br /><span>Una historia de 30 segundos.</span></h1>
-        <p className="hero-copy">Escribe el guion, sube seis imágenes y crea un video con movimiento automático. Cada imagen se convierte en una toma de 5 segundos.</p>
-        <div className="timeline" aria-label="Seis tomas de cinco segundos, treinta segundos en total">
-          {shots.map((shot, index) => <div className={`timeline-shot ${shot.image ? 'is-ready' : ''}`} key={shot.id}><span>{String(index + 1).padStart(2, '0')}</span><i /></div>)}
-          <span className="timeline-total">00:30</span>
-        </div>
-        <div className="timeline-labels"><span>6 tomas · 5 segundos cada una</span><span>{uploadedCount}/6 imágenes</span></div>
-      </section>
-
-      <section className="editor-grid">
-        <section className="script-card">
-          <div className="card-heading">
-            <div className="heading-icon"><FileText size={18} /></div>
-            <div><div className="eyebrow muted">PASO 1</div><h2>Escribe tu guion</h2></div>
-          </div>
-          <label className="field-label" htmlFor="script">¿Qué quieres contar?</label>
-          <textarea id="script" className="script-input" value={script} onChange={(event) => setScript(event.target.value)} placeholder="Escribe aquí tu historia, idea o guion. Por ejemplo: Una pequeña cafetería abre al amanecer; el aroma del café recibe a sus primeros clientes…" maxLength={3000} />
-          <div className="script-footer"><span>Tu guion orienta la secuencia de imágenes.</span><span>{script.length}/3000</span></div>
-          <button type="button" className="text-button" onClick={copyScript} disabled={!script.trim()}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? 'Guion copiado' : 'Copiar guion'}</button>
-        </section>
-
-        <section className="shots-section">
-          <div className="section-heading">
-            <div><div className="eyebrow muted">PASO 2</div><h2>Añade tus imágenes</h2></div>
-            <span className="duration-pill">30 s en total</span>
-          </div>
-          <p className="section-intro">Una imagen por toma. Añadiremos un movimiento cinematográfico suave automáticamente.</p>
-          <div className="shot-grid">
-            {shots.map((shot, index) => (
-              <article className={`image-card ${shot.image ? 'has-image' : ''}`} key={shot.id}>
-                <div className="image-preview">
-                  {shot.preview ? <img src={shot.preview} alt={`Vista previa de la imagen para ${shotsInfo[index]}`} /> : <div className="image-placeholder"><ImagePlus size={25} /><span>Sube una imagen</span></div>}
-                  <span className="shot-badge">0{index + 1} · 5 s</span>
-                  {shot.image && <button className="remove-image" type="button" aria-label={`Quitar imagen de la toma ${index + 1}`} onClick={() => removeImage(shot.id)}><X size={15} /></button>}
-                </div>
-                <div className="image-meta"><div><b>{shotsInfo[index]}</b><span>{shot.image ? `${shot.image.name} · ${formatSize(shot.image.size)}` : 'Toma de 5 segundos'}</span></div>
-                  <input ref={(element) => { fileInputs.current[index] = element; }} className="visually-hidden" type="file" accept="image/*" onChange={(event) => { selectImage(shot.id, event.target.files?.[0]); event.target.value = ''; }} />
-                  <button type="button" className={`upload-button ${shot.image ? 'uploaded' : ''}`} onClick={() => fileInputs.current[index]?.click()}>{shot.image ? <><Check size={14} /> Cambiar</> : <><Upload size={14} /> Subir</>}</button>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-      </section>
-
-      <section className="export-card">
-        <div className="export-copy"><div className="export-icon"><Sparkles size={21} /></div><div><h2>Genera tu video completo</h2><p>Movimiento automático · 6 tomas · un MP4 de 30 segundos</p></div></div>
-        <button type="button" className="create-button" onClick={createVideo} disabled={busy || !canCreate}>
-          {busy ? <><LoaderCircle className="spin" size={18} /> Generando…</> : <><Play size={17} /> Generar video</>}
-        </button>
-        <button type="button" className="reset-button" onClick={resetProject} disabled={busy}><RotateCcw size={15} /> Empezar de nuevo</button>
-        {busy && <div className="progress-wrap"><div className="progress-label"><span>{status}</span><b>{progress}%</b></div><div className="progress-track"><i style={{ width: `${progress}%` }} /></div></div>}
-        {!busy && status && <p className="success-message" role="status">{status}</p>}
-        {error && <p className="error-message" role="alert">{error}</p>}
-        {videoUrl && <div className="result"><video src={videoUrl} controls playsInline /><a className="download-button" href={videoUrl} download="mi-video-30-segundos.mp4"><Download size={17} /> Descargar video MP4 (30 s)</a></div>}
-        <p className="privacy-note">Las imágenes y el video se procesan en tu navegador; no se envían a un servidor. El guion se usa como referencia para ordenar la historia, pero el video generado es una secuencia animada de tus imágenes, sin voz ni texto superpuesto.</p>
-      </section>
-
-      <section className="how-section" id="flujo">
-        <div className="eyebrow muted">SENCILLO DE PRINCIPIO A FIN</div><h2>De tu guion a un solo video</h2>
-        <div className="steps"><div><b>01</b><h3>Escribe el guion</h3><p>Define la historia que quieres contar.</p></div><div><b>02</b><h3>Sube seis imágenes</h3><p>Una para cada toma de cinco segundos.</p></div><div><b>03</b><h3>Genera y descarga</h3><p>Unimos las tomas con movimiento en un MP4 de 30 segundos.</p></div></div>
-      </section>
-      <footer><span className="brand"><span className="brand-icon"><Clapperboard size={15} /></span> pauta<span className="brand-light">video</span><b>shot</b></span><span>Tu idea merece pantalla.</span></footer>
-    </main>
-  );
+  const lines = scriptLines(script);
+  return <main className="video-app">
+    <style>{` .video-app{max-width:1000px;margin:auto;padding:36px 22px 70px;color:#f5f5f6;font-family:system-ui,sans-serif}.video-app h1{font-size:clamp(30px,5vw,52px);margin:12px 0}.video-app h2{margin:0 0 14px}.video-app p{color:#b8b8c2;line-height:1.55}.video-app .panel{background:#191a20;border:1px solid #30313b;border-radius:18px;padding:24px;margin:20px 0}.video-app .row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.video-app button,.video-app select,.video-app input,.video-app textarea{font:inherit}.video-app button,.video-app select{color:#fff;background:#282932;border:1px solid #444653;border-radius:10px;padding:10px 14px}.video-app button{cursor:pointer}.video-app button:disabled{opacity:.55;cursor:wait}.video-app textarea{width:100%;min-height:145px;background:#111217;color:#fff;border:1px solid #41424b;border-radius:10px;padding:14px}.video-app .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.video-app .shot{padding:14px;border:1px solid #383943;border-radius:13px;background:#131419}.video-app .shot img{width:100%;height:145px;object-fit:contain;background:#090a0d;border-radius:8px}.video-app label{display:block;margin:10px 0 6px;font-weight:600}.video-app input[type=file]{width:100%;font-size:13px}.video-app .error{color:#ff8585}.video-app .status{color:#a7e8ba}.video-app a{color:#c6a9ff}.video-app video{width:min(100%,700px);display:block;margin:18px 0}.video-app small{color:#aaa}`}</style>
+    <header><small>PAUTA VIDEO SHOT · 5 SEGUNDOS POR TOMA</small><h1>Tu guion y tus fotos, en un solo video.</h1><p>Elige 2, 3 o 6 fotos. Añade el audio hablado correspondiente a cada toma; el audio se inicia al mismo tiempo que aparece su imagen.</p></header>
+    <section className="panel"><h2>1 · Guion</h2><textarea value={script} onChange={(e) => { setScript(e.target.value); clearVideo(); }} maxLength={3000} placeholder={'RUBEN: ...\nLUISA: ...\nALVARO: ...\nPLATANO: ...'} /><p>Personajes: {VOICES.map((voice) => `${voice} (${VOICE_NAMES[voice]})`).join(' · ')}</p>{lines.length > 0 && <small>{lines.length} línea(s) identificadas con personaje.</small>}</section>
+    <section className="panel"><div className="row"><h2>2 · Tomas</h2><label htmlFor="shot-count">Cantidad:</label><select id="shot-count" value={count} disabled={busy} onChange={(e) => updateCount(e.target.value)}>{ALLOWED_COUNTS.map((n) => <option key={n} value={n}>{n} tomas · {n * SECONDS} s</option>)}</select></div><p>Sube una foto y un archivo de voz hablado para cada toma. Los archivos de voz pueden durar hasta 5 segundos; se reproducen desde el comienzo de su foto.</p><div className="shots">{shots.map((shot, index) => <article className="shot" key={shot.id}><h3>Toma {index + 1} · 5 segundos</h3>{shot.preview ? <img src={shot.preview} alt={`Foto de la toma ${index + 1}`} /> : <p>Foto pendiente</p>}<label htmlFor={`image-${index}`}>Foto</label><input id={`image-${index}`} type="file" accept="image/*" disabled={busy} onChange={(e) => setFile(index, 'image', e.target.files?.[0])} /><label htmlFor={`audio-${index}`}>Voz · {lines[index] ? `${lines[index].voice} (${VOICE_NAMES[lines[index].voice] || 'personaje'})` : 'asigna el audio del personaje'}</label><input id={`audio-${index}`} type="file" accept="audio/*" disabled={busy} onChange={(e) => setFile(index, 'audio', e.target.files?.[0])} />{shot.audio && <small>Audio seleccionado: {shot.audio.name}</small>}</article>)}</div></section>
+    <section className="panel"><h2>3 · Exportar</h2><p>El video solo se habilita para descargar cuando cada toma tiene una foto y una pista de audio no vacía.</p><button type="button" disabled={busy} onClick={createVideo}>{busy ? 'Generando video con audio…' : 'Generar video'}</button>{status && <p className="status" role="status">{status}</p>}{error && <p className="error" role="alert">{error}</p>}{videoUrl && <><video src={videoUrl} controls playsInline /><a href={videoUrl} download={`pauta-${count}-tomas-con-audio.webm`}>Descargar video con audio</a></>}</section>
+    <canvas ref={canvasRef} width="1280" height="720" style={{ display: 'none' }} />
+  </main>;
 }
+
+export default App;
