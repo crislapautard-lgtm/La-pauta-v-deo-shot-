@@ -733,25 +733,22 @@ function App() {
           const at = Math.floor((local - cur.start) * cur.rate * 60);
           talk = cur.env[Math.min(cur.env.length - 1, Math.max(0, at))] || 0;
         }
-        // Cada toma conserva su propia fotografía: evita que la foto del
-        // personaje que habla sustituya todas las escenas y deje el video fijo.
-        // La voz sigue asociada al nombre del guion; la pose se detecta en la
-        // imagen de la toma para animar el contenido visual correcto.
-        const image = sceneImage;
-        const characterTrack = tracking[index];
-        const anchorY = vertical ? 0.30 : 0.40;
+        // Usa la foto real del personaje que está hablando. La foto de la
+        // toma queda como fondo cuando no hay diálogo activo.
+        // No deformamos la imagen ni pintamos una boca artificial encima:
+        // eso causaba caras y extremidades retorcidas.
+        const image = (cur && characterImages[cur.voice]) ? characterImages[cur.voice] : sceneImage;
+        const anchorY = vertical ? 0.34 : 0.42;
         const speaking = Boolean(cur);
-        const beat = Math.sin(t * (speaking ? 4.2 : 2.0) + index * 1.7);
-        const zoom = 1.025 + progress * 0.012 + Math.abs(beat) * 0.002;
-        const swayX = Math.sin(t * 0.65 + index) * w * 0.0018;
-        const swayY = beat * h * (speaking ? 0.0018 : 0.001);
+        const beat = Math.sin(t * (speaking ? 2.0 : 1.1) + index * 1.7);
+        const zoom = 1.015 + progress * 0.008;
+        const swayX = Math.sin(t * 0.32 + index) * w * 0.0007;
+        const swayY = beat * h * 0.00045;
         shotCtx.globalAlpha = 1;
         shotCtx.fillStyle = '#000';
         shotCtx.fillRect(0, 0, w, h);
-        // Se anima la fotografía original seleccionada para el personaje que habla.
-        if (characterTrack?.pose) drawWarpedCharacter(shotCtx, image, w, h, local, characterTrack, zoom, swayX, swayY, anchorY);
-        else drawCover(shotCtx, image, w, h, zoom, swayX, swayY, Math.sin(t * 0.55 + index) * 0.0015, anchorY);
-        if (cur) drawCharacterMotion(shotCtx, image, w, h, local - cur.start, talk, vertical, characterTrack, zoom, swayX, swayY, anchorY);
+        // Movimiento de cámara mínimo y uniforme; conserva intacta la foto.
+        drawCover(shotCtx, image, w, h, zoom, swayX, swayY, 0, anchorY);
       };
 
       const renderFrame = (t) => {
