@@ -9,7 +9,7 @@ const MIN_SHOT_SECONDS = 2.5;
 const LINE_GAP = 0.15;
 const CHUNK_GAP = 0.05;
 const SHOT_PAD = 0.2;
-const TRANSITION = 0.55;
+const TRANSITION = 0.65;
 const FPS = 30;
 
 // Voces de Puter.js (Amazon Polly). Si la voz "neural" falla, prueba la siguiente de la lista.
@@ -490,7 +490,7 @@ function drawCharacterMotion(ctx, image, w, h, t, talk, vertical, tracking, zoom
 }
 
 
-function drawLiveFace(ctx, image, w, h, t, audioLevel, tracking, zoom, dx, dy, anchorY) {
+function drawLiveFace(ctx, image, w, h, t, audioLevel, tracking, zoom, dx, dy, anchorY, romantic = false) {
   const face = tracking?.face;
   if (!face) return;
   const unit = Math.min(w, h) / 720;
@@ -514,6 +514,25 @@ function drawLiveFace(ctx, image, w, h, t, audioLevel, tracking, zoom, dx, dy, a
   ctx.lineWidth = Math.max(0.7, unit);
   ctx.stroke();
   ctx.restore();
+
+  if (romantic) {
+    // Expresión romántica ligera para la primera toma: sonrisa y pequeños corazones.
+    const smileY = Math.max(upper.y, lower.y) + mouthWidth * 0.45;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(112, 35, 43, 0.9)';
+    ctx.lineWidth = Math.max(1.4, 2.2 * unit);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - mouthWidth * 0.82, smileY);
+    ctx.quadraticCurveTo(cx, smileY + mouthWidth * 0.38, cx + mouthWidth * 0.82, smileY);
+    ctx.stroke();
+    const float = Math.sin(t * 1.8) * 3 * unit;
+    ctx.font = `${Math.max(12, 22 * unit)}px system-ui, sans-serif`;
+    ctx.globalAlpha = 0.72;
+    ctx.fillText('♥', cx + mouthWidth * 1.25, cy - mouthWidth * 0.9 + float);
+    ctx.fillText('♥', cx - mouthWidth * 1.5, cy - mouthWidth * 1.2 - float);
+    ctx.restore();
+  }
 
   // Parpadeo suave aproximadamente cada 2.5 segundos.
   const phase = (t + 0.35) % 2.55;
@@ -786,10 +805,13 @@ function App() {
         const anchorY = vertical ? 0.34 : 0.42;
         const speaking = Boolean(cur);
         const breath = Math.sin(t * 2.4 + index * 0.7);
+        const walkCycle = Math.sin(t * 3.1 + index * 1.2);
         const headNod = Math.sin(t * 1.65 + index) * (speaking ? 0.0025 : 0.0012);
-        const zoom = 1.018 + progress * 0.009 + breath * 0.0018;
-        const swayX = Math.sin(t * 0.42 + index) * w * 0.0011;
-        const swayY = (breath * 0.0015 + headNod) * h;
+        // Simula un pequeño avance de cámara y balanceo de pasos sin retorcer la foto.
+        const walkPush = Math.max(0, Math.sin(t * 1.55 + index * 0.8)) * 0.004;
+        const zoom = 1.018 + progress * 0.009 + breath * 0.0018 + walkPush;
+        const swayX = Math.sin(t * 0.42 + index) * w * 0.0011 + walkCycle * w * 0.00055;
+        const swayY = (breath * 0.0015 + headNod + Math.abs(walkCycle) * 0.00065) * h;
         shotCtx.save();
         shotCtx.fillStyle = '#241b20';
         shotCtx.fillRect(0, 0, w, h);
@@ -804,7 +826,7 @@ function App() {
         drawCover(shotCtx, image, w, h, zoom, swayX, swayY, headNod * 0.35, anchorY);
         shotCtx.filter = 'none';
         if (speaking && faceTrack?.face) {
-          drawLiveFace(shotCtx, image, w, h, t, talk, faceTrack, zoom, swayX, swayY, anchorY);
+          drawLiveFace(shotCtx, image, w, h, t, talk, faceTrack, zoom, swayX, swayY, anchorY, index === 0);
         }
         shotCtx.restore();
       };
