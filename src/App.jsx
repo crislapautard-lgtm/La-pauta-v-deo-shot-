@@ -566,6 +566,41 @@ function drawLiveFace(ctx, image, w, h, t, audioLevel, tracking, zoom, dx, dy, a
   }
 }
 
+
+function audioBufferToWavBlob(buffer) {
+  const channels = Math.min(2, buffer.numberOfChannels);
+  const frames = buffer.length;
+  const bytesPerSample = 2;
+  const dataSize = frames * channels * bytesPerSample;
+  const output = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(output);
+  const writeText = (offset, value) => {
+    for (let i = 0; i < value.length; i += 1) view.setUint8(offset + i, value.charCodeAt(i));
+  };
+  writeText(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeText(8, 'WAVE');
+  writeText(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, buffer.sampleRate, true);
+  view.setUint32(28, buffer.sampleRate * channels * bytesPerSample, true);
+  view.setUint16(32, channels * bytesPerSample, true);
+  view.setUint16(34, 16, true);
+  writeText(36, 'data');
+  view.setUint32(40, dataSize, true);
+  let offset = 44;
+  for (let i = 0; i < frames; i += 1) {
+    for (let channel = 0; channel < channels; channel += 1) {
+      const sample = Math.max(-1, Math.min(1, buffer.getChannelData(channel)[i]));
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      offset += 2;
+    }
+  }
+  return new Blob([output], { type: 'audio/wav' });
+}
+
 function App() {
   const [count, setCount] = useState(3);
   const [format, setFormat] = useState('9:16');
@@ -578,6 +613,7 @@ function App() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
+  const [audioUrl, setAudioUrl] = useState('');
   const [videoExtension, setVideoExtension] = useState('webm');
   const canvasRef = useRef(null);
 
@@ -588,12 +624,14 @@ function App() {
     shots.forEach((shot) => shot.preview && URL.revokeObjectURL(shot.preview));
     Object.values(characterPhotos).forEach((photo) => photo.preview && URL.revokeObjectURL(photo.preview));
     if (videoUrl) URL.revokeObjectURL(videoUrl);
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
   // Keep the URLs owned by this component and release them on unmount.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function clearVideo() {
     setVideoUrl((old) => { if (old) URL.revokeObjectURL(old); return ''; });
+    setAudioUrl((old) => { if (old) URL.revokeObjectURL(old); return ''; });
     setError('');
     setStatus('');
   }
@@ -977,6 +1015,30 @@ function App() {
       await audioContext.close();
       const blob = new Blob(chunks, { type: mimeType });
       if (!blob.size || !chunks.length) throw new Error('No se pudo crear el archivo de video.');
+
+      // Exporta también la mezcla de voces como WAV para usarla en el lip-sync externo.
+      setStatus('Preparando audio WAV para sincronizar los labios…');
+      const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (OfflineContext) {
+        const sampleRate = 44100;
+        const offline = new OfflineContext(2, Math.ceil(total * sampleRate), sampleRate);
+        plan.forEach((shot) => shot.items.forEach((item) => {
+          const source = offline.createBufferSource();
+          source.buffer = item.buffer;
+          source.playbackRate.value = item.rate;
+          const gain = offline.createGain();
+          gain.gain.value = item.gain;
+          source.connect(gain);
+          gain.connect(offline.destination);
+          source.start(shot.start + item.start);
+        }));
+        const mixedAudio = await offline.startRendering();
+        const wavBlob = audioBufferToWavBlob(mixedAudio);
+        setAudioUrl(URL.createObjectURL(wavBlob));
+      } else {
+        setAudioUrl('');
+      }
+
       setVideoUrl(URL.createObjectURL(blob));
       setStatus(`Video listo: ${count} tomas, ${Math.round(total)} segundos, formato ${format}, archivo ${videoExtension.toUpperCase()}.`);
     } catch (caught) {
@@ -1172,6 +1234,32 @@ function App() {
           >
             Descargar video
           </a>
+          {audioUrl && (
+            <a
+              href={audioUrl}
+              download="la-pauta-videoshot-audio.wav"
+              style={{ ...btn, display: 'inline-block', marginTop: 12, marginLeft: 8, textDecoration: 'none', background: 'linear-gradient(135deg,#8ff0c3,#42c99b)' }}
+            >
+              Descargar audio WAV
+            </a>
+          )}
+          <div style={{ marginTop: 18, padding: 14, borderRadius: 14, background: 'rgba(35,190,140,.10)', border: '1px solid rgba(90,230,180,.25)' }}>
+            <strong>Mejorar sincronización de labios con IA gratis</strong>
+            <p style={{ color: '#d2d0da', margin: '7px 0 10px', lineHeight: 1.5 }}>
+              Descarga el video y el audio WAV. Abre el cuaderno gratuito, selecciona GPU T4 si está disponible y sube los dos archivos: el video como rostro/video y el WAV como audio. El resultado se descarga en MP4.
+            </p>
+            <a
+              href="https://colab.research.google.com/github/htunh/free-lipsync-colab/blob/main/free-lipsync-colab.ipynb"
+              target="_blank"
+              rel="noreferrer"
+              style={{ ...btn, display: 'inline-block', textDecoration: 'none', background: 'linear-gradient(135deg,#a8d7ff,#78aaff)' }}
+            >
+              Abrir sincronizador IA gratuito
+            </a>
+            <p style={{ color: '#aaa6b5', fontSize: 12, margin: '9px 0 0', lineHeight: 1.45 }}>
+              Nota: el cuaderno procesa una cara por ejecución y necesita GPU; la disponibilidad gratis de Colab no está garantizada. Esto mejora la boca, no crea caminatas ni gestos corporales nuevos.
+            </p>
+          </div>
         </section>
       )}
     </main>
