@@ -9,7 +9,7 @@ const MIN_SHOT_SECONDS = 2.5;
 const LINE_GAP = 0.15;
 const CHUNK_GAP = 0.05;
 const SHOT_PAD = 0.2;
-const TRANSITION = 0.22;
+const TRANSITION = 0.55;
 const FPS = 30;
 
 // Voces de Puter.js (Amazon Polly). Si la voz "neural" falla, prueba la siguiente de la lista.
@@ -258,7 +258,7 @@ function drawCaption(ctx, w, h, item, age, progress) {
   ctx.scale(0.8 + 0.2 * pop, 0.8 + 0.2 * pop);
   ctx.translate(-w / 2, -(y + boxHeight / 2));
   ctx.globalAlpha = Math.min(1, 0.3 + Math.max(0, age) / 0.12);
-  ctx.fillStyle = 'rgba(12, 11, 16, 0.8)';
+  ctx.fillStyle = 'rgba(25, 15, 17, 0.66)';
   roundedRect(ctx, x, y, boxWidth, boxHeight, fontSize * 0.6);
   ctx.fill();
   ctx.textBaseline = 'alphabetic';
@@ -272,7 +272,7 @@ function drawCaption(ctx, w, h, item, age, progress) {
     let cursorX = x + pad;
     const baseline = y + pad + fontSize * 1.2 + (row + 1) * lineHeight - fontSize * 0.25;
     line.forEach((word) => {
-      if (wordIndex === current) ctx.fillStyle = color;
+      if (wordIndex === current) ctx.fillStyle = '#FFE34D';
       else if (wordIndex < current) ctx.fillStyle = '#fff';
       else ctx.fillStyle = 'rgba(255,255,255,0.5)';
       ctx.fillText(word, cursorX, baseline);
@@ -489,6 +489,50 @@ function drawCharacterMotion(ctx, image, w, h, t, talk, vertical, tracking, zoom
   }
 }
 
+
+function drawLiveFace(ctx, image, w, h, t, audioLevel, tracking, zoom, dx, dy, anchorY) {
+  const face = tracking?.face;
+  if (!face) return;
+  const unit = Math.min(w, h) / 720;
+  const point = (index) => projectTrackedPoint(face[index], image, w, h, zoom, dx, dy, anchorY);
+  const left = point(61), right = point(291), upper = point(13), lower = point(14);
+  if (!left || !right || !upper || !lower) return;
+  const cx = (left.x + right.x) / 2;
+  const cy = (upper.y + lower.y) / 2;
+  const mouthWidth = Math.max(2.5 * unit, Math.hypot(right.x - left.x, right.y - left.y) * 0.18);
+  const level = Math.max(0, Math.min(1, audioLevel * 2.8));
+  const syllable = 0.35 + 0.65 * Math.abs(Math.sin(t * 12.5));
+  const mouthHeight = Math.max(1.2 * unit, mouthWidth * (0.035 + level * 0.24 * syllable));
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(Math.atan2(right.y - left.y, right.x - left.x));
+  ctx.fillStyle = 'rgba(45, 8, 16, 0.92)';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, mouthWidth, mouthHeight, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 185, 165, 0.55)';
+  ctx.lineWidth = Math.max(0.7, unit);
+  ctx.stroke();
+  ctx.restore();
+
+  // Parpadeo suave aproximadamente cada 2.5 segundos.
+  const phase = (t + 0.35) % 2.55;
+  const blink = phase > 2.38 ? Math.sin(((phase - 2.38) / 0.17) * Math.PI) : 0;
+  if (blink > 0.04) {
+    [[159,145],[386,374]].forEach(([top,bottom]) => {
+      const a = point(top), b = point(bottom);
+      if (!a || !b) return;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(70, 28, 30, 0.88)';
+      ctx.lineWidth = Math.max(1.2, 2.1 * unit);
+      ctx.beginPath();
+      ctx.moveTo(a.x, (a.y + b.y) / 2);
+      ctx.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 + blink * 3 * unit, b.x, (a.y + b.y) / 2);
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+}
 
 function App() {
   const [count, setCount] = useState(3);
@@ -714,8 +758,8 @@ function App() {
       vignette.addColorStop(0, 'rgba(0,0,0,0)');
       vignette.addColorStop(1, 'rgba(0,0,0,0.55)');
       const grade = ctx.createLinearGradient(0, 0, 0, h);
-      grade.addColorStop(0, 'rgb(70,120,160)');
-      grade.addColorStop(1, 'rgb(255,160,90)');
+      grade.addColorStop(0, 'rgb(255,185,125)');
+      grade.addColorStop(1, 'rgb(255,112,72)');
 
       // 3) Movimiento discreto y estable: sin crash zoom, doble capa ni sacudidas.
       const renderShot = (index, local, t) => {
@@ -738,17 +782,31 @@ function App() {
         // No deformamos la imagen ni pintamos una boca artificial encima:
         // eso causaba caras y extremidades retorcidas.
         const image = (cur && characterImages[cur.voice]) ? characterImages[cur.voice] : sceneImage;
+        const faceTrack = cur ? characterTracking[cur.voice] : null;
         const anchorY = vertical ? 0.34 : 0.42;
         const speaking = Boolean(cur);
-        const beat = Math.sin(t * (speaking ? 2.0 : 1.1) + index * 1.7);
-        const zoom = 1.015 + progress * 0.008;
-        const swayX = Math.sin(t * 0.32 + index) * w * 0.0007;
-        const swayY = beat * h * 0.00045;
-        shotCtx.globalAlpha = 1;
-        shotCtx.fillStyle = '#000';
+        const breath = Math.sin(t * 2.4 + index * 0.7);
+        const headNod = Math.sin(t * 1.65 + index) * (speaking ? 0.0025 : 0.0012);
+        const zoom = 1.018 + progress * 0.009 + breath * 0.0018;
+        const swayX = Math.sin(t * 0.42 + index) * w * 0.0011;
+        const swayY = (breath * 0.0015 + headNod) * h;
+        shotCtx.save();
+        shotCtx.fillStyle = '#241b20';
         shotCtx.fillRect(0, 0, w, h);
-        // Movimiento de cámara mínimo y uniforme; conserva intacta la foto.
-        drawCover(shotCtx, image, w, h, zoom, swayX, swayY, 0, anchorY);
+        // Fondo suave desenfocado para separar al personaje del escenario.
+        shotCtx.save();
+        shotCtx.filter = 'blur(22px) saturate(1.22)';
+        shotCtx.globalAlpha = 0.82;
+        drawCover(shotCtx, sceneImage, w, h, 1.12, 0, 0, 0, 0.5);
+        shotCtx.restore();
+        // Retrato original sin deformarlo; respiración y balanceo muy sutil.
+        shotCtx.filter = 'saturate(1.16) contrast(1.035) brightness(1.045)';
+        drawCover(shotCtx, image, w, h, zoom, swayX, swayY, headNod * 0.35, anchorY);
+        shotCtx.filter = 'none';
+        if (speaking && faceTrack?.face) {
+          drawLiveFace(shotCtx, image, w, h, t, talk, faceTrack, zoom, swayX, swayY, anchorY);
+        }
+        shotCtx.restore();
       };
 
       const renderFrame = (t) => {
@@ -775,7 +833,7 @@ function App() {
 
         ctx.save();
         ctx.globalCompositeOperation = 'soft-light';
-        ctx.globalAlpha = 0.3;
+        ctx.globalAlpha = 0.16;
         ctx.fillStyle = grade;
         ctx.fillRect(0, 0, w, h);
         ctx.restore();
