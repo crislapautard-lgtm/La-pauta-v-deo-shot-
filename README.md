@@ -1,16 +1,19 @@
 # Pauta Video Shot
 
-Aplicación web en español para preparar un video de 30 segundos a partir de un guion y seis imágenes.
+Aplicación web en español para preparar videos a partir de un guion y fotografías. La duración del video corresponde a cinco segundos por toma (por ejemplo, tres tomas producen 15 segundos).
 
-## Uso
-1. Escribe o pega el guion.
-2. Sube una imagen para cada una de las seis tomas.
-3. Pulsa **Generar video**. En el navegador se anima cada imagen durante cinco segundos y se unen las seis tomas en un único MP4 de 30 segundos.
-4. Pulsa **Descargar video MP4 (30 s)** para guardar el archivo final.
+## Generar voces y video con audio
 
-El procesamiento es local en el navegador; no se suben las imágenes a un servidor. El resultado aplica movimiento de zoom/pan a las imágenes. No genera voz ni usa un servicio externo de generación de video.
+El generador local `voice:generate` acepta las etiquetas `RUBEN:`, `LUISA:`, `ALVARO:` y `PLATANO:`. Consulta [VOCES_SIN_API.md](VOCES_SIN_API.md) para instalar eSpeak/FFmpeg, generar voces distintas por personaje, añadirlas a un video y entender el plan alternativo cuando eSpeak falla.
+
+```bash
+npm run voice:generate -- guion.txt --salida voz.mp3 --video video.mp4
+```
+
+El resultado `video-con-voz.mp4` mantiene la duración del video original y contiene una pista de audio. Si no hay un sintetizador de voz disponible, el proceso falla explícitamente en vez de entregar silenciosamente un video mudo.
 
 ## Desarrollo
+
 - `npm install`
 - `npm run dev`
 - `npm run build`

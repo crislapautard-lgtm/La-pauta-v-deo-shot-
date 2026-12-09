@@ -1,27 +1,27 @@
-# Generar voces sin API
+# Generar voces y añadirlas al video
 
-El proyecto incluye un generador local de voz que convierte un guion en un MP3 usando eSpeak NG y FFmpeg. No necesita cuenta, clave API ni conexión a un servicio de voz. Las voces son sintéticas y algo robóticas; el género y la calidad disponibles dependen de las voces instaladas con eSpeak NG.
+El proyecto incluye un generador local de voz que convierte un guion en un MP3 y, opcionalmente, lo añade a un video. No necesita cuenta, clave API ni conexión a un servicio de voz. Las voces son sintéticas y se generan en tu equipo.
 
 ## Instalar los programas necesarios
 
-- **Windows:** instala eSpeak NG y FFmpeg y asegúrate de que `espeak-ng` y `ffmpeg` se puedan ejecutar desde PowerShell. Puedes instalar FFmpeg con `winget install Gyan.FFmpeg`.
-- **macOS:** `brew install espeak-ng ffmpeg`
-- **Ubuntu/Debian:** `sudo apt install espeak-ng ffmpeg`
+- **Windows:** instala eSpeak NG y FFmpeg (incluye `ffprobe`) y asegúrate de que `espeak-ng` y `ffmpeg` se puedan ejecutar desde PowerShell. Si eSpeak no está disponible, se intenta la voz integrada de Windows.
+- **macOS:** `brew install espeak-ng ffmpeg`. Si eSpeak no está disponible, se intenta la voz integrada de macOS.
+- **Ubuntu/Debian:** `sudo apt install espeak-ng ffmpeg`. Si `espeak-ng` no está disponible, el generador también intenta `espeak`.
 
 ## Escribir el guion
 
-Guarda un archivo UTF-8, por ejemplo `guion.txt`. Usa etiquetas para cambiar de voz:
+Empieza cada línea de diálogo con el nombre del personaje. Se aceptan las variantes con o sin acento y entre corchetes:
 
 ```text
-Narrador: En un pequeño pueblo comienza una aventura.
-Mujer: ¿Estás listo para salir?
-Hombre: Sí, vamos ahora mismo.
-Narrador: Y así emprendieron el viaje.
+RUBEN: No te preocupes, yo me encargo.
+LUISA: ¡Gracias! Sabía que podía contar contigo.
+ALVARO: Todo va a salir bien.
+PLATANO: Vamos, que ya es hora.
 ```
 
-Se reconocen `Narrador:`, `Mujer:` y `Hombre:` (también `Femenina:` y `Masculina:`). Las líneas siguientes conservan la última voz hasta que aparezca otra etiqueta. Los nombres de personajes propios no se clasifican automáticamente: asigna la voz escribiendo `Mujer:` o `Hombre:` delante del diálogo.
+Las líneas siguientes conservan la última voz hasta que aparezca otro nombre. Si no se indica un personaje al principio, se usa RUBEN. Las voces eSpeak tienen perfiles diferenciados: RUBEN grave, LUISA aguda, ALVARO suave y PLATANO media-baja. El timbre exacto depende de las voces instaladas en el sistema.
 
-## Crear el MP3
+## Crear el audio
 
 Desde la raíz del proyecto:
 
@@ -29,10 +29,14 @@ Desde la raíz del proyecto:
 npm run voice:generate -- guion.txt --salida voz.mp3
 ```
 
-Para añadir la narración a un video MP4 existente y crear `nombre-del-video-con-voz.mp4`:
+## Añadir audio al video
 
 ```bash
 npm run voice:generate -- guion.txt --salida voz.mp3 --video video.mp4
 ```
 
-El audio se alarga con silencio hasta el final del video; si la narración es más larga que el video, el archivo final durará lo necesario para incluirla. Las imágenes y el texto se procesan localmente.
+Se crea `video-con-voz.mp4`. El generador consulta la duración real del video con `ffprobe` y ajusta el audio a esa duración: por ejemplo, un video de 3 tomas de 5 segundos dura 15 segundos, y su pista de audio también queda limitada a 15 segundos. Si la voz no alcanza el final, se completa con silencio; si excede el video, se recorta al final para no alargarlo.
+
+Si eSpeak NG falla, se intenta eSpeak clásico y luego el sintetizador de voz del sistema (Windows/macOS). El programa avisa cuando usa la alternativa. Si no hay ningún sintetizador disponible o falla la generación, se detiene con un error claro y **no** presenta el resultado como un video con audio. FFmpeg y `ffprobe` siguen siendo necesarios para codificar y sincronizar el video.
+
+El procesamiento es local: el guion, las imágenes y el video no se envían a un servicio externo.
