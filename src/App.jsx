@@ -345,23 +345,31 @@ function drawWarpedCharacter(ctx, image, w, h, t, tracking, zoom, dx, dy, anchor
 
   // Desplazamientos de articulaciones: se deforman píxeles de la foto original.
   // No se dibujan brazos, piernas ni cuerpos nuevos.
-  const phase = t * 4.4;
+  // Ciclo corporal continuo: balanceo al hablar y pasos alternos suaves.
+  // Los puntos siguen las articulaciones detectadas en la foto original.
+  const phase = t * 5.2;
   const stride = Math.sin(phase);
+  const breath = Math.sin(t * 2.1);
   const joints = [
-    { i: 13, x: 0, y: Math.sin(phase + 0.4) * h * 0.012, r: 0.16 },
-    { i: 15, x: Math.sin(phase + 0.8) * w * 0.025, y: Math.cos(phase) * h * 0.018, r: 0.13 },
-    { i: 14, x: 0, y: Math.sin(phase + Math.PI) * h * 0.012, r: 0.16 },
-    { i: 16, x: Math.sin(phase + Math.PI + 0.8) * w * 0.025, y: Math.cos(phase + Math.PI) * h * 0.018, r: 0.13 },
-    { i: 25, x: Math.sin(phase + Math.PI) * w * 0.018, y: Math.max(0, stride) * h * 0.025, r: 0.18 },
-    { i: 27, x: Math.sin(phase + Math.PI) * w * 0.035, y: Math.max(0, stride) * h * 0.045, r: 0.15 },
-    { i: 26, x: Math.sin(phase) * w * 0.018, y: Math.max(0, -stride) * h * 0.025, r: 0.18 },
-    { i: 28, x: Math.sin(phase) * w * 0.035, y: Math.max(0, -stride) * h * 0.045, r: 0.15 },
-    { i: 11, x: Math.sin(phase) * w * 0.006, y: Math.sin(phase * 0.5) * h * 0.008, r: 0.28 },
-    { i: 12, x: Math.sin(phase) * w * 0.006, y: Math.sin(phase * 0.5) * h * 0.008, r: 0.28 },
+    // Hombros y torso: dan vida al cuerpo completo al hablar.
+    { i: 11, x: -stride * w * 0.012, y: breath * h * 0.014, r: 0.24 },
+    { i: 12, x: -stride * w * 0.012, y: breath * h * 0.014, r: 0.24 },
+    { i: 23, x: stride * w * 0.014, y: -breath * h * 0.010, r: 0.23 },
+    { i: 24, x: stride * w * 0.014, y: -breath * h * 0.010, r: 0.23 },
+    // Codos y muñecas: balanceo más visible de ambos brazos.
+    { i: 13, x: -stride * w * 0.025, y: Math.cos(phase) * h * 0.018, r: 0.15 },
+    { i: 15, x: -stride * w * 0.060, y: Math.cos(phase + 0.45) * h * 0.045, r: 0.12 },
+    { i: 14, x: stride * w * 0.025, y: Math.cos(phase + Math.PI) * h * 0.018, r: 0.15 },
+    { i: 16, x: stride * w * 0.060, y: Math.cos(phase + Math.PI + 0.45) * h * 0.045, r: 0.12 },
+    // Rodillas y tobillos: pasos alternos cuando la foto muestra el cuerpo entero.
+    { i: 25, x: -stride * w * 0.035, y: Math.max(0, stride) * h * 0.055, r: 0.14 },
+    { i: 27, x: -stride * w * 0.065, y: Math.max(0, stride) * h * 0.085, r: 0.11 },
+    { i: 26, x: stride * w * 0.035, y: Math.max(0, -stride) * h * 0.055, r: 0.14 },
+    { i: 28, x: stride * w * 0.065, y: Math.max(0, -stride) * h * 0.085, r: 0.11 },
   ].filter((joint) => pose[joint.i] && (pose[joint.i].visibility == null || pose[joint.i].visibility > 0.25));
 
-  const cols = 9;
-  const rows = 13;
+  const cols = 14;
+  const rows = 20;
   const points = [];
   for (let y = 0; y <= rows; y += 1) {
     for (let x = 0; x <= cols; x += 1) {
