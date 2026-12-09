@@ -54,27 +54,44 @@ function makeCutout(image,mask){
   maskCache.set(image,canvas);return canvas;
 }
 
-function faceDisplacement(pose,x,y,time,emotion){
-  if(!pose?.length)return{x:0,y:0};
-  const walking=emotion==='walk'||emotion==='exit',phase=time*(walking?6.8:2.2);
-  const points=(i)=>pose[i]&&{x:pose[i].x,y:pose[i].y};
-  const joints=[
-    {i:11,dx:0,dy:Math.sin(phase)*.006,r:.18},{i:12,dx:0,dy:-Math.sin(phase)*.006,r:.18},
-    {i:13,dx:-Math.sin(phase)*.018,dy:Math.cos(phase)*.012,r:.15},
-    {i:14,dx:Math.sin(phase)*.018,dy:-Math.cos(phase)*.012,r:.15},
-    {i:15,dx:-Math.sin(phase+0.7)*.038,dy:Math.cos(phase*1.3)*.025,r:.13},
-    {i:16,dx:Math.sin(phase+0.7)*.038,dy:-Math.cos(phase*1.3)*.025,r:.13},
-    {i:23,dx:0,dy:Math.sin(phase)*.008,r:.18},{i:24,dx:0,dy:Math.sin(phase)*.008,r:.18},
-    {i:25,dx:-Math.sin(phase)* (walking?.025:.004),dy:Math.max(0,Math.cos(phase))*(walking?-.018:0),r:.14},
-    {i:26,dx:Math.sin(phase)* (walking?.025:.004),dy:Math.max(0,-Math.cos(phase))*(walking?-.018:0),r:.14},
-    {i:27,dx:-Math.sin(phase)* (walking?.045:.005),dy:Math.max(0,Math.cos(phase))*(walking?-.035:0),r:.12},
-    {i:28,dx:Math.sin(phase)* (walking?.045:.005),dy:Math.max(0,-Math.cos(phase))*(walking?-.035:0),r:.12},
-  ];
-  let dx=0,dy=0,total=0;
-  for(const j of joints){const p=points(j.i);if(!p||(pose[j.i].visibility??1)<.35)continue;const d=Math.hypot(x-p.x,y-p.y),w=Math.exp(-(d*d)/(2*j.r*j.r));dx+=j.dx*w;dy+=j.dy*w;total+=w;}
-  return total?{x:dx/Math.max(1,total*.65),y:dy/Math.max(1,total*.65)}:{x:0,y:0};
+function poseMotion(pose,index,time,emotion,speaking){
+  const walk=emotion==='walk'||emotion==='exit';
+  const phone=emotion==='phone';
+  const turn=emotion==='turn';
+  const phase=time*(walk?6.6:2.4);
+  const wave=Math.sin(phase),wave2=Math.sin(phase+Math.PI);
+  const offsets={
+    11:{x:turn?-.035:0,y:Math.sin(phase*.7)*.008},
+    12:{x:turn?.035:0,y:-Math.sin(phase*.7)*.008},
+    13:{x:walk?-.025*wave:phone?.018: speaking?-.012*Math.max(0,wave):0,y:walk?.012*Math.cos(phase):phone?.015:0},
+    14:{x:walk?.025*wave:phone?-.018:speaking?.012*Math.max(0,wave):0,y:walk?-.012*Math.cos(phase):phone?.015:0},
+    15:{x:walk?-.075*wave:phone?.025: speaking?-.045*Math.max(0,wave):0,y:walk?.025*Math.cos(phase):phone?.035: speaking?-.025*Math.max(0,wave):0},
+    16:{x:walk?.075*wave:phone?-.025: speaking?.045*Math.max(0,wave2):0,y:walk?-.025*Math.cos(phase):phone?.035: speaking?-.025*Math.max(0,wave2):0},
+    23:{x:turn?-.018:0,y:walk?.012*Math.sin(phase):0},
+    24:{x:turn?.018:0,y:walk?-.012*Math.sin(phase):0},
+    25:{x:walk?-.055*wave:0,y:walk?-.045*Math.max(0,Math.cos(phase)):0},
+    26:{x:walk?.055*wave:0,y:walk?-.045*Math.max(0,-Math.cos(phase)):0},
+    27:{x:walk?-.10*wave:0,y:walk?-.075*Math.max(0,Math.cos(phase)):0},
+    28:{x:walk?.10*wave:0,y:walk?-.075*Math.max(0,-Math.cos(phase)):0},
+    29:{x:walk?-.10*wave:0,y:walk?-.075*Math.max(0,Math.cos(phase)):0},
+    30:{x:walk?.10*wave:0,y:walk?-.075*Math.max(0,-Math.cos(phase)):0},
+    31:{x:walk?-.10*wave:0,y:walk?-.075*Math.max(0,Math.cos(phase)):0},
+    32:{x:walk?.10*wave:0,y:walk?-.075*Math.max(0,-Math.cos(phase)):0}
+  };
+  return offsets[index]||{x:0,y:0};
 }
-
+function faceDisplacement(pose,x,y,time,emotion,speaking){
+  if(!pose?.length)return{x:0,y:0};
+  const radii={11:.12,12:.12,13:.105,14:.105,15:.09,16:.09,23:.13,24:.13,25:.095,26:.095,27:.075,28:.075,29:.07,30:.07,31:.07,32:.07};
+  let dx=0,dy=0,total=0;
+  for(const [key,r] of Object.entries(radii)){
+    const i=Number(key),p=pose[i];if(!p||(p.visibility??1)<.25)continue;
+    const delta=poseMotion(pose,i,time,emotion,speaking);
+    const dist=Math.hypot(x-p.x,y-p.y),w=Math.exp(-(dist*dist)/(2*r*r));
+    dx+=delta.x*w;dy+=delta.y*w;total+=w;
+  }
+  return total?{x:dx/Math.max(1,total*.72),y:dy/Math.max(1,total*.72)}:{x:0,y:0};
+}
 function affine(s0,s1,s2,d0,d1,d2){
   const den=s0.x*(s1.y-s2.y)+s1.x*(s2.y-s0.y)+s2.x*(s0.y-s1.y);
   if(Math.abs(den)<.0001)return null;
@@ -91,10 +108,10 @@ function triangle(ctx,image,s0,s1,s2,d0,d1,d2){
   ctx.save();ctx.beginPath();ctx.moveTo(d0.x,d0.y);ctx.lineTo(d1.x,d1.y);ctx.lineTo(d2.x,d2.y);ctx.closePath();ctx.clip();
   ctx.transform(...m);ctx.drawImage(image,0,0);ctx.restore();
 }
-function drawWarp(ctx,image,pose,box,time,emotion){
+function drawWarp(ctx,image,pose,box,time,emotion,speaking){
   if(!pose?.length||pose.length<29)return false;
   const cols=12,rows=16,vertices=[];
-  for(let y=0;y<=rows;y++){vertices[y]=[];for(let x=0;x<=cols;x++){const u=x/cols,v=y/rows,move=faceDisplacement(pose,u,v,time,emotion);vertices[y][x]={s:{x:u*image.width,y:v*image.height},d:{x:box.x+u*box.width+move.x*box.width,y:box.y+v*box.height+move.y*box.height}};}}
+  for(let y=0;y<=rows;y++){vertices[y]=[];for(let x=0;x<=cols;x++){const u=x/cols,v=y/rows,move=faceDisplacement(pose,u,v,time,emotion,speaking);vertices[y][x]={s:{x:u*image.width,y:v*image.height},d:{x:box.x+u*box.width+move.x*box.width,y:box.y+v*box.height+move.y*box.height}};}}
   for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
     const a=vertices[y][x],b=vertices[y][x+1],c=vertices[y+1][x],d=vertices[y+1][x+1];
     triangle(ctx,image,a.s,b.s,c.s,a.d,b.d,c.d);triangle(ctx,image,b.s,d.s,c.s,b.d,d.d,c.d);
@@ -121,15 +138,15 @@ function drawExpression(ctx,face,image,box,time,emotion){
 }
 
 export function drawPortrait(ctx,image,face,box,options={}){
-  const{time=0,speech=0,emotion='listen',isSpeaking=false,pose=null,mask=null}=options;
-  const walk=emotion==='walk'||emotion==='exit',phase=time*(walk?6.8:2.1);
+  const{time=0,actionTime=time,speech=0,emotion='listen',isSpeaking=false,pose=null,mask=null}=options;
+  const walk=emotion==='walk'||emotion==='exit',phase=actionTime*(walk?6.8:2.1);
   const bob=walk?Math.abs(Math.sin(phase))*box.height*.009:Math.sin(phase)*box.height*.003;
   const sway=walk?Math.sin(phase*.5)*box.width*.012:Math.sin(phase)*box.width*.004;
   const exit=emotion==='exit'?Math.min(1,Math.max(0,time/3.4)):0;
   const moving={...box,x:box.x+sway-box.width*1.15*exit,y:box.y+bob};
   const cutout=makeCutout(image,mask);
   ctx.save();
-  const warped=drawWarp(ctx,cutout,pose,moving,time,emotion);
+  const warped=drawWarp(ctx,cutout,pose,moving,actionTime,emotion,isSpeaking);
   if(!warped)ctx.drawImage(cutout,moving.x,moving.y,moving.width,moving.height);
   ctx.restore();
   drawMouth(ctx,face,image,moving,speech,emotion,isSpeaking);
