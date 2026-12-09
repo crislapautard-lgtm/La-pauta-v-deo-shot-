@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { strToU8, zipSync } from 'fflate';
 
 const FORMATS = {
   '9:16': { label: '9:16 vertical', width: 720, height: 1280 },
@@ -361,7 +360,16 @@ function projectTrackedPoint(point, image, w, h, zoom, dx, dy, anchorY) {
 
 
 
-function drawWarpedCharacter(ctx, image, w, h, t, tracking, zoom, dx, dy, anchorY) {
+function getActingStyle(text = '') {
+  const value = String(text).toLowerCase();
+  if (/\\b(hola|buenos días|buenas|saluda|bienvenid|ven acá)\\b/.test(value)) return 'greeting';
+  if (/jaja|jeje|ríe|riendo|😂|🤣/.test(value)) return 'laugh';
+  if (/\\?|¿|por qué|cómo|dónde|qué pasó/.test(value)) return 'question';
+  if (/\\b(no|basta|vete|mentira|cállate|escúchame|jamás)\\b|!/.test(value)) return 'emphatic';
+  return 'talk';
+}
+
+function drawWarpedCharacter(ctx, image, w, h, t, tracking, zoom, dx, dy, anchorY, acting = 'talk') {
   const pose = tracking?.pose;
   if (!pose || pose.length < 29) {
     drawCover(ctx, image, w, h, zoom, dx, dy, 0, anchorY);
@@ -381,26 +389,35 @@ function drawWarpedCharacter(ctx, image, w, h, t, tracking, zoom, dx, dy, anchor
   // No se dibujan brazos, piernas ni cuerpos nuevos.
   // Ciclo corporal continuo: balanceo al hablar y pasos alternos suaves.
   // Los puntos siguen las articulaciones detectadas en la foto original.
-  const phase = t * 5.2;
+  const phase = t * 4.8;
   const stride = Math.sin(phase);
-  const breath = Math.sin(t * 2.1);
+  const breath = Math.sin(t * 2.0);
+  const gesture = Math.sin(t * 3.2);
+  const greeting = acting === 'greeting';
+  const emphatic = acting === 'emphatic';
+  const question = acting === 'question';
+  const laughing = acting === 'laugh';
+  const leftRaise = greeting ? 0.075 : emphatic ? 0.045 : question ? 0.025 : 0;
+  const rightRaise = greeting ? 0.018 : emphatic ? 0.045 : question ? 0.025 : 0;
+  const armSwing = (greeting || emphatic || question) ? 0.012 : 0.025;
   const joints = [
-    // Animación corporal moderada para evitar que la cara y el torso se retuerzan.
-    { i: 11, x: -stride * w * 0.004, y: breath * h * 0.005, r: 0.18 },
-    { i: 12, x: -stride * w * 0.004, y: breath * h * 0.005, r: 0.18 },
-    { i: 23, x: stride * w * 0.005, y: -breath * h * 0.004, r: 0.17 },
-    { i: 24, x: stride * w * 0.005, y: -breath * h * 0.004, r: 0.17 },
-    // Balanceo de brazos y manos: solo si las articulaciones se ven en la foto.
-    { i: 13, x: -stride * w * 0.018, y: Math.cos(phase) * h * 0.014, r: 0.13 },
-    { i: 15, x: -stride * w * 0.042, y: Math.cos(phase + 0.45) * h * 0.032, r: 0.11 },
-    { i: 14, x: stride * w * 0.018, y: Math.cos(phase + Math.PI) * h * 0.014, r: 0.13 },
-    { i: 16, x: stride * w * 0.042, y: Math.cos(phase + Math.PI + 0.45) * h * 0.032, r: 0.11 },
-    // Pasos pequeños: solo se activan si rodillas y tobillos fueron detectados.
-    { i: 25, x: -stride * w * 0.012, y: Math.max(0, stride) * h * 0.018, r: 0.10 },
-    { i: 27, x: -stride * w * 0.022, y: Math.max(0, stride) * h * 0.025, r: 0.08 },
-    { i: 26, x: stride * w * 0.012, y: Math.max(0, -stride) * h * 0.018, r: 0.10 },
-    { i: 28, x: stride * w * 0.022, y: Math.max(0, -stride) * h * 0.025, r: 0.08 },
-  ].filter((joint) => pose[joint.i] && (pose[joint.i].visibility == null || pose[joint.i].visibility > 0.45));
+    { i: 11, x: -stride * w * 0.006, y: breath * h * 0.008, r: 0.10 },
+    { i: 12, x: stride * w * 0.006, y: breath * h * 0.008, r: 0.10 },
+    { i: 23, x: stride * w * 0.009, y: -breath * h * 0.006, r: 0.09 },
+    { i: 24, x: -stride * w * 0.009, y: -breath * h * 0.006, r: 0.09 },
+    { i: 13, x: -stride * w * armSwing, y: -leftRaise * h + Math.cos(phase) * h * 0.012, r: 0.075 },
+    { i: 15, x: -stride * w * (armSwing * 1.7), y: -leftRaise * h * 1.8 + Math.cos(phase + 0.45) * h * 0.025, r: 0.060 },
+    { i: 14, x: stride * w * armSwing, y: -rightRaise * h + Math.cos(phase + Math.PI) * h * 0.012, r: 0.075 },
+    { i: 16, x: stride * w * (armSwing * 1.7), y: -rightRaise * h * 1.8 + Math.cos(phase + Math.PI + 0.45) * h * 0.025, r: 0.060 },
+    { i: 25, x: -stride * w * 0.018, y: Math.max(0, stride) * h * 0.035, r: 0.055 },
+    { i: 27, x: -stride * w * 0.025, y: Math.max(0, stride) * h * 0.055, r: 0.045 },
+    { i: 26, x: stride * w * 0.018, y: Math.max(0, -stride) * h * 0.035, r: 0.055 },
+    { i: 28, x: stride * w * 0.025, y: Math.max(0, -stride) * h * 0.055, r: 0.045 },
+  ].map((joint) => {
+    if (laughing && [11,12,23,24].includes(joint.i)) return { ...joint, y: joint.y + Math.abs(gesture) * h * 0.012 };
+    if (emphatic && [13,14,15,16].includes(joint.i)) return { ...joint, x: joint.x * 1.5 };
+    return joint;
+  }).filter((joint) => pose[joint.i] && (pose[joint.i].visibility == null || pose[joint.i].visibility > 0.45));
 
   const cols = 14;
   const rows = 20;
@@ -648,14 +665,6 @@ function App() {
   const [error, setError] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
   const [audioUrl, setAudioUrl] = useState('');
-  const [productionData, setProductionData] = useState(null);
-  const [packBusy, setPackBusy] = useState(false);
-  const [viggleWorkerUrl, setViggleWorkerUrl] = useState('');
-  const [viggleAccessToken, setViggleAccessToken] = useState('');
-  const [viggleMotionFile, setViggleMotionFile] = useState(null);
-  const [viggleBusy, setViggleBusy] = useState(false);
-  const [viggleProgress, setViggleProgress] = useState('');
-  const [viggleResults, setViggleResults] = useState([]);
   const [videoExtension, setVideoExtension] = useState('webm');
   const canvasRef = useRef(null);
 
@@ -674,7 +683,6 @@ function App() {
   function clearVideo() {
     setVideoUrl((old) => { if (old) URL.revokeObjectURL(old); return ''; });
     setAudioUrl((old) => { if (old) URL.revokeObjectURL(old); return ''; });
-    setProductionData(null);
     setError('');
     setStatus('');
   }
@@ -735,215 +743,6 @@ function App() {
       return { ...old, [name]: { file, preview } };
     });
     clearVideo();
-  }
-
-  async function exportAiProductionPack() {
-    if (!productionData || packBusy) return;
-    setPackBusy(true);
-    setStatus('Preparando imágenes, diálogos y audios para el motor de IA…');
-    try {
-      const files = {};
-      const manifest = {
-        app: 'La Pauta VideoShot',
-        version: 1,
-        format: productionData.format,
-        fps: 24,
-        note: 'Cada clip corresponde a una intervención de un personaje. Usa la imagen indicada como referencia y conserva el diseño del personaje.',
-        characters: {},
-        scenes: [],
-      };
-      const extensionOf = (file) => {
-        const fromName = file.name?.match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase();
-        if (fromName) return fromName;
-        if (file.type === 'image/png') return 'png';
-        if (file.type === 'image/webp') return 'webp';
-        return 'jpg';
-      };
-      const safeName = (value) => String(value || 'personaje').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-|-$/g, '') || 'personaje';
-
-      for (const [name, photo] of Object.entries(productionData.characterPhotos)) {
-        if (!photo?.file) continue;
-        const ext = extensionOf(photo.file);
-        const path = `personajes/${safeName(name)}.${ext}`;
-        files[path] = new Uint8Array(await photo.file.arrayBuffer());
-        manifest.characters[name] = path;
-      }
-
-      for (let shotIndex = 0; shotIndex < productionData.plan.length; shotIndex += 1) {
-        const shot = productionData.plan[shotIndex];
-        const sceneNumber = String(shotIndex + 1).padStart(2, '0');
-        const scene = { scene: shotIndex + 1, clips: [] };
-        const scenePhoto = productionData.shots[shotIndex]?.image;
-        if (scenePhoto) {
-          const ext = extensionOf(scenePhoto);
-          const path = `escenas/escena-${sceneNumber}/referencia.${ext}`;
-          files[path] = new Uint8Array(await scenePhoto.arrayBuffer());
-          scene.reference = path;
-        }
-        for (let clipIndex = 0; clipIndex < shot.items.length; clipIndex += 1) {
-          const item = shot.items[clipIndex];
-          const clipNumber = String(clipIndex + 1).padStart(3, '0');
-          const audioPath = `escenas/escena-${sceneNumber}/audio/clip-${clipNumber}.wav`;
-          const wav = audioBufferToWavBlob(item.buffer);
-          files[audioPath] = new Uint8Array(await wav.arrayBuffer());
-          const dialogue = String(item.text || '');
-          const mood = /[!?¡¿]/.test(dialogue) || /por qué|qué\?|cómo\?|dónde\?/i.test(dialogue)
-            ? 'The character reacts with a clear expressive face, eyebrows and head movement, then speaks with visible natural mouth motion.'
-            : /jaja|ríe|😂|🤣/i.test(dialogue)
-              ? 'The character laughs naturally, shoulders and upper body bounce subtly, hands react playfully, mouth opens and closes.'
-              : /no!|basta|vete|maldito|odio|cállate|mentira/i.test(dialogue)
-                ? 'The character speaks emphatically with a firm expression, decisive hand gestures and a brief forward body movement.'
-                : /hola|buenos días|buenas|ven|mira/i.test(dialogue)
-                  ? 'The character greets warmly, raises one hand, makes a small welcoming gesture and speaks with clear mouth movement.'
-                  : 'The character speaks naturally, moves both hands in expressive conversational gestures, shifts weight slightly and makes small head movements.';
-          const imageToVideoPrompt = [
-            'Create a high-quality cinematic 3D animated fruit-character scene, vertical 9:16.',
-            'Use the uploaded reference image as the exact identity and appearance guide. Preserve the same fruit species, face, eyes, mouth, colors, clothing, body proportions and accessories. Do not redesign or replace the character.',
-            mood,
-            'Show visible full upper-body acting: shoulders, elbows, forearms and hands move in a coordinated natural way; clear readable gestures timed to the spoken line; subtle breathing and body weight shifts; natural blinking and eye focus.',
-            'The character remains in the same scene and environment, with coherent anatomy and smooth continuous motion. Keep the face unobstructed and centered enough to read the expression.',
-            'Camera: stable medium shot, gentle cinematic depth, no random zoom, no jump cuts, no scene changes.',
-            'Spoken dialogue in Spanish: ' + dialogue,
-            'The character is the speaker; animate the mouth as if delivering this exact Spanish line.'
-          ].join(' ');
-          const negativePrompt = 'static photograph, frozen pose, slideshow, still image, random zoom, camera-only movement, scene cut, character morphing, different fruit, face replacement, extra limbs, extra fingers, broken hands, deformed mouth, floating objects, flicker, jitter, text, subtitles, watermark, low resolution.';
-          const promptPath = `escenas/escena-${sceneNumber}/prompts/clip-${clipNumber}.txt`;
-          files[promptPath] = strToU8('IMAGE-TO-VIDEO PROMPT\\n\\n' + imageToVideoPrompt + '\\n\\nNEGATIVE PROMPT\\n\\n' + negativePrompt);
-          scene.clips.push({
-            speaker: item.voice,
-            text: dialogue,
-            audio: audioPath,
-            characterImage: manifest.characters[item.voice] || null,
-            prompt: promptPath,
-            imageToVideoPrompt,
-            negativePrompt,
-            startSeconds: Number(item.start.toFixed(3)),
-            endSeconds: Number(item.end.toFixed(3)),
-            durationSeconds: Number((item.end - item.start).toFixed(3)),
-            playbackRate: item.rate,
-            actingDirection: mood,
-          });
-        }
-        manifest.scenes.push(scene);
-      }
-
-      files['proyecto.json'] = strToU8(JSON.stringify(manifest, null, 2));
-      files['LEEME.txt'] = strToU8(
-        'LA PAUTA VIDEOSHOT - PAQUETE DE ESCENAS PARA IA\n\n' +
-        'Incluye fotos originales, un WAV por intervención, guion con tiempos y prompts cinematográficos individuales.\n' +
-        'Cada prompt pide conservar la identidad del personaje y mostrar gestos de manos, brazos, rostro y postura; evita depender solo del zoom.\n' +
-        'VIGGLE AI (recomendado para transferir movimientos de cuerpo completo): https://viggle.ai/\n' +
-        'En Viggle, abre Mix/Motion Transfer, sube la foto del personaje y un video de referencia donde se vean claramente brazos, piernas y caminata. Elige el personaje y genera el clip. Para cada personaje/toma repite el proceso con su foto y el movimiento adecuado.\n' +
-        'Descarga el MP4 de Viggle. Después sincroniza labios con el WAV de la intervención si hace falta y monta los clips en orden. La sincronización facial puede modificar parte del movimiento: revisa cada resultado.\n' +
-        'Viggle API para una futura integración automática: https://viggle.ai/developers (requiere cuenta, clave API y créditos; nunca pegues la clave en esta app pública).\n' +
-        'Alternativa experimental: MediaForge en Google Colab: https://colab.research.google.com/github/bigmo6286/mediaforge/blob/main/colab/MediaForge_FreeGPU.ipynb\n' +
-        'IMPORTANTE: este ZIP prepara los recursos; no ejecuta Viggle ni monta automáticamente el video final. Viggle ofrece uso gratuito limitado sujeto a sus condiciones y límites.\n'
-      );
-      const zipped = zipSync(files, { level: 0 });
-      const url = URL.createObjectURL(new Blob([zipped], { type: 'application/zip' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'la-pauta-videoshot-paquete-ia.zip';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-      setStatus('Paquete IA descargado: contiene fotos, WAV por intervención y guion con tiempos.');
-    } catch (caught) {
-      console.error(caught);
-      setError('No se pudo preparar el paquete IA: ' + errText(caught));
-      setStatus('');
-    } finally {
-      setPackBusy(false);
-    }
-  }
-
-  async function animateWithViggle() {
-    if (!productionData || viggleBusy) return;
-    const base = viggleWorkerUrl.trim().replace(/\/$/, '');
-    const token = viggleAccessToken.trim();
-    if (!/^https:\/\//i.test(base)) { setError('Pega primero la URL HTTPS de tu Worker de Cloudflare.'); return; }
-    if (!token) { setError('Escribe el token privado que configuraste en Cloudflare.'); return; }
-    if (!viggleMotionFile) { setError('Selecciona un video de movimiento (MP4, MOV o WebM).'); return; }
-    const speakers = [...new Set(productionData.plan.flatMap((shot) => shot.items.map((item) => item.voice)))];
-    const missing = speakers.find((name) => !productionData.characterPhotos[name]?.file);
-    if (missing) { setError('Falta la foto del personaje ' + missing + '.'); return; }
-
-    const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
-    const request = async (path, options = {}) => {
-      const response = await fetch(base + path, {
-        ...options,
-        headers: { ...(options.headers || {}), 'X-Worker-Token': token },
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || ('Error HTTP ' + response.status + ' en ' + path));
-      return data;
-    };
-    const waitForAsset = async (kind, id, label) => {
-      for (let attempt = 0; attempt < 120; attempt += 1) {
-        setViggleProgress('Preparando ' + label + ' en Viggle… ' + Math.floor(attempt * 5 / 60) + ' min.');
-        await wait(5000);
-        const asset = await request('/api/' + kind + '/' + encodeURIComponent(id));
-        if (asset.status === 'ready') return asset;
-        if (asset.status === 'failed' || asset.status === 'cancelled') {
-          throw new Error('Viggle no pudo preparar ' + label + ': ' + (typeof asset.error === 'string' ? asset.error : JSON.stringify(asset.error || asset)));
-        }
-      }
-      throw new Error('Viggle tardó demasiado preparando ' + label + '. ID: ' + id);
-    };
-    const waitForRender = async (jobId, name) => {
-      for (let attempt = 0; attempt < 180; attempt += 1) {
-        setViggleProgress('Renderizando ' + name + '… ' + Math.floor(attempt * 5 / 60) + ' min.');
-        await wait(5000);
-        const job = await request('/api/render/' + encodeURIComponent(jobId));
-        if (job.status === 'complete' && job.video_url) return job;
-        if (job.status === 'failed' || job.status === 'cancelled') {
-          throw new Error('Falló el render de ' + name + ': ' + (typeof job.error === 'string' ? job.error : JSON.stringify(job.error || job)));
-        }
-      }
-      throw new Error('Se agotó el tiempo esperando el MP4 de ' + name + '. Trabajo: ' + jobId);
-    };
-
-    setViggleBusy(true);
-    setViggleResults([]);
-    setError('');
-    const results = [];
-    try {
-      setViggleProgress('Subiendo el video de movimiento y preparando la escena…');
-      const sceneForm = new FormData();
-      sceneForm.append('name', 'La Pauta VideoShot - movimiento');
-      sceneForm.append('video', viggleMotionFile, viggleMotionFile.name || 'movimiento.mp4');
-      const sceneCreated = await request('/api/scenes', { method: 'POST', body: sceneForm });
-      await waitForAsset('scenes', sceneCreated.id, 'el video de movimiento');
-
-      for (let index = 0; index < speakers.length; index += 1) {
-        const name = speakers[index];
-        setViggleProgress('Subiendo foto y preparando personaje ' + (index + 1) + ' de ' + speakers.length + ': ' + name + '…');
-        const characterForm = new FormData();
-        characterForm.append('name', name);
-        characterForm.append('image', productionData.characterPhotos[name].file, productionData.characterPhotos[name].file.name || (name + '.png'));
-        const characterCreated = await request('/api/characters', { method: 'POST', body: characterForm });
-        await waitForAsset('characters', characterCreated.id, 'el personaje ' + name);
-
-        setViggleProgress('Creando el render de ' + name + '…');
-        const render = await request('/api/render', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ character_id: characterCreated.id, scene_id: sceneCreated.id }),
-        });
-        if (!render.job_id) throw new Error('Viggle no devolvió un ID de render para ' + name + '.');
-        const completed = await waitForRender(render.job_id, name);
-        results.push({ name, id: render.job_id, url: completed.video_url });
-        setViggleResults([...results]);
-      }
-      setViggleProgress('¡Listo! Viggle generó ' + results.length + ' MP4 independientes. Descárgalos cuanto antes.');
-      setStatus('Animación corporal de Viggle terminada. Los clips están disponibles por personaje; el audio y la sincronización de labios aún deben montarse por separado.');
-    } catch (caught) {
-      setError('No se completó la animación: ' + errText(caught));
-      setViggleProgress('El proceso se detuvo. Los clips terminados siguen disponibles abajo.');
-    } finally {
-      setViggleBusy(false);
-    }
   }
 
   async function createVideo() {
@@ -1055,7 +854,7 @@ function App() {
           characterTracking[name] = { face: faceResult.faceLandmarks?.[0] || null, pose: poseResult.landmarks?.[0] || null };
         });
       } catch (visionError) {
-        console.warn('El análisis de personajes no estuvo disponible; se usará el movimiento suave de cámara.', visionError);
+        console.warn('El análisis de personajes no estuvo disponible; se conservarán las fotos sin deformarlas.', visionError);
       }
 
       // Recorte automático del personaje: si falla en una foto, se conserva esa foto.
@@ -1104,11 +903,10 @@ function App() {
       grade.addColorStop(0, 'rgb(255,185,125)');
       grade.addColorStop(1, 'rgb(255,112,72)');
 
-      // 3) Movimiento discreto y estable: sin crash zoom, doble capa ni sacudidas.
+      // 3) Animación articulada 2D/2.5D sobre la capa segmentada; sin zoom de cámara.
       const renderShot = (index, local, t) => {
         const shot = plan[index];
         const sceneImage = images[index];
-        const progress = Math.min(1, Math.max(0, local / shot.duration));
 
         let cur = null;
         shot.items.forEach((item) => {
@@ -1131,11 +929,10 @@ function App() {
         const breath = Math.sin(t * 2.4 + index * 0.7);
         const walkCycle = Math.sin(t * 3.1 + index * 1.2);
         const headNod = Math.sin(t * 1.65 + index) * (speaking ? 0.0025 : 0.0012);
-        // Simula un pequeño avance de cámara y balanceo de pasos sin retorcer la foto.
-        const walkPush = Math.max(0, Math.sin(t * 1.55 + index * 0.8)) * 0.004;
-        const zoom = 1.018 + progress * 0.009 + breath * 0.0018 + walkPush;
-        const swayX = Math.sin(t * 0.42 + index) * w * 0.0011 + walkCycle * w * 0.00055;
-        const swayY = (breath * 0.0015 + headNod + Math.abs(walkCycle) * 0.00065) * h;
+                const zoom = 1;
+        const swayX = 0;
+        const swayY = 0;
+        const acting = getActingStyle(cur?.text || '');
         shotCtx.save();
         shotCtx.fillStyle = '#241b20';
         shotCtx.fillRect(0, 0, w, h);
@@ -1149,9 +946,9 @@ function App() {
         // brazos y piernas sobre la propia foto. En retratos o detección dudosa,
         // conserva la imagen intacta para evitar deformaciones extrañas.
         shotCtx.filter = 'saturate(1.16) contrast(1.035) brightness(1.045)';
-        const visibleBody = faceTrack?.pose?.length >= 29
-          && [11, 12, 13, 14, 15, 16].filter((id) => faceTrack.pose[id] && (faceTrack.pose[id].visibility == null || faceTrack.pose[id].visibility > 0.55)).length >= 4;
-        if (!visibleBody || !drawWarpedCharacter(shotCtx, image, w, h, t, faceTrack, zoom, swayX, swayY, anchorY)) {
+          const visibleBody = faceTrack?.pose?.length >= 29
+          && [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].filter((id) => faceTrack.pose[id] && (faceTrack.pose[id].visibility == null || faceTrack.pose[id].visibility > 0.45)).length >= 8;
+        if (!visibleBody || !drawWarpedCharacter(shotCtx, image, w, h, t, faceTrack, zoom, swayX, swayY, anchorY, acting)) {
           drawCover(shotCtx, image, w, h, zoom, swayX, swayY, headNod * 0.35, anchorY);
         }
         shotCtx.filter = 'none';
@@ -1306,7 +1103,6 @@ function App() {
         setAudioUrl('');
       }
 
-      setProductionData({ plan, characterPhotos: { ...characterPhotos }, shots: [...shots], script, format });
       setVideoUrl(URL.createObjectURL(blob));
       setStatus(`Video listo: ${count} tomas, ${Math.round(total)} segundos, formato ${format}, archivo ${videoExtension.toUpperCase()}.`);
     } catch (caught) {
@@ -1502,61 +1298,12 @@ function App() {
           >
             Descargar video
           </a>
-          {productionData && (
-            <div style={{ marginTop: 18, padding: 14, borderRadius: 14, background: 'rgba(75,145,255,.10)', border: '1px solid rgba(120,170,255,.28)' }}>
-              <strong>Animación corporal con Viggle AI</strong>
-              <p style={{ color: '#d2d0da', margin: '7px 0 12px', lineHeight: 1.5 }}>
-                Usa el flujo oficial de Viggle: prepara el video de movimiento una vez, registra cada foto como personaje, crea un render por personaje y espera el MP4. Necesitas configurar un Worker privado de Cloudflare y una clave API de Viggle.
-              </p>
-              <div style={{ margin: '12px 0', padding: 14, borderRadius: 12, background: 'rgba(0,0,0,.24)', border: '1px solid rgba(120,170,255,.28)' }}>
-                <strong>Generación automática con Viggle</strong>
-                <p style={{ color: '#d2d0da', fontSize: 13 }}>Pega la dirección del Worker y el token privado que configuraste en Cloudflare. Luego elige un video de referencia con los movimientos que quieres copiar.</p>
-                <input value={viggleWorkerUrl} onChange={(event) => setViggleWorkerUrl(event.target.value)} placeholder="https://tu-worker.tuusuario.workers.dev" disabled={viggleBusy} style={{ width: '100%', boxSizing: 'border-box', margin: '6px 0', padding: 11, borderRadius: 9, background: '#111014', color: '#fff', border: '1px solid #555' }} />
-                <input type="password" value={viggleAccessToken} onChange={(event) => setViggleAccessToken(event.target.value)} placeholder="Token privado del Worker" disabled={viggleBusy} style={{ width: '100%', boxSizing: 'border-box', margin: '6px 0', padding: 11, borderRadius: 9, background: '#111014', color: '#fff', border: '1px solid #555' }} />
-                <label style={{ display: 'block', padding: 12, margin: '8px 0', cursor: viggleBusy ? 'wait' : 'pointer', color: '#fff', background: '#30394b', borderRadius: 10 }}>
-                  🎞️ Elegir video con el movimiento de brazos, piernas o caminata
-                  <input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" disabled={viggleBusy} onChange={(event) => setViggleMotionFile(event.target.files?.[0] || null)} style={{ display: 'block', marginTop: 8, width: '100%' }} />
-                </label>
-                {viggleMotionFile && <p style={{ color: '#9fe6c5', fontSize: 12 }}>Video seleccionado: {viggleMotionFile.name}</p>}
-                <button type="button" disabled={viggleBusy} onClick={animateWithViggle} style={{ ...btn, width: '100%', background: 'linear-gradient(135deg,#a7f0d0,#56c99b)', color: '#10251e', opacity: viggleBusy ? .6 : 1 }}>
-                  {viggleBusy ? 'Animando personajes…' : '🚀 Animar personajes con Viggle'}
-                </button>
-                {viggleProgress && <p style={{ color: '#9fe6c5', fontSize: 13 }}>{viggleProgress}</p>}
-                {viggleResults.map((result) => <div key={result.id} style={{ marginTop: 8, padding: 10, borderRadius: 9, background: '#171c25' }}>
-                  <strong>{result.name}</strong> — <a href={result.url} target="_blank" rel="noreferrer" style={{ color: '#8fc4ff' }}>Ver / descargar MP4</a>
-                </div>)}
-                <p style={{ color: '#aaa6b5', fontSize: 11, lineHeight: 1.4 }}>Cada personaje genera un MP4 independiente con el mismo movimiento. Viggle consume créditos al preparar personajes y escenas, y puede cobrar por render; revisa el saldo y las tarifas de tu cuenta antes de iniciar. Este proceso corporal no sincroniza por sí solo los labios con el WAV.</p>
-                <a href="https://github.com/crislapautard-lgtm/La-pauta-v-deo-shot-/blob/main/VIGGLE_SETUP.md" target="_blank" rel="noreferrer" style={{ color: '#9ecbff', fontSize: 13 }}>Ver guía para conectar Cloudflare y Viggle</a>
-              </div>
-              <button type="button" disabled={packBusy} onClick={exportAiProductionPack} style={{ ...btn, display: 'inline-block', background: 'linear-gradient(135deg,#a8d7ff,#78aaff)', opacity: packBusy ? .65 : 1 }}>
-                {packBusy ? 'Preparando paquete…' : 'Descargar fotos y audios para Viggle (ZIP)'}
-              </button>
-              <a href="https://viggle.ai/" target="_blank" rel="noreferrer" style={{ ...btn, display: 'inline-block', marginLeft: 8, textDecoration: 'none', background: 'linear-gradient(135deg,#a7f0d0,#56c99b)', color: '#10251e' }}>
-                Abrir Viggle AI
-              </a>
-              <a href="https://viggle.ai/developers" target="_blank" rel="noreferrer" style={{ ...btn, display: 'inline-block', marginLeft: 8, textDecoration: 'none', background: '#30394b', color: '#fff' }}>
-                API e integración automática
-              </a>
-              <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: 'rgba(0,0,0,.22)', color: '#e4e1eb', lineHeight: 1.55 }}>
-                <strong>Cómo usarlo:</strong>
-                <ol style={{ margin: '7px 0 0', paddingLeft: 20 }}>
-                  <li>Descarga el ZIP y extrae la foto del personaje que quieres animar.</li>
-                  <li>Abre Viggle y entra en Mix / Motion Transfer.</li>
-                  <li>Sube la foto y un video de referencia donde se vean el cuerpo entero y los pasos o gestos.</li>
-                  <li>Genera y descarga el MP4. Repite con cada personaje o toma.</li>
-                  <li>Usa los WAV del ZIP para sincronizar las voces y montar las escenas.</li>
-                </ol>
-              </div>
-              <p style={{ color: '#aaa6b5', fontSize: 12, margin: '9px 0 0', lineHeight: 1.45 }}>
-                Viggle no es gratis ilimitado. La API necesita una clave privada y créditos; esta app la protege dentro del Worker de Cloudflare, nunca en la web pública.
-              </p>
-              <details style={{ marginTop: 10, color: '#c8c4d2' }}>
-                <summary style={{ cursor: 'pointer', fontWeight: 700 }}>Alternativa experimental: MediaForge</summary>
-                <p style={{ margin: '8px 0', lineHeight: 1.5 }}>También puedes probar el motor de Colab, pero requiere una sesión con GPU disponible y no garantiza resultados.</p>
-                <a href="https://colab.research.google.com/github/bigmo6286/mediaforge/blob/main/colab/MediaForge_FreeGPU.ipynb" target="_blank" rel="noreferrer" style={{ ...btn, display: 'inline-block', textDecoration: 'none', background: '#30394b', color: '#fff' }}>Abrir MediaForge</a>
-              </details>
-            </div>
-          )}
+          <div style={{ marginTop: 18, padding: 14, borderRadius: 14, background: 'rgba(35,190,140,.10)', border: '1px solid rgba(90,230,180,.25)' }}>
+            <strong>Motor corporal propio de LA PAUTA VIDEOSHOT</strong>
+            <p style={{ color: '#d2d0da', margin: '7px 0 0', lineHeight: 1.5 }}>
+              La aplicación analiza automáticamente cada foto, separa el personaje del fondo cuando el modelo puede reconocerlo y usa las articulaciones detectadas para animar la imagen. No requiere Viggle ni subir el video a otra página. Los resultados dependen de que la foto muestre claramente el cuerpo completo; esta técnica 2D/2.5D no reconstruye las partes que no aparecen en la foto.
+            </p>
+          </div>
           {audioUrl && (
             <a
               href={audioUrl}
