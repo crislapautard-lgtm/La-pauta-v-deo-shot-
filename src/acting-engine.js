@@ -272,13 +272,14 @@ export function drawPortrait(ctx, image, face, box, options = {}) {
   ctx.globalAlpha = emotion === 'listen' ? 0.94 : 1;
   ctx.drawImage(image, x, y, width, height);
   ctx.restore();
+  // Body pose must animate even when the face detector cannot find a face.
+  drawArticulatedMotion(ctx, image, pose, box, time, emotion, isSpeaking);
   if (!face?.length) return;
 
   const point = (index) => mapFacePoint(face[index], image, box);
   drawMouth(ctx, point, width, speech, emotion, isSpeaking);
   drawBrows(ctx, point, emotion, width, height);
   drawBlink(ctx, point, time, width, height, emotion);
-  drawArticulatedMotion(ctx, image, pose, box, time, emotion, isSpeaking);
 }
 
 export function detectFaceAndPose(vision, image) {
