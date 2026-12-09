@@ -184,7 +184,7 @@ export default function App() {
           const elapsedLine = item ? Math.max(0, local - item.start) : 0;
           const level = isSpeaking ? sampleEnvelope(item.env, elapsedLine, item.rate) : 0;
           const emotion = isSpeaking ? actingForTurn(item.action || item.text, true) : (previous && previous.voice !== name ? actingForTurn(previous.action || previous.text, false) : 'listen');
-          drawPortrait(stage, photo, faceData[name]?.face, box, { time: local, speech: level, emotion, isSpeaking, pose: faceData[name]?.pose, mask: faceData[name]?.mask });
+          drawPortrait(stage, photo, faceData[name]?.face, box, { time: local, actionTime: elapsedLine, speech: level, emotion, isSpeaking, pose: faceData[name]?.pose, mask: faceData[name]?.mask });
           stage.fillStyle = COLORS[names.indexOf(name) % COLORS.length];
           stage.font = `800 ${Math.round(width * 0.035)}px system-ui, sans-serif`;
           stage.textAlign = 'center'; stage.fillText(name, box.x + box.width / 2, height * 0.83);
