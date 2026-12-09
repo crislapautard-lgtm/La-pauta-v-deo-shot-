@@ -159,8 +159,108 @@ function drawBlink(ctx, points, time, imageWidth, imageHeight, emotion) {
   });
 }
 
+
+const pixelCache = new WeakMap();
+
+function getCharacterColors(image) {
+  if (pixelCache.has(image)) return pixelCache.get(image);
+  const canvas = document.createElement('canvas');
+  canvas.width = 96; canvas.height = 96;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  context.drawImage(image, 0, 0, 96, 96);
+  const data = context.getImageData(0, 0, 96, 96).data;
+  const sample = (point) => {
+    const x = Math.max(0, Math.min(95, Math.round(point.x * 95)));
+    const y = Math.max(0, Math.min(95, Math.round(point.y * 95)));
+    const offset = (y * 96 + x) * 4;
+    return [data[offset], data[offset + 1], data[offset + 2]];
+  };
+  const colors = { sample };
+  pixelCache.set(image, colors);
+  return colors;
+}
+
+function rotatePoint(origin, point, angle) {
+  const dx = point.x - origin.x;
+  const dy = point.y - origin.y;
+  const cosine = Math.cos(angle);
+  const sine = Math.sin(angle);
+  return { x: origin.x + dx * cosine - dy * sine, y: origin.y + dx * sine + dy * cosine };
+}
+
+function drawBone(ctx, from, to, color, width) {
+  if (!from || !to) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(24,15,20,.48)';
+  ctx.lineWidth = width * 1.28;
+  ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
+  ctx.restore();
+}
+
+function drawArticulatedMotion(ctx, image, pose, box, time, emotion, isSpeaking) {
+  if (!pose || pose.length < 29) return;
+  const point = (index) => mapFacePoint(pose[index], image, box);
+  const leftShoulder = point(11), rightShoulder = point(12);
+  const leftElbow0 = point(13), rightElbow0 = point(14);
+  const leftWrist0 = point(15), rightWrist0 = point(16);
+  const leftHip = point(23), rightHip = point(24);
+  const leftKnee0 = point(25), rightKnee0 = point(26);
+  const leftAnkle0 = point(27), rightAnkle0 = point(28);
+  if (![leftShoulder, rightShoulder, leftElbow0, rightElbow0].every(Boolean)) return;
+
+  const confidence = (index) => (pose[index]?.visibility ?? 1) > 0.45;
+  const colors = getCharacterColors(image);
+  const colorAt = (p) => {
+    const [r, g, b] = colors.sample({ x: (p.x - box.x) / box.width, y: (p.y - box.y) / box.height });
+    return `rgb(${r},${g},${b})`;
+  };
+  const shoulderWidth = Math.max(5, Math.hypot(rightShoulder.x - leftShoulder.x, rightShoulder.y - leftShoulder.y));
+  const armWidth = Math.max(5, shoulderWidth * 0.17);
+  const legWidth = Math.max(6, shoulderWidth * 0.22);
+  const phase = time * (emotion === 'walk' ? 8.2 : 3.1);
+  const energy = isSpeaking ? 1 : 0.42;
+  const gesture = emotion === 'greet' ? 0.9 : emotion === 'emphatic' || emotion === 'angry' ? 0.75 : emotion === 'point' ? 0.62 : 0.34;
+  const swing = Math.sin(phase) * gesture * energy;
+
+  // Pose-guided limb overlays add visible, timed joint movement without warping the face or body.
+  const armSets = [
+    { shoulder: leftShoulder, elbow: leftElbow0, wrist: leftWrist0, side: -1, e: 13, w: 15 },
+    { shoulder: rightShoulder, elbow: rightElbow0, wrist: rightWrist0, side: 1, e: 14, w: 16 },
+  ];
+  armSets.forEach(({ shoulder, elbow, wrist, side, e, w }) => {
+    if (!elbow || !wrist || !confidence(e) || !confidence(w)) return;
+    const amount = swing * side;
+    const movedElbow = rotatePoint(shoulder, elbow, amount * 0.22);
+    const movedWrist = rotatePoint(elbow, wrist, amount * 0.52 + Math.sin(phase * 1.7 + side) * 0.12);
+    const upperColor = colorAt({ x: (shoulder.x + elbow.x) / 2, y: (shoulder.y + elbow.y) / 2 });
+    const lowerColor = colorAt({ x: (elbow.x + wrist.x) / 2, y: (elbow.y + wrist.y) / 2 });
+    drawBone(ctx, shoulder, movedElbow, upperColor, armWidth);
+    drawBone(ctx, movedElbow, movedWrist, lowerColor, armWidth * 0.84);
+    ctx.fillStyle = lowerColor; ctx.beginPath(); ctx.arc(movedWrist.x, movedWrist.y, armWidth * 0.38, 0, TAU); ctx.fill();
+  });
+
+  if (emotion === 'walk' && leftHip && rightHip) {
+    [
+      { hip: leftHip, knee: leftKnee0, ankle: leftAnkle0, side: -1, k: 25, a: 27 },
+      { hip: rightHip, knee: rightKnee0, ankle: rightAnkle0, side: 1, k: 26, a: 28 },
+    ].forEach(({ hip, knee, ankle, side, k, a }) => {
+      if (!knee || !ankle || !confidence(k) || !confidence(a)) return;
+      const phaseLeg = phase + (side > 0 ? Math.PI : 0);
+      const movedKnee = rotatePoint(hip, knee, Math.sin(phaseLeg) * 0.20);
+      const movedAnkle = rotatePoint(knee, ankle, Math.sin(phaseLeg + 0.8) * 0.30);
+      drawBone(ctx, hip, movedKnee, colorAt({ x: (hip.x + knee.x) / 2, y: (hip.y + knee.y) / 2 }), legWidth);
+      drawBone(ctx, movedKnee, movedAnkle, colorAt({ x: (knee.x + ankle.x) / 2, y: (knee.y + ankle.y) / 2 }), legWidth * 0.9);
+    });
+  }
+}
+
 export function drawPortrait(ctx, image, face, box, options = {}) {
-  const { time = 0, speech = 0, emotion = 'listen', isSpeaking = false } = options;
+  const { time = 0, speech = 0, emotion = 'listen', isSpeaking = false, pose = null } = options;
   const scale = Math.min(box.width / image.width, box.height / image.height);
   const width = image.width * scale;
   const height = image.height * scale;
@@ -178,6 +278,7 @@ export function drawPortrait(ctx, image, face, box, options = {}) {
   drawMouth(ctx, point, width, speech, emotion, isSpeaking);
   drawBrows(ctx, point, emotion, width, height);
   drawBlink(ctx, point, time, width, height, emotion);
+  drawArticulatedMotion(ctx, image, pose, box, time, emotion, isSpeaking);
 }
 
 export function detectFaceAndPose(vision, image) {
