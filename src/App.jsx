@@ -827,9 +827,9 @@ function App() {
 
   async function animateWithViggle() {
     if (!productionData || viggleBusy) return;
-    const base = viggleWorkerUrl.trim().replace(/\\/$/, '');
+    const base = viggleWorkerUrl.trim().replace(/\/$/, '');
     const token = viggleAccessToken.trim();
-    if (!/^https:\\/\\//i.test(base)) { setError('Pega primero la URL HTTPS de tu Worker de Cloudflare.'); return; }
+    if (!/^https:\/\//i.test(base)) { setError('Pega primero la URL HTTPS de tu Worker de Cloudflare.'); return; }
     if (!token) { setError('Escribe el token privado que configuraste en Cloudflare.'); return; }
     if (!viggleMotionFile) { setError('Selecciona un video de movimiento (MP4, MOV o WebM).'); return; }
     const speakers = [...new Set(productionData.plan.flatMap((shot) => shot.items.map((item) => item.voice)))];
