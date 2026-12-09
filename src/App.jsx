@@ -2,12 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 
 const MIN_SHOT_SECONDS = 5;
 const ALLOWED_COUNTS = [2, 3, 6];
-const VOICES = {
-  RUBEN: { voice: 'Miguel', color: '#ff9a42', playbackRate: 1 },
-  LUISA: { voice: 'Penelope', color: '#ff6f9c', playbackRate: 1 },
-  ALVARO: { voice: 'Enrique', color: '#83d67a', playbackRate: 1 },
-  PLATANO: { voice: 'Lupe', color: '#ffd45c', playbackRate: 1 },
+const FORMATS = {
+  landscape: { label: '16:9 horizontal', width: 1280, height: 720 },
+  portrait: { label: '9:16 vertical', width: 720, height: 1280 },
 };
+const VOICES = {
+  RUBEN: { color: '#ff9a42', playbackRate: 0.94 },
+  LUISA: { color: '#ff6f9c', playbackRate: 1.1 },
+  ALVARO: { color: '#83d67a', playbackRate: 0.86 },
+  PLATANO: { color: '#ffd45c', playbackRate: 1.2 },
+};
+const TTS_PROVIDER = 'Puter.js';
 const MAX_TTS_CHARS = 240;
 
 const emptyShots = (count) => Array.from({ length: count }, (_, i) => ({ id: i + 1, image: null, preview: '' }));
@@ -100,15 +105,70 @@ function splitForSpeech(text, maxLength = MAX_TTS_CHARS) {
   return parts;
 }
 
-async function fetchSpeechBuffer(text, voiceName, audioContext) {
-  const response = await fetch(`https://api.streamelements.com/kappa/v2/speech?voice=${encodeURIComponent(voiceName)}&text=${encodeURIComponent(text)}`);
-  if (!response.ok) throw new Error(`La API de voz respondió ${response.status}.`);
-  const data = await response.arrayBuffer();
-  return audioContext.decodeAudioData(data);
+function loadPuter() {
+  if (window.puter?.ai?.txt2speech) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    let script = document.querySelector('script[data-puter-sdk]');
+    const onLoad = () => window.puter?.ai?.txt2speech
+      ? resolve()
+      : reject(new Error('código SDK_NO_DISPONIBLE: no se encontró txt2speech.'));
+    const onError = () => reject(new Error('código SDK_NO_DISPONIBLE: no se pudo cargar el SDK.'));
+    if (script?.dataset.loaded === 'true') { onLoad(); return; }
+    if (!script) {
+      script = document.createElement('script');
+      script.src = 'https://js.puter.com/v2/';
+      script.async = true;
+      script.dataset.puterSdk = 'true';
+    }
+    script.addEventListener('load', () => { script.dataset.loaded = 'true'; onLoad(); }, { once: true });
+    script.addEventListener('error', onError, { once: true });
+    if (!script.isConnected) document.head.appendChild(script);
+  });
+}
+
+function providerCode(error) {
+  return error?.status ?? error?.statusCode ?? error?.code ?? 'no-disponible';
+}
+
+async function createSpeechAudio(text) {
+  await loadPuter();
+  let audio;
+  try {
+    audio = await window.puter.ai.txt2speech(text);
+  } catch (error) {
+    throw new Error(`código ${providerCode(error)}: ${error?.message || 'el proveedor rechazó la solicitud.'}`);
+  }
+  if (!(audio instanceof HTMLAudioElement)) {
+    throw new Error('código RESPUESTA_INVALIDA: Puter.js no devolvió un elemento de audio.');
+  }
+  audio.preload = 'auto';
+  // Set CORS mode before requesting remote audio. Blob URLs are same-origin by design.
+  if (audio.src && !audio.src.startsWith('blob:') && !audio.src.startsWith('data:')) {
+    audio.crossOrigin = 'anonymous';
+    audio.load();
+  }
+  await new Promise((resolve, reject) => {
+    if (audio.readyState >= HTMLMediaElement.HAVE_METADATA && Number.isFinite(audio.duration)) { resolve(); return; }
+    const timeout = window.setTimeout(() => reject(new Error('código TIMEOUT: el audio no terminó de cargarse.')), 30000);
+    const cleanup = () => {
+      window.clearTimeout(timeout);
+      audio.removeEventListener('loadedmetadata', onReady);
+      audio.removeEventListener('error', onError);
+    };
+    const onReady = () => { cleanup(); resolve(); };
+    const onError = () => { cleanup(); reject(new Error('código AUDIO_NO_DISPONIBLE: no se pudo cargar el audio de Puter.js.')); };
+    audio.addEventListener('loadedmetadata', onReady, { once: true });
+    audio.addEventListener('error', onError, { once: true });
+  });
+  if (!Number.isFinite(audio.duration) || audio.duration <= 0) {
+    throw new Error('código DURACION_INVALIDA: el proveedor devolvió un audio sin duración válida.');
+  }
+  return audio;
 }
 
 function App() {
   const [count, setCount] = useState(3);
+  const [format, setFormat] = useState('portrait');
   const [shots, setShots] = useState(() => emptyShots(3));
   const [script, setScript] = useState('');
   const [busy, setBusy] = useState(false);
@@ -138,6 +198,12 @@ function App() {
     });
     setScript('');
     setCount(next);
+    clearVideo();
+  }
+
+  function updateFormat(value) {
+    if (busy || value === format) return;
+    setFormat(value);
     clearVideo();
   }
 
@@ -196,17 +262,15 @@ function App() {
         for (let lineIndex = 0; lineIndex < linesByShot[shotIndex].length; lineIndex += 1) {
           const line = linesByShot[shotIndex][lineIndex];
           const voice = VOICES[line.speaker];
-          const buffers = [];
+          const audios = [];
           try {
-            for (const part of splitForSpeech(line.text)) {
-              buffers.push(await fetchSpeechBuffer(part, voice.voice, audioContext));
-            }
+            for (const part of splitForSpeech(line.text)) audios.push(await createSpeechAudio(part));
           } catch (caught) {
-            throw new Error(`Falló la voz de la toma ${shotIndex + 1}, línea ${lineIndex + 1} (${line.speaker}): ${caught.message || 'no se pudo generar el audio.'}`);
+            throw new Error(`Falló la voz de la toma ${shotIndex + 1}, línea ${lineIndex + 1} (${line.speaker}) — proveedor ${TTS_PROVIDER}, ${caught.message || 'código no-disponible: no se pudo generar el audio.'}`);
           }
-          preparedLines.push({ ...line, voice, buffers });
+          preparedLines.push({ ...line, voice, audios });
         }
-        const audioSeconds = preparedLines.reduce((sum, line) => sum + line.buffers.reduce((lineSum, buffer) => lineSum + buffer.duration / line.voice.playbackRate, 0), 0);
+        const audioSeconds = preparedLines.reduce((sum, line) => sum + line.audios.reduce((lineSum, audio) => lineSum + audio.duration / line.voice.playbackRate, 0), 0);
         preparedShots.push({ lines: preparedLines, duration: Math.max(MIN_SHOT_SECONDS, audioSeconds) });
       }
 
@@ -237,16 +301,16 @@ function App() {
 
         if (mode === 0) {
           zoom = 1.04 + Math.sin(elapsed * Math.PI * 2) * 0.055;
-          panX = Math.sin(elapsed * Math.PI * 2) * 24;
-          panY = breath * 7;
+          panX = Math.sin(elapsed * Math.PI * 2) * canvas.width * 0.019;
+          panY = breath * canvas.height * 0.01;
         } else if (mode === 1) {
           zoom = 1.06 + Math.sin(elapsed * Math.PI) * 0.08;
-          panX = Math.sin(elapsed * Math.PI * 1.5) * 42;
-          panY = Math.cos(elapsed * Math.PI * 2) * 10;
+          panX = Math.sin(elapsed * Math.PI * 1.5) * canvas.width * 0.033;
+          panY = Math.cos(elapsed * Math.PI * 2) * canvas.height * 0.014;
         } else {
           zoom = 1.03 + (elapsed * 0.11);
-          panX = Math.cos(elapsed * Math.PI * 2) * 34;
-          panY = breath * 12;
+          panX = Math.cos(elapsed * Math.PI * 2) * canvas.width * 0.027;
+          panY = breath * canvas.height * 0.017;
         }
 
         ctx.fillStyle = '#111014';
@@ -257,19 +321,26 @@ function App() {
         const width = baseWidth * zoom;
         const height = baseHeight * zoom;
         ctx.drawImage(image, (canvas.width - width) / 2 + panX, (canvas.height - height) / 2 + panY, width, height);
-        ctx.fillStyle = 'rgba(16, 15, 20, .78)';
-        ctx.fillRect(0, canvas.height - 180, canvas.width, 180);
+        const margin = canvas.width * 0.06;
+        const barHeight = canvas.height * 0.32;
+        const barTop = canvas.height - barHeight;
+        ctx.fillStyle = 'rgba(16, 15, 20, .8)';
+        ctx.fillRect(0, barTop, canvas.width, barHeight);
         if (activeLine) {
+          const nameSize = canvas.width * 0.043;
+          const captionSize = canvas.width * 0.035;
+          const lineHeight = captionSize * 1.32;
+          const nameY = barTop + barHeight * 0.31;
+          const captionStartY = nameY + nameSize * 1.48;
+          const maxWidth = canvas.width - margin * 2;
           ctx.fillStyle = activeLine.voice.color;
-          ctx.font = '700 30px system-ui, sans-serif';
-          ctx.fillText(activeLine.speaker, 48, canvas.height - 128);
+          ctx.font = `700 ${nameSize}px system-ui, sans-serif`;
+          ctx.fillText(activeLine.speaker, margin, nameY, maxWidth);
           ctx.fillStyle = '#fff';
-          ctx.font = '24px system-ui, sans-serif';
-          const maxWidth = canvas.width - 96;
-          const words = activeLine.text.split(/\s+/);
+          ctx.font = `${captionSize}px system-ui, sans-serif`;
           const captionRows = [];
           let captionRow = '';
-          words.forEach((word) => {
+          activeLine.text.split(/\s+/).forEach((word) => {
             const candidate = captionRow ? `${captionRow} ${word}` : word;
             if (captionRow && ctx.measureText(candidate).width > maxWidth) {
               captionRows.push(captionRow);
@@ -277,8 +348,15 @@ function App() {
             } else captionRow = candidate;
           });
           if (captionRow) captionRows.push(captionRow);
-          captionRows.slice(0, 4).forEach((row, index) => {
-            ctx.fillText(row, 48, canvas.height - 82 + index * 30, maxWidth);
+          const maxRows = Math.max(1, Math.floor((canvas.height - margin - captionStartY) / lineHeight));
+          const visibleRows = captionRows.slice(0, maxRows);
+          if (captionRows.length > maxRows && visibleRows.length) {
+            let last = visibleRows[visibleRows.length - 1];
+            while (last && ctx.measureText(`${last}…`).width > maxWidth) last = last.slice(0, -1);
+            visibleRows[visibleRows.length - 1] = `${last}…`;
+          }
+          visibleRows.forEach((row, index) => {
+            ctx.fillText(row, margin, captionStartY + index * lineHeight, maxWidth);
           });
         }
         if (recorder?.state === 'recording') frameId = requestAnimationFrame(draw);
@@ -303,21 +381,37 @@ function App() {
         for (let lineIndex = 0; lineIndex < preparedShot.lines.length; lineIndex += 1) {
           const line = preparedShot.lines[lineIndex];
           activeLine = line;
-          for (let partIndex = 0; partIndex < line.buffers.length; partIndex += 1) {
+          for (let partIndex = 0; partIndex < line.audios.length; partIndex += 1) {
             try {
+              const audio = line.audios[partIndex];
+              const source = audioContext.createMediaElementSource(audio);
+              activeSources.add(source);
+              source.connect(destination);
+              source.connect(audioContext.destination);
+              audio.playbackRate = line.voice.playbackRate;
               await new Promise((resolve, reject) => {
-                const source = audioContext.createBufferSource();
-                activeSources.add(source);
-                source.buffer = line.buffers[partIndex];
-                source.playbackRate.value = line.voice.playbackRate;
-                source.connect(destination);
-                source.connect(audioContext.destination);
-                source.onended = () => { activeSources.delete(source); resolve(); };
-                source.onerror = () => { activeSources.delete(source); reject(new Error('no se pudo reproducir el audio.')); };
-                source.start();
+                const timeout = window.setTimeout(() => finish(new Error('código TIMEOUT_REPRODUCCION: la reproducción de audio quedó detenida.')), (audio.duration / line.voice.playbackRate + 10) * 1000);
+                const cleanup = () => {
+                  window.clearTimeout(timeout);
+                  audio.removeEventListener('ended', onEnded);
+                  audio.removeEventListener('error', onError);
+                };
+                const finish = (failure) => {
+                  cleanup();
+                  activeSources.delete(source);
+                  source.disconnect();
+                  audio.pause();
+                  if (failure) reject(failure);
+                  else resolve();
+                };
+                const onEnded = () => finish();
+                const onError = () => finish(new Error('código AUDIO_NO_DISPONIBLE: falló la reproducción.'));
+                audio.addEventListener('ended', onEnded, { once: true });
+                audio.addEventListener('error', onError, { once: true });
+                audio.play().catch((playError) => finish(new Error(`código ${providerCode(playError)}: ${playError?.message || 'el navegador bloqueó la reproducción.'}`)));
               });
             } catch (caught) {
-              throw new Error(`Falló la voz de la toma ${shotIndex + 1}, línea ${lineIndex + 1} (${line.speaker}): ${caught.message || 'no se pudo reproducir el audio.'}`);
+              throw new Error(`Falló la voz de la toma ${shotIndex + 1}, línea ${lineIndex + 1} (${line.speaker}) — proveedor ${TTS_PROVIDER}, ${caught.message || 'código no-disponible: no se pudo reproducir el audio.'}`);
             }
           }
         }
@@ -359,6 +453,7 @@ function App() {
 
   const box = { background: '#1b1a21', border: '1px solid #33313d', borderRadius: 12, padding: 16, marginBottom: 16 };
   const btn = { background: '#ffd45c', color: '#111014', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 700, cursor: 'pointer' };
+  const dimensions = FORMATS[format];
 
   return (
     <main style={{ maxWidth: 760, margin: '0 auto', padding: 20, color: '#fff', background: '#111014', minHeight: '100vh', fontFamily: 'system-ui, sans-serif' }}>
@@ -368,19 +463,39 @@ function App() {
       </p>
 
       <section style={box}>
-        <strong>Número de tomas</strong>
-        <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-          {ALLOWED_COUNTS.map((n) => (
-            <button
-              key={n}
-              type="button"
-              disabled={busy}
-              onClick={() => updateCount(n)}
-              style={{ ...btn, background: n === count ? '#ffd45c' : '#33313d', color: n === count ? '#111014' : '#fff' }}
-            >
-              {n} tomas (mín. {n * MIN_SHOT_SECONDS}s)
-            </button>
-          ))}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24 }}>
+          <div>
+            <strong>Número de tomas</strong>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+              {ALLOWED_COUNTS.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => updateCount(n)}
+                  style={{ ...btn, opacity: busy ? 0.55 : 1, background: n === count ? '#ffd45c' : '#33313d', color: n === count ? '#111014' : '#fff' }}
+                >
+                  {n} tomas (mín. {n * MIN_SHOT_SECONDS}s)
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <strong>Formato del video</strong>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+              {Object.entries(FORMATS).map(([key, item]) => (
+                <button
+                  key={key}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => updateFormat(key)}
+                  style={{ ...btn, opacity: busy ? 0.55 : 1, background: format === key ? '#ffd45c' : '#33313d', color: format === key ? '#111014' : '#fff' }}
+                >
+                  {item.label} ({item.width}x{item.height})
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 
@@ -437,18 +552,18 @@ function App() {
       </button>
 
       {status && <p style={{ color: '#83d67a' }}>{status}</p>}
-      {error && <p style={{ color: '#ff6f9c' }}>{error}</p>}
+      {error && <p style={{ color: '#ff6f9c', overflowWrap: 'anywhere' }}>{error}</p>}
 
       <canvas
         ref={canvasRef}
-        width={1280}
-        height={720}
-        style={{ width: '100%', borderRadius: 12, marginTop: 16, background: '#000', display: busy ? 'block' : 'none' }}
+        width={dimensions.width}
+        height={dimensions.height}
+        style={{ width: '100%', aspectRatio: `${dimensions.width} / ${dimensions.height}`, height: 'auto', maxHeight: '75vh', objectFit: 'contain', borderRadius: 12, marginTop: 16, background: '#000', display: busy ? 'block' : 'none' }}
       />
 
       {videoUrl && (
         <section style={{ ...box, marginTop: 16 }}>
-          <video src={videoUrl} controls style={{ width: '100%', borderRadius: 8 }} />
+          <video src={videoUrl} controls style={{ width: '100%', aspectRatio: `${dimensions.width} / ${dimensions.height}`, maxHeight: '75vh', objectFit: 'contain', borderRadius: 8, background: '#000' }} />
           <a href={videoUrl} download="la-pauta-videoshot.webm" style={{ ...btn, display: 'inline-block', marginTop: 12, textDecoration: 'none' }}>
             Descargar video
           </a>
