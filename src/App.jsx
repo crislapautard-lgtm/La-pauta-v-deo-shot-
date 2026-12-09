@@ -932,9 +932,15 @@ function App() {
                 {name && characterPhotos[name]?.preview
                   ? <img src={characterPhotos[name].preview} alt={name} style={{ width: '100%', height: 116, objectFit: 'cover', borderRadius: 10 }} />
                   : <div style={{ height: 116, display: 'grid', placeItems: 'center', border: '2px dashed #4a4757', borderRadius: 10, color: '#8b879a', fontSize: 12 }}>Foto del personaje</div>}
-                <label style={{ display: 'block', textAlign: 'center', padding: 9, marginTop: 8, cursor: name ? 'pointer' : 'not-allowed', color }}>
-                  Subir foto
-                  <input type="file" accept="image/*" disabled={busy || !name} style={{ display: 'none' }} onChange={(event) => { setCharacterImage(name, event.target.files?.[0]); event.target.value = ''; }} />
+                <label style={{ display: 'block', position: 'relative', overflow: 'hidden', textAlign: 'center', padding: 12, marginTop: 8, borderRadius: 12, cursor: busy ? 'not-allowed' : 'pointer', color: '#17131c', background: color, fontWeight: 800 }}>
+                  {name ? '📷 Elegir foto del personaje' : 'Escribe primero el nombre arriba'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={busy || !name}
+                    onChange={(event) => { const file = event.target.files?.[0]; if (file) setCharacterImage(name, file); event.target.value = ''; }}
+                    style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer' }}
+                  />
                 </label>
                 {characterList.length > 1 && (
                   <button type="button" disabled={busy} onClick={() => {
@@ -964,13 +970,16 @@ function App() {
                   Elegir foto
                 </div>
               )}
-              <input
-                type="file"
-                accept="image/*"
-                disabled={busy}
-                style={{ display: 'none' }}
-                onChange={(event) => { setImage(index, event.target.files?.[0]); event.target.value = ''; }}
-              />
+              <label style={{ display: 'block', position: 'relative', overflow: 'hidden', textAlign: 'center', padding: 12, marginTop: 8, borderRadius: 10, background: '#393247', color: '#fff', fontWeight: 700, cursor: busy ? 'not-allowed' : 'pointer' }}>
+                📷 Elegir foto para Toma {shot.id}
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={busy}
+                  onChange={(event) => { const file = event.target.files?.[0]; if (file) setImage(index, file); event.target.value = ''; }}
+                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer' }}
+                />
+              </label>
             </label>
           ))}
         </div>
