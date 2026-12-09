@@ -2,19 +2,30 @@ const TAU = Math.PI * 2;
 const maskCache = new WeakMap();
 
 export const ACTING = Object.freeze({
-  surprise: /[¿¡]|\\b(que|como|increible|sorpresa|no puede ser|en serio)\\b/i,
-  laugh: /\\b(jaja|jeje|reir|riendo|carcajada)\\b|😂|🤣/i,
-  sad: /\\b(triste|llorar|perdon|lo siento|extrano|pena|me duele)\\b/i,
-  angry: /\\b(basta|vete|mentira|callate|jamas|enojado|enfadado|furioso)\\b/i,
-  walk: /\\b(caminar|camina|caminando|corre|vamos|sigueme|ven conmigo)\\b/i,
-  greet: /\\b(hola|buenos dias|buenas|bienvenido|adios|hasta luego|saluda)\\b/i,
-  point: /\\b(mira|senala|ahi|alli|ese|esa|esto)\\b/i,
-  emphatic: /\\b(escucha|ahora mismo|te lo digo|nunca|siempre)\\b|!{2,}/i,
+  surprise: /[¿¡]|\b(que|como|increible|sorpresa|no puede ser|en serio)\b/i,
+  laugh: /\b(jaja|jeje|reir|riendo|carcajada)\b|😂|🤣/i,
+  sad: /\b(triste|llorar|perdon|lo siento|extrano|pena|me duele)\b/i,
+  angry: /\b(basta|vete|mentira|callate|jamas|enojado|enfadado|furioso)\b/i,
+  walk: /\b(caminar|camina|caminando|corre|vamos|sigueme|ven conmigo)\b/i,
+  greet: /\b(hola|buenos dias|buenas|bienvenido|adios|hasta luego|saluda)\b/i,
+  point: /\b(mira|senala|ahi|alli|ese|esa|esto)\b/i,
+  emphatic: /\b(escucha|ahora mismo|te lo digo|nunca|siempre)\b|!{2,}/i,
 });
 const smooth = (v) => { const x=Math.max(0,Math.min(1,v)); return x*x*(3-2*x); };
 
 export function actingFor(text = '') {
-  const normalized = text.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');
+  const normalized = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const command = normalized.replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ');
+  const commands = [
+    [/\b(caminar|camina|caminando|walk|andar|andate)\b/, 'walk'],
+    [/\b(salir|sale|salte|alejarse|alejate|irse|vete|exit)\b/, 'exit'],
+    [/\b(girarse|girar|voltearse|voltear|darse vuelta|date vuelta|turn)\b/, 'turn'],
+    [/\b(usar telefono|usa telefono|mirar telefono|mira telefono|mostrar telefono|telefono|celular|movil|phone)\b/, 'phone'],
+    [/\b(saludar|saluda|saludo|despedirse|hola|buenas)\b/, 'greet'],
+    [/\b(senalar|senala|apuntar|apunta|mira|ahi|alli)\b/, 'point'],
+    [/\b(escuchar|escucha|esperar|espera|reaccionar|reacciona)\b/, 'listen']
+  ];
+  for (const [pattern, action] of commands) if (pattern.test(command)) return action;
   for (const [name, pattern] of Object.entries(ACTING)) if (pattern.test(normalized)) return name;
   return 'talk';
 }
