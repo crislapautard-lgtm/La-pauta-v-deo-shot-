@@ -83,42 +83,31 @@ function poseMotion(pose,index,time,emotion,speaking){
 function faceDisplacement(pose,x,y,time,action,speaking=false){
   if(!pose?.length)return{x:0,y:0};
   const walking=action==='walk'||action==='exit';
-  const phase=time*(walking?6.8:2.25);
-  const s=Math.sin(phase), c=Math.cos(phase);
-  const talking=speaking?Math.max(0,Math.sin(time*5.4)):0;
-  const greet=action==='greet', point=action==='point', phone=action==='phone';
-  // Cada punto desplaza una zona pequeña de la malla alrededor de su articulación.
-  const joints=[
-    {i:0,dx:action==='turn'?s*.035:0,dy:action==='surprise'?.012:talking*-.006,r:.075},
-    {i:7,dx:action==='turn'?-s*.025:0,dy:0,r:.07},
-    {i:8,dx:action==='turn'?s*.025:0,dy:0,r:.07},
-    {i:11,dx:walking?-s*.014:action==='angry'?.006:0,dy:walking?-.009*Math.abs(s):-.003*talking,r:.13},
-    {i:12,dx:walking?s*.014:action==='angry'?.006:0,dy:walking?-.009*Math.abs(s):-.003*talking,r:.13},
-    {i:13,dx:walking?-s*.035:greet?-.035:point?-.025:phone?-.012:speaking?-.018*talking:0,dy:walking?-.018:greet?-.025:phone?.02:0,r:.105},
-    {i:14,dx:walking?s*.035:greet?.035:point?.025:phone?.012:speaking?.018*talking:0,dy:walking?.018:greet?-.03:phone?.02:0,r:.105},
-    {i:15,dx:walking?-s*.075:greet?-.045:point?-.13:phone?-.018:speaking?-.055*talking:0,dy:walking?-.025:greet?-.13:point?-.025:phone?.065:speaking?-.035*talking:0,r:.085},
-    {i:16,dx:walking?s*.075:greet?.045:point?.13:phone?.018:speaking?.055*talking:0,dy:walking?.025:greet?-.12:point?-.02:phone?.065:speaking?-.035*talking:0,r:.085},
-    {i:23,dx:walking?-s*.012:action==='turn'?-.018*s:0,dy:walking?.012*Math.abs(s):0,r:.15},
-    {i:24,dx:walking?s*.012:action==='turn'?.018*s:0,dy:walking?.012*Math.abs(s):0,r:.15},
-    {i:25,dx:walking?-s*.052:0,dy:walking?-.055*Math.max(0,c):0,r:.105},
-    {i:26,dx:walking?s*.052:0,dy:walking?-.055*Math.max(0,-c):0,r:.105},
-    {i:27,dx:walking?-s*.075:0,dy:walking?-.09*Math.max(0,c):0,r:.09},
-    {i:28,dx:walking?s*.075:0,dy:walking?-.09*Math.max(0,-c):0,r:.09},
-  ];
+  const phase=time*(walking?6.8:2.25),s=Math.sin(phase),c=Math.cos(phase);
+  const pulse=Math.max(0,Math.sin(time*5.4));
+  const phone=action==='phone';
+  const motion={
+    11:{x:walking?-s*.012:0,y:walking?-.008*Math.abs(s):0,r:.105},
+    12:{x:walking?s*.012:0,y:walking?-.008*Math.abs(s):0,r:.105},
+    13:{x:walking?-s*.035:action==='greet'?.025:action==='point'?.025:phone?-.012:speaking?-.012*pulse:0,y:walking?-.012:phone?.018:0,r:.075},
+    14:{x:walking?s*.035:action==='greet'?-.025:action==='point'?-.025:phone?.012:speaking?.012*pulse:0,y:walking?.012:phone?.018:0,r:.075},
+    15:{x:walking?-s*.075:action==='greet'?.02:action==='point'?.13:phone?-.025:speaking?-.045*pulse:0,y:walking?-.025:action==='greet'?-.12:action==='point'?-.025:phone?.055:speaking?-.025*pulse:0,r:.065},
+    16:{x:walking?s*.075:action==='greet'?-.02:action==='point'?-.13:phone?.025:speaking?.045*pulse:0,y:walking?.025:action==='greet'?-.12:action==='point'?-.02:phone?.055:speaking?-.025*pulse:0,r:.065},
+    23:{x:walking?-s*.012:0,y:walking?.012*Math.abs(s):0,r:.12},
+    24:{x:walking?s*.012:0,y:walking?.012*Math.abs(s):0,r:.12},
+    25:{x:walking?-s*.052:0,y:walking?-.055*Math.max(0,c):0,r:.075},
+    26:{x:walking?s*.052:0,y:walking?-.055*Math.max(0,-c):0,r:.075},
+    27:{x:walking?-s*.075:0,y:walking?-.09*Math.max(0,c):0,r:.065},
+    28:{x:walking?s*.075:0,y:walking?-.09*Math.max(0,-c):0,r:.065},
+    29:{x:walking?-s*.075:0,y:walking?-.09*Math.max(0,c):0,r:.06},
+    30:{x:walking?s*.075:0,y:walking?-.09*Math.max(0,-c):0,r:.06}
+  };
   let dx=0,dy=0;
-  for(const j of joints){
-    const p=pose[j.i];
-    if(!p||(p.visibility??1)<.2)continue;
-    const d=Math.hypot(x-p.x,y-p.y);
-    const w=Math.exp(-(d*d)/(2*j.r*j.r));
-    dx+=j.dx*w;dy+=j.dy*w;
-  }
-  // Balanceo del tronco y respiración sutil; evita que el cuerpo parezca congelado al escuchar.
-  const torso=Math.exp(-((x-.5)**2+(y-.52)**2)/.055);
-  if(walking){dx+=s*.012*torso;dy-=Math.abs(c)*.008*torso;}
-  else {dx+=Math.sin(time*1.7)*.004*torso;dy+=Math.sin(time*2.1)*.003*torso;}
-  if(action==='turn')dx+=s*.025*Math.exp(-((x-.5)**2+(y-.48)**2)/.025);
-  return{x:Math.max(-.15,Math.min(.15,dx)),y:Math.max(-.15,Math.min(.15,dy))};
+  for(const key of Object.keys(motion)){const i=Number(key),joint=pose[i],m=motion[i];if(!joint||(joint.visibility??1)<.18)continue;const distance=Math.hypot(x-joint.x,y-joint.y),w=Math.exp(-(distance*distance)/(2*m.r*m.r));dx+=m.x*w;dy+=m.y*w;}
+  const torso=Math.exp(-((x-.5)**2+(y-.52)**2)/.045);
+  if(walking){dx+=s*.014*torso;dy-=Math.abs(c)*.009*torso;}else{dx+=Math.sin(time*1.6)*.004*torso;dy+=Math.sin(time*2)*.0035*torso;}
+  if(action==='turn')dx+=s*.028*Math.exp(-((x-.5)**2+(y-.48)**2)/.022);
+  return{x:Math.max(-.16,Math.min(.16,dx)),y:Math.max(-.16,Math.min(.16,dy))};
 }
 function affine(s0,s1,s2,d0,d1,d2){
   const den=s0.x*(s1.y-s2.y)+s1.x*(s2.y-s0.y)+s2.x*(s0.y-s1.y);
