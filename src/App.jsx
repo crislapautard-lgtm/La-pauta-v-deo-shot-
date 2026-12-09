@@ -793,10 +793,12 @@ function App() {
         'LA PAUTA VIDEOSHOT - PAQUETE DE ESCENAS PARA IA\n\n' +
         'Incluye fotos originales, un WAV por intervención, guion con tiempos y prompts cinematográficos individuales.\n' +
         'Cada prompt pide conservar la identidad del personaje y mostrar gestos de manos, brazos, rostro y postura; evita depender solo del zoom.\n' +
-        'Abre MediaForge en Google Colab: https://colab.research.google.com/github/bigmo6286/mediaforge/blob/main/colab/MediaForge_FreeGPU.ipynb\n' +
-        'Activa GPU si Colab la ofrece y ejecuta las celdas. En Motion usa Image-to-Video con la foto del personaje y el prompt correspondiente de la carpeta prompts.\n' +
-        'Para sincronizar labios, procesa el clip con Talking Avatar/SadTalker usando el mismo WAV. Esto puede alterar el movimiento corporal; revisa el resultado y monta los clips en orden con su audio.\n' +
-        'IMPORTANTE: este ZIP prepara los recursos y prompts; no genera ni monta automáticamente el video final. La GPU gratuita no está garantizada y la calidad depende del modelo y de la foto.\n'
+        'VIGGLE AI (recomendado para transferir movimientos de cuerpo completo): https://viggle.ai/\n' +
+        'En Viggle, abre Mix/Motion Transfer, sube la foto del personaje y un video de referencia donde se vean claramente brazos, piernas y caminata. Elige el personaje y genera el clip. Para cada personaje/toma repite el proceso con su foto y el movimiento adecuado.\n' +
+        'Descarga el MP4 de Viggle. Después sincroniza labios con el WAV de la intervención si hace falta y monta los clips en orden. La sincronización facial puede modificar parte del movimiento: revisa cada resultado.\n' +
+        'Viggle API para una futura integración automática: https://viggle.ai/developers (requiere cuenta, clave API y créditos; nunca pegues la clave en esta app pública).\n' +
+        'Alternativa experimental: MediaForge en Google Colab: https://colab.research.google.com/github/bigmo6286/mediaforge/blob/main/colab/MediaForge_FreeGPU.ipynb\n' +
+        'IMPORTANTE: este ZIP prepara los recursos; no ejecuta Viggle ni monta automáticamente el video final. Viggle ofrece uso gratuito limitado sujeto a sus condiciones y límites.\n'
       );
       const zipped = zipSync(files, { level: 0 });
       const url = URL.createObjectURL(new Blob([zipped], { type: 'application/zip' }));
@@ -1360,19 +1362,37 @@ function App() {
           </a>
           {productionData && (
             <div style={{ marginTop: 18, padding: 14, borderRadius: 14, background: 'rgba(75,145,255,.10)', border: '1px solid rgba(120,170,255,.28)' }}>
-              <strong>Preparar escenas para animación con IA</strong>
+              <strong>Animación corporal con Viggle AI</strong>
               <p style={{ color: '#d2d0da', margin: '7px 0 12px', lineHeight: 1.5 }}>
-                Descarga un paquete con cada foto, cada intervención en WAV y el guion con tiempos. El motor gratuito de Colab puede generar movimiento desde imágenes; la sincronización de labios es otro proceso y no se combina automáticamente.
+                Para conseguir brazos, piernas, caminata y gestos más naturales, usa Viggle Mix: combina la foto del personaje con un video que tenga el movimiento que quieres copiar. Es una herramienta externa; esta app prepara tus fotos y audios, pero no envía archivos ni genera en Viggle automáticamente.
               </p>
               <button type="button" disabled={packBusy} onClick={exportAiProductionPack} style={{ ...btn, display: 'inline-block', background: 'linear-gradient(135deg,#a8d7ff,#78aaff)', opacity: packBusy ? .65 : 1 }}>
-                {packBusy ? 'Preparando paquete…' : 'Descargar paquete de escenas IA (ZIP)'}
+                {packBusy ? 'Preparando paquete…' : 'Descargar fotos y audios para Viggle (ZIP)'}
               </button>
-              <a href="https://colab.research.google.com/github/bigmo6286/mediaforge/blob/main/colab/MediaForge_FreeGPU.ipynb" target="_blank" rel="noreferrer" style={{ ...btn, display: 'inline-block', marginLeft: 8, textDecoration: 'none', background: '#30394b', color: '#fff' }}>
-                Abrir motor IA gratuito
+              <a href="https://viggle.ai/" target="_blank" rel="noreferrer" style={{ ...btn, display: 'inline-block', marginLeft: 8, textDecoration: 'none', background: 'linear-gradient(135deg,#a7f0d0,#56c99b)', color: '#10251e' }}>
+                Abrir Viggle AI
               </a>
+              <a href="https://viggle.ai/developers" target="_blank" rel="noreferrer" style={{ ...btn, display: 'inline-block', marginLeft: 8, textDecoration: 'none', background: '#30394b', color: '#fff' }}>
+                API e integración automática
+              </a>
+              <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: 'rgba(0,0,0,.22)', color: '#e4e1eb', lineHeight: 1.55 }}>
+                <strong>Cómo usarlo:</strong>
+                <ol style={{ margin: '7px 0 0', paddingLeft: 20 }}>
+                  <li>Descarga el ZIP y extrae la foto del personaje que quieres animar.</li>
+                  <li>Abre Viggle y entra en Mix / Motion Transfer.</li>
+                  <li>Sube la foto y un video de referencia donde se vean el cuerpo entero y los pasos o gestos.</li>
+                  <li>Genera y descarga el MP4. Repite con cada personaje o toma.</li>
+                  <li>Usa los WAV del ZIP para sincronizar las voces y montar las escenas.</li>
+                </ol>
+              </div>
               <p style={{ color: '#aaa6b5', fontSize: 12, margin: '9px 0 0', lineHeight: 1.45 }}>
-                Requiere una sesión de Google Colab con GPU disponible. El paquete facilita preparar los recursos, pero todavía hay que generar las escenas y montar el resultado en el motor externo.
+                Viggle tiene uso gratuito limitado, no ilimitado. La API necesita una clave privada y créditos; por seguridad no se puede poner esa clave dentro de esta web pública. La conexión automática requerirá un servidor seguro.
               </p>
+              <details style={{ marginTop: 10, color: '#c8c4d2' }}>
+                <summary style={{ cursor: 'pointer', fontWeight: 700 }}>Alternativa experimental: MediaForge</summary>
+                <p style={{ margin: '8px 0', lineHeight: 1.5 }}>También puedes probar el motor de Colab, pero requiere una sesión con GPU disponible y no garantiza resultados.</p>
+                <a href="https://colab.research.google.com/github/bigmo6286/mediaforge/blob/main/colab/MediaForge_FreeGPU.ipynb" target="_blank" rel="noreferrer" style={{ ...btn, display: 'inline-block', textDecoration: 'none', background: '#30394b', color: '#fff' }}>Abrir MediaForge</a>
+              </details>
             </div>
           )}
           {audioUrl && (
