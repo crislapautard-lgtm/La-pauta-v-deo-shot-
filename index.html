@@ -4,44 +4,403 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#101114" />
-  <meta name="description" content="Crea videos con entre 2 y 6 fotos, movimiento y voces sintéticas del navegador." />
+  <meta name="description" content="Crea videos con tus fotos, subtítulos y movimiento cinematográfico directamente en el navegador." />
   <title>Pauta Video Shot — crea tu video</title>
   <style>
-    :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#f4f4f5;background:#101114;--muted:#a1a1aa;--line:#303039;--panel:#19191f;--accent:#c5f36b}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#2b3023 0,transparent 52%),#101114}.app{width:min(1000px,calc(100% - 32px));margin:auto}.top{height:68px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff15}.brand{font-weight:850;font-size:19px;color:#fff;text-decoration:none}.brand span{color:var(--accent)}.top a:last-child{color:#ddd;text-decoration:none;font-size:14px}.hero{text-align:center;padding:45px 0 34px}.eyebrow{font-size:11px;letter-spacing:.14em;color:var(--accent);font-weight:800}.hero h1{font-size:clamp(34px,6vw,56px);line-height:1.04;letter-spacing:-.05em;margin:15px 0}.hero h1 span{color:var(--accent)}.hero>p{color:#b5b5bd;max-width:660px;margin:0 auto;line-height:1.6}.timeline{display:flex;gap:8px;align-items:center;max-width:680px;margin:28px auto 9px}.segment{height:7px;flex:1;background:#393940;border-radius:9px}.segment.ready{background:var(--accent)}.time{font-size:13px;font-weight:700;white-space:nowrap}.labels{max-width:680px;margin:auto;display:flex;justify-content:space-between;color:var(--muted);font-size:12px}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;margin:16px 0}.heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.step{color:var(--accent);font-size:11px;font-weight:800;letter-spacing:.12em}.heading h2{font-size:20px;margin:5px 0}.pill{background:#282c20;color:var(--accent);padding:8px 11px;border-radius:30px;font-size:12px;white-space:nowrap}.intro{font-size:13px;color:#b1b1ba;line-height:1.55}.selector{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}.choice{background:#25252b;border:1px solid #484850;color:#eee;border-radius:9px;padding:9px 13px;font-weight:700;cursor:pointer}.choice[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#171a12}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.shot{background:#121216;border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:0}.preview{height:145px;background:#222229;display:grid;place-items:center;position:relative;overflow:hidden;color:#a1a1aa;font-size:12px}.preview img{width:100%;height:100%;object-fit:cover}.badge{position:absolute;top:8px;left:8px;background:#101114e8;border-radius:6px;padding:4px 7px;font-size:11px;color:white}.shotbody{padding:10px}.shotname{font-weight:700;font-size:13px;margin:0 0 7px}.filename{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:#999;margin-bottom:8px}.upload,.testvoice{width:100%;padding:8px;border:1px solid #45454e;background:#24242b;color:#eee;border-radius:8px;cursor:pointer;font-size:12px;font-weight:650}.upload:hover,.testvoice:hover{border-color:var(--accent)}.voicefields{border-top:1px solid #303039;margin-top:11px;padding-top:10px}.voicefields label{display:block;color:#bcbcc4;font-size:11px;margin:8px 0 4px}.voicefields input,.voicefields select,.script{width:100%;border:1px solid #414149;background:#111115;color:#eee;border-radius:8px;padding:8px;font:inherit;font-size:12px}.voicefields input::placeholder,.script::placeholder{color:#777}.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}.export{background:linear-gradient(120deg,#20251b,#19191f);border:1px solid #3c4430;border-radius:16px;padding:20px;margin:18px 0 48px;display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center}.export h2{font-size:18px;margin:0 0 6px}.export p{font-size:13px;color:#c0c0c6;margin:0;line-height:1.5}.create{border:0;border-radius:9px;background:var(--accent);color:#171a12;font-weight:800;padding:12px 18px;cursor:pointer}.create:disabled{opacity:.45;cursor:not-allowed}.under{grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.reset{background:none;color:#b8b8c0;border:0;text-decoration:underline;cursor:pointer}.status,.error{font-size:12px!important}.error{color:#ff9292!important}.progress{height:5px;flex:1;min-width:100px;border-radius:9px;background:#36363d;overflow:hidden}.progress i{height:100%;display:block;background:var(--accent)}.result{grid-column:1/-1;width:min(100%,680px);margin:5px auto}.result video{width:100%;border-radius:10px;background:#000}.download{display:inline-block;margin-top:10px;background:var(--accent);color:#171a12;padding:10px 13px;border-radius:8px;text-decoration:none;font-weight:750;font-size:13px}.privacy{grid-column:1/-1!important;color:#92929b!important;font-size:11px!important}.hidden{display:none!important}.footer{border-top:1px solid #ffffff15;padding:20px 0 28px;color:#999;font-size:12px;display:flex;justify-content:space-between}.note{font-size:12px;color:#a5a5ae;line-height:1.55;background:#121216;border-radius:8px;padding:10px 12px}.script{min-height:72px;resize:vertical;font-size:13px}.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.smallbutton{background:#25252b;color:#eee;border:1px solid #45454e;border-radius:8px;padding:8px 10px;cursor:pointer;font-size:12px}@media(max-width:680px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.export{grid-template-columns:1fr}.create{width:100%}.under,.result,.privacy{grid-column:1}.preview{height:125px}}@media(max-width:390px){.app{width:calc(100% - 20px)}.card{padding:15px}.grid{gap:8px}.preview{height:108px}}
+    :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#f5f5f6;background:#101114;font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;--muted:#a1a1aa;--line:#303039;--panel:#19191f;--accent:#c5f36b;--purple:#9e7bff}*{box-sizing:border-box}body{margin:0;min-width:320px;background:radial-gradient(ellipse at 50% 0%,rgba(106,77,171,.18),transparent 42%),#101114}button,textarea,select{font:inherit}button{cursor:pointer}.app{width:min(1100px,calc(100% - 40px));margin:auto}.top{height:74px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.07)}.brand{font-weight:800;letter-spacing:-.7px;color:#fff;text-decoration:none}.brand span{color:var(--accent)}.top a:last-child{color:#c4c4cb;text-decoration:none;font-size:14px}.hero{padding:60px 0 34px}.eyebrow,.step{font-size:11px;font-weight:800;letter-spacing:1.6px;color:var(--accent)}h1,h2,p{margin-top:0}.hero h1{font-size:clamp(36px,6vw,62px);line-height:1.04;letter-spacing:-2.8px;margin:17px 0}.hero h1 span{color:#b7a3ff}.hero p,.intro{color:#aaaab4;line-height:1.65}.card,.export{background:linear-gradient(145deg,rgba(30,30,38,.96),rgba(22,22,28,.97));border:1px solid var(--line);border-radius:18px;padding:24px;margin:16px 0}.card-head{display:flex;align-items:center;justify-content:space-between;gap:16px}.card h2,.export h2{font-size:21px;letter-spacing:-.5px;margin:6px 0 10px}.step{color:#a7a7b3;font-size:10px}.duration{border:1px solid #44434c;border-radius:20px;padding:8px 12px;color:#d4d4db;font-size:12px;white-space:nowrap}textarea{width:100%;min-height:130px;resize:vertical;border:1px solid #383841;border-radius:12px;background:#111116;color:#f5f5f6;padding:14px;line-height:1.55;outline:none}textarea:focus,select:focus{border-color:var(--accent)}.hint{color:#94949e;font-size:12px;margin:9px 0 0}.selector{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.choice{background:#121217;border:1px solid #3a3942;border-radius:10px;color:#c5c5ce;padding:9px 14px}.choice.active{border-color:var(--accent);background:rgba(197,243,107,.1);color:var(--accent)}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}.shot{border:1px solid #35353e;background:#141419;border-radius:13px;overflow:hidden}.preview{aspect-ratio:16/9;background:#202027;position:relative;display:grid;place-items:center;color:#8f8f99;overflow:hidden}.preview img{width:100%;height:100%;object-fit:cover}.preview .placeholder{text-align:center;font-size:12px}.badge{position:absolute;left:9px;top:9px;background:rgba(10,10,12,.76);border:1px solid rgba(255,255,255,.16);border-radius:7px;padding:5px 8px;font-size:11px;color:#fff}.shot-foot{padding:11px}.shot-foot label{font-size:13px;font-weight:700;display:block;margin-bottom:8px}.file{width:100%;font-size:11px;color:#aaaab4}.file::file-selector-button{border:1px solid #42414b;background:#24242b;color:#eee;border-radius:7px;padding:7px;margin-right:8px;cursor:pointer}.export{padding:23px}.export p{color:#a5a5af;font-size:14px;line-height:1.5}.actions{display:flex;gap:10px;flex-wrap:wrap}.primary,.secondary,.download{border:0;border-radius:10px;padding:12px 17px;font-weight:750}.primary{background:var(--accent);color:#171a10}.primary:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#292831;color:#ddd}.download{display:inline-flex;text-decoration:none;background:#292831;color:#eee;align-items:center}.progress{height:8px;background:#34343b;border-radius:10px;margin-top:16px;overflow:hidden}.progress i{height:100%;display:block;background:linear-gradient(90deg,var(--purple),var(--accent));width:0;transition:width .15s}.status,.error{font-size:13px;margin:12px 0 0;line-height:1.5}.status{color:#c4c4ce}.error{color:#ff9797}.result{margin-top:18px}.result video{width:100%;max-height:520px;background:#000;border-radius:12px;display:block;margin-bottom:12px}.privacy{font-size:12px;color:#92929d;margin:13px 0 0;line-height:1.5}.footer{padding:28px 0 40px;color:#85858f;font-size:12px;display:flex;justify-content:space-between}.hidden{display:none!important}@media(max-width:700px){.app{width:calc(100% - 28px)}.hero{padding:42px 0 24px}.card,.export{padding:17px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card-head{align-items:flex-start}.footer{gap:12px;flex-direction:column}}@media(max-width:420px){.grid{grid-template-columns:1fr}.preview{aspect-ratio:16/8}}
   </style>
 </head>
 <body>
   <main class="app" id="inicio">
-    <header class="top"><a class="brand" href="#inicio">pauta<span>video</span>shot</a><a href="#paso2">Cómo funciona</a></header>
-    <section class="hero"><div class="eyebrow">TU ESTUDIO DE VIDEO</div><h1>Tu guion y tus imágenes.<br><span>Una historia a tu medida.</span></h1><p>Elige de 2 a 6 fotos y configura una voz para cada toma. Las voces se reproducen en tu navegador al ver el video; no necesitas API ni clave.</p><div class="timeline" id="timeline"></div><div class="labels"><span id="timelineInfo"></span><span id="uploadCount"></span></div></section>
-    <section class="card"><div class="heading"><div><div class="step">GUION GENERAL · OPCIONAL</div><h2>Escribe tu historia</h2></div></div><p class="intro">Puedes escribir aquí una idea general. Para decidir exactamente qué dice cada voz, añade la narración en cada toma.</p><textarea class="script" id="script" maxlength="3000" placeholder="Idea o guion general (opcional)."></textarea></section>
-    <section class="card" id="paso2"><div class="heading"><div><div class="step">PASO 2</div><h2>Fotos y voces</h2></div><span class="pill" id="durationPill"></span></div><p class="intro">Elige cuántas tomas quieres. Sube una foto y escribe la narración de cada personaje. Las fotos grandes se reducen automáticamente a un máximo de 720 px.</p><div class="selector" id="selector" role="group" aria-label="Cantidad de fotos"></div><div class="grid" id="shotGrid"></div><p class="note">Las voces disponibles dependen del navegador y del dispositivo. Puedes elegir voz femenina, masculina o infantil (voz adulta con tono más agudo). El navegador no permite exportar de forma fiable su voz integrada dentro del MP4: la narración se reproduce sincronizada al ver el video en esta página, mientras que el archivo MP4 descargado conserva las imágenes y el movimiento, sin voz.</p></section>
-    <section class="export"><div><h2>Genera tu video</h2><p id="summary"></p></div><button class="create" id="createButton" type="button" disabled>▶ &nbsp;Generar video</button><div class="under"><button class="reset" id="resetButton" type="button">Empezar de nuevo</button><div class="progress hidden" id="progress"><i id="progressBar" style="width:0%"></i></div><p class="status" id="status" role="status"></p><p class="error hidden" id="error" role="alert"></p></div><div class="result hidden" id="result"><video id="video" controls playsinline></video><br><a class="download" id="download" href="#">Descargar video MP4</a></div><p class="privacy">Las fotos y el video se procesan en tu navegador; no se envían a un servidor.</p></section>
+    <header class="top"><a class="brand" href="#inicio">pauta<span>video</span>shot</a><a href="#proyecto">Cómo funciona</a></header>
+    <section class="hero"><div class="eyebrow">TU ESTUDIO DE VIDEO</div><h1>Tu guion y tus imágenes.<br><span>Una historia a tu medida.</span></h1><p>Elige de 2 a 6 fotos. Añadimos subtítulos y movimiento cinematográfico y grabamos el video directamente en tu navegador.</p></section>
+    <section class="card" id="proyecto">
+      <div class="card-head"><div><div class="step">PASO 1 · GUION</div><h2>Escribe tu historia</h2></div><span class="duration" id="durationPill">15 s en total</span></div>
+      <p class="intro">El texto se reparte entre las tomas y aparece como subtítulo en el video.</p>
+      <textarea id="script" maxlength="3000" placeholder="Escribe aquí tu historia o guion. Cada parte aparecerá como subtítulo sobre su imagen."></textarea>
+      <p class="hint">El video se crea localmente; tus fotos no se suben a ningún servidor.</p>
+    </section>
+    <section class="card">
+      <div class="card-head"><div><div class="step">PASO 2 · FOTOS</div><h2>Elige tus tomas</h2></div></div>
+      <div class="selector" id="selector" aria-label="Cantidad de fotos"></div>
+      <p class="intro">Sube una imagen para cada toma. Cada foto se muestra durante 5 segundos con zoom y paneo dinámicos.</p>
+      <div class="grid" id="shotGrid"></div>
+    </section>
+    <section class="export">
+      <div class="step">PASO 3 · VIDEO</div><h2>Genera tu video</h2><p id="summary"></p>
+      <div class="actions"><button class="primary" id="createButton" type="button">▶ &nbsp;Generar video</button><button class="secondary" id="resetButton" type="button">Empezar de nuevo</button></div>
+      <p id="status" class="status" role="status" aria-live="polite"></p><p id="error" class="error hidden" role="alert"></p>
+      <div class="progress hidden" id="progress"><i id="progressBar"></i></div>
+      <div class="result hidden" id="result"><video id="video" controls playsinline></video><a class="download" id="download" download="video.webm">Descargar video WebM</a></div>
+      <p class="privacy">Se usa Canvas y MediaRecorder del navegador, sin FFmpeg ni Workers. El archivo se descarga en WebM, un formato de video ampliamente compatible.</p>
+    </section>
     <footer class="footer"><span>pautavideoshot</span><span>Tu idea merece pantalla.</span></footer>
   </main>
-  <script type="module">
-    import { FFmpeg } from 'https://esm.sh/@ffmpeg/ffmpeg@0.12.10';
-    import { toBlobURL } from 'https://esm.sh/@ffmpeg/util@0.12.1';
-    const SHOT_SECONDS=5,CORE_VERSION='0.12.10';
-    const shotNames=['Apertura','Presentación','Detalle','Desarrollo','Momento clave','Cierre'];
-    let selectedCount=3,shots=Array.from({length:6},()=>({file:null,preview:'',narration:'',voice:'female'})),ffmpegInstance=null,videoUrl='',busy=false,lastSpoken=-1;
-    const $=id=>document.getElementById(id),selector=$('selector'),grid=$('shotGrid');
-    function duration(){return selectedCount*SHOT_SECONDS}
-    function uploaded(){return shots.slice(0,selectedCount).filter(s=>s.file).length}
-    function setError(text=''){$('error').textContent=text;$('error').classList.toggle('hidden',!text)}
-    function clearVideo(){if(videoUrl)URL.revokeObjectURL(videoUrl);videoUrl='';$('result').classList.add('hidden');$('video').pause();$('video').removeAttribute('src');if('speechSynthesis'in window)speechSynthesis.cancel()}
-    function updateSummary(){const seconds=duration();$('durationPill').textContent=`${seconds} s en total`;$('summary').textContent=`Movimiento automático - ${selectedCount} tomas - un MP4 de ${seconds} segundos`;$('timelineInfo').textContent=`${selectedCount} tomas · 5 segundos cada una`;$('uploadCount').textContent=`${uploaded()}/${selectedCount} fotos`;$('createButton').disabled=busy||uploaded()!==selectedCount;$('timeline').setAttribute('aria-label',`${selectedCount} tomas, ${seconds} segundos`);$('timeline').innerHTML=Array.from({length:selectedCount},(_,i)=>`<span class="segment ${shots[i].file?'ready':''}"></span>`).join('')+`<span class="time">00:${String(seconds).padStart(2,'0')}</span>`}
-    function renderSelector(){selector.replaceChildren();for(let n=2;n<=6;n++){const b=document.createElement('button');b.type='button';b.className='choice';b.textContent=`${n} fotos`;b.setAttribute('aria-pressed',String(n===selectedCount));b.disabled=busy;b.onclick=()=>{selectedCount=n;clearVideo();setError();renderSelector();renderShots();updateSummary()};selector.append(b)}}
-    function renderShots(){grid.replaceChildren();for(let i=0;i<selectedCount;i++){const shot=shots[i],card=document.createElement('article');card.className='shot';const preview=document.createElement('div');preview.className='preview';if(shot.preview){const img=document.createElement('img');img.src=shot.preview;img.alt=`Vista previa de ${shotNames[i]}`;preview.append(img)}else preview.textContent='＋ Sube una imagen';const badge=document.createElement('span');badge.className='badge';badge.textContent=`0${i+1} · 5 s`;preview.append(badge);const body=document.createElement('div');body.className='shotbody';const name=document.createElement('p');name.className='shotname';name.textContent=shotNames[i];const filename=document.createElement('div');filename.className='filename';filename.textContent=shot.file?shot.file.name:'Toma de 5 segundos';const input=document.createElement('input');input.type='file';input.accept='image/*';input.className='visually-hidden';input.setAttribute('aria-label',`Seleccionar foto para toma ${i+1}`);input.onchange=()=>{const file=input.files?.[0];if(!file)return;if(!file.type.startsWith('image/')){setError('Elige un archivo de imagen válido.');input.value='';return}if(shot.preview)URL.revokeObjectURL(shot.preview);shots[i]={...shot,file,preview:URL.createObjectURL(file)};clearVideo();setError();renderShots();updateSummary()};const upload=document.createElement('button');upload.type='button';upload.className='upload';upload.textContent=shot.file?'✓ Cambiar foto':'＋ Subir foto';upload.disabled=busy;upload.onclick=()=>input.click();const fields=document.createElement('div');fields.className='voicefields';const textLabel=document.createElement('label');textLabel.textContent='Qué dice el personaje';const text=document.createElement('input');text.type='text';text.maxLength=500;text.placeholder='Escribe aquí la frase (opcional)';text.value=shot.narration;text.oninput=()=>{shots[i].narration=text.value;lastSpoken=-1};const voiceLabel=document.createElement('label');voiceLabel.textContent='Tipo de voz';const voice=document.createElement('select');voice.innerHTML='<option value="female">Femenina</option><option value="male">Masculina</option><option value="child">Infantil (tono agudo)</option>';voice.value=shot.voice;voice.onchange=()=>{shots[i].voice=voice.value;lastSpoken=-1};const test=document.createElement('button');test.type='button';test.className='testvoice';test.textContent='▶ Probar voz';test.onclick=()=>speakShot(i);fields.append(textLabel,text,voiceLabel,voice,test);body.append(name,filename,input,upload,fields);card.append(preview,body);grid.append(card)}}
-    function findSpanishVoice(kind){const voices=speechSynthesis.getVoices();const spanish=voices.filter(v=>/^es([-_]|$)/i.test(v.lang));const list=spanish.length?spanish:voices;if(!list.length)return null;const hints=kind==='female'?/female|mujer|helena|sabina|monica|paulina|lucia|female/i:kind==='male'?/male|hombre|jorge|diego|pablo|raul|male/i:/child|niñ|young/i;return list.find(v=>hints.test(v.name))||list[0]}
-    function makeUtterance(text,kind){const utterance=new SpeechSynthesisUtterance(text);utterance.lang='es-ES';utterance.rate=kind==='child'?.94:1;utterance.pitch=kind==='female'?1.12:kind==='male'?.88:1.48;const voice=findSpanishVoice(kind);if(voice){utterance.voice=voice;utterance.lang=voice.lang}return utterance}
-    function speakShot(index){if(!('speechSynthesis'in window)){setError('Este navegador no tiene voces de texto a voz. Prueba con Chrome, Edge o Safari actualizado.');return}const shot=shots[index],text=shot.narration.trim();if(!text){setError(`Escribe primero la frase de la toma ${index+1} para probarla.`);return}setError();speechSynthesis.cancel();speechSynthesis.speak(makeUtterance(text,shot.voice))}
-    function syncNarration(){const video=$('video');if(video.paused||!('speechSynthesis'in window))return;const index=Math.min(selectedCount-1,Math.floor(video.currentTime/SHOT_SECONDS));if(index===lastSpoken)return;lastSpoken=index;speechSynthesis.cancel();const shot=shots[index];if(shot?.narration.trim())speechSynthesis.speak(makeUtterance(shot.narration.trim(),shot.voice))}
-    function resizeImage(file){return new Promise((resolve,reject)=>{const image=new Image(),url=URL.createObjectURL(file);image.onload=()=>{URL.revokeObjectURL(url);const ratio=Math.min(1,720/Math.max(image.naturalWidth,image.naturalHeight)),w=Math.max(1,Math.round(image.naturalWidth*ratio)),h=Math.max(1,Math.round(image.naturalHeight*ratio)),canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d',{alpha:false});if(!ctx){reject(Error('No se pudo preparar la imagen.'));return}ctx.drawImage(image,0,0,w,h);canvas.toBlob(blob=>blob?resolve(blob):reject(Error('No se pudo convertir una imagen.')),'image/jpeg',.88)};image.onerror=()=>{URL.revokeObjectURL(url);reject(Error(`No se pudo leer ${file.name}.`))};image.src=url})}
-    async function getFFmpeg(){if(ffmpegInstance)return ffmpegInstance;const ffmpeg=new FFmpeg();ffmpeg.on('progress',({progress})=>{$('progressBar').style.width=`${Math.max(0,Math.min(96,Math.round(progress*100)))}%`});$('status').textContent='Preparando el editor de video en tu navegador…';const base=`https://unpkg.com/@ffmpeg/core@${CORE_VERSION}/dist/umd`;await ffmpeg.load({coreURL:await toBlobURL(`${base}/ffmpeg-core.js`,'text/javascript'),wasmURL:await toBlobURL(`${base}/ffmpeg-core.wasm`,'application/wasm')});ffmpegInstance=ffmpeg;return ffmpeg}
-    async function createVideo(){if(busy)return;if(uploaded()!==selectedCount){setError(`Sube las ${selectedCount} fotos seleccionadas.`);return}busy=true;setError();clearVideo();$('progress').classList.remove('hidden');$('progressBar').style.width='0%';$('status').textContent='Preparando fotos…';renderSelector();renderShots();updateSummary();try{const ffmpeg=await getFFmpeg(),list=[];for(let i=0;i<selectedCount;i++){ $('status').textContent=`Reduciendo foto ${i+1} de ${selectedCount} a 720 px…`;const resized=await resizeImage(shots[i].file),input=`foto-${i+1}.jpg`,output=`toma-${i+1}.mp4`;await ffmpeg.writeFile(input,new Uint8Array(await resized.arrayBuffer()));$('status').textContent=`Creando movimiento para toma ${i+1} de ${selectedCount}…`;await ffmpeg.exec(['-loop','1','-framerate','30','-i',input,'-vf',"scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,setsar=1,zoompan=z='min(zoom+0.0007,1.1)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=150:s=1280x720:fps=30,format=yuv420p",'-t',String(SHOT_SECONDS),'-r','30','-an','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-movflags','+faststart',output]);list.push(`file '${output}'`);$('progressBar').style.width=`${Math.round((i+1)/selectedCount*80)}%`}await ffmpeg.writeFile('tomas.txt',new TextEncoder().encode(list.join('\n')));$('status').textContent=`Uniendo ${selectedCount} tomas en un video de ${duration()} segundos…`;await ffmpeg.exec(['-f','concat','-safe','0','-i','tomas.txt','-c','copy','-movflags','+faststart','mi-video.mp4']);const data=await ffmpeg.readFile('mi-video.mp4');videoUrl=URL.createObjectURL(new Blob([data.buffer],{type:'video/mp4'}));$('video').src=videoUrl;$('download').href=videoUrl;$('download').download=`mi-video-${duration()}-segundos.mp4`;$('download').textContent=`Descargar video MP4 (${duration()} s)`;$('result').classList.remove('hidden');$('progressBar').style.width='100%';$('status').textContent=`¡Video de ${duration()} segundos listo! Si escribiste frases, las voces se escuchan sincronizadas al reproducirlo en esta página.`}catch(error){console.error(error);$('status').textContent='';setError(`No se pudo generar el video. Comprueba las imágenes e inténtalo otra vez. ${error?.message||''}`)}finally{busy=false;renderSelector();renderShots();updateSummary()}}
-    $('video').addEventListener('play',()=>{lastSpoken=-1;syncNarration()});$('video').addEventListener('timeupdate',syncNarration);$('video').addEventListener('pause',()=>{if('speechSynthesis'in window)speechSynthesis.cancel()});$('video').addEventListener('seeking',()=>{lastSpoken=-1;if('speechSynthesis'in window)speechSynthesis.cancel()});$('video').addEventListener('ended',()=>{if('speechSynthesis'in window)speechSynthesis.cancel()});
-    $('createButton').onclick=createVideo;$('resetButton').onclick=()=>{if(busy)return;shots.forEach(s=>s.preview&&URL.revokeObjectURL(s.preview));shots=Array.from({length:6},()=>({file:null,preview:'',narration:'',voice:'female'}));selectedCount=3;$('script').value='';$('status').textContent='';$('progress').classList.add('hidden');$('progressBar').style.width='0%';setError();clearVideo();renderSelector();renderShots();updateSummary()};window.addEventListener('beforeunload',()=>{shots.forEach(s=>s.preview&&URL.revokeObjectURL(s.preview));if(videoUrl)URL.revokeObjectURL(videoUrl);if('speechSynthesis'in window)speechSynthesis.cancel()});renderSelector();renderShots();updateSummary();
-  </script>
+<script>
+(() => {
+  'use strict';
+
+  const SHOT_SECONDS = 5;
+  const FPS = 30;
+  const WIDTH = 1280;
+  const HEIGHT = 720;
+  const MAX_IMAGE_EDGE = 720;
+  const $ = (id) => document.getElementById(id);
+  const canvas = document.createElement('canvas');
+  canvas.width = WIDTH;
+  canvas.height = HEIGHT;
+  const context = canvas.getContext('2d', { alpha: false });
+  let selectedCount = 3;
+  let shots = Array.from({ length: 6 }, () => ({ file: null, image: null, previewUrl: '' }));
+  let videoUrl = '';
+  let busy = false;
+  let animationId = 0;
+  let stopTimer = 0;
+
+  const movement = [
+    { from: [0.23, 0.30], to: [0.73, 0.54], zoom: 1.27 },
+    { from: [0.76, 0.67], to: [0.26, 0.39], zoom: 1.30 },
+    { from: [0.27, 0.68], to: [0.70, 0.32], zoom: 1.25 },
+    { from: [0.72, 0.30], to: [0.30, 0.67], zoom: 1.31 },
+    { from: [0.50, 0.74], to: [0.53, 0.28], zoom: 1.28 },
+    { from: [0.28, 0.44], to: [0.75, 0.58], zoom: 1.32 },
+  ];
+
+  function setError(message = '') {
+    $('error').textContent = message;
+    $('error').classList.toggle('hidden', !message);
+  }
+
+  function updateSummary() {
+    const duration = selectedCount * SHOT_SECONDS;
+    $('durationPill').textContent = `${duration} s en total`;
+    $('summary').textContent = `${selectedCount} tomas · ${SHOT_SECONDS} segundos por foto · subtítulos y movimiento 2.5D · video WebM de ${duration} segundos.`;
+    $('createButton').disabled = busy || shots.slice(0, selectedCount).some((shot) => !shot.file) || !$('script').value.trim();
+  }
+
+  function renderSelector() {
+    const selector = $('selector');
+    selector.replaceChildren();
+    for (let count = 2; count <= 6; count += 1) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `choice${count === selectedCount ? ' active' : ''}`;
+      button.textContent = `${count} fotos`;
+      button.setAttribute('aria-pressed', String(count === selectedCount));
+      button.addEventListener('click', () => {
+        if (busy) return;
+        selectedCount = count;
+        renderSelector();
+        renderShots();
+        updateSummary();
+      });
+      selector.append(button);
+    }
+  }
+
+  function renderShots() {
+    const grid = $('shotGrid');
+    grid.replaceChildren();
+    const names = ['Apertura', 'Presentación', 'Detalle', 'Desarrollo', 'Momento clave', 'Cierre'];
+    for (let index = 0; index < selectedCount; index += 1) {
+      const shot = shots[index];
+      const card = document.createElement('article');
+      card.className = 'shot';
+      const preview = document.createElement('div');
+      preview.className = 'preview';
+      if (shot.previewUrl) {
+        const image = document.createElement('img');
+        image.src = shot.previewUrl;
+        image.alt = `Vista previa: ${names[index]}`;
+        preview.append(image);
+      } else {
+        const placeholder = document.createElement('span');
+        placeholder.className = 'placeholder';
+        placeholder.textContent = 'Selecciona una imagen';
+        preview.append(placeholder);
+      }
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = `0${index + 1} · ${SHOT_SECONDS} s`;
+      preview.append(badge);
+      const foot = document.createElement('div');
+      foot.className = 'shot-foot';
+      const label = document.createElement('label');
+      label.htmlFor = `image-${index}`;
+      label.textContent = names[index];
+      const input = document.createElement('input');
+      input.className = 'file';
+      input.type = 'file';
+      input.id = `image-${index}`;
+      input.accept = 'image/*';
+      input.setAttribute('aria-label', `Imagen para ${names[index]}`);
+      input.addEventListener('change', () => {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+          setError('Elige un archivo de imagen válido.');
+          input.value = '';
+          return;
+        }
+        if (shot.previewUrl) URL.revokeObjectURL(shot.previewUrl);
+        shot.file = file;
+        shot.image = null;
+        shot.previewUrl = URL.createObjectURL(file);
+        setError();
+        renderShots();
+        updateSummary();
+      });
+      foot.append(label, input);
+      card.append(preview, foot);
+      grid.append(card);
+    }
+  }
+
+  async function decodeAndResize(file) {
+    if (typeof createImageBitmap === 'function') {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, MAX_IMAGE_EDGE / Math.max(bitmap.width, bitmap.height));
+      if (scale === 1) return bitmap;
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const resized = await createImageBitmap(bitmap, {
+        resizeWidth: width,
+        resizeHeight: height,
+        resizeQuality: 'high',
+      });
+      bitmap.close();
+      return resized;
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.src = objectUrl;
+      await image.decode();
+      const scale = Math.min(1, MAX_IMAGE_EDGE / Math.max(image.naturalWidth, image.naturalHeight));
+      const resized = document.createElement('canvas');
+      resized.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      resized.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      resized.getContext('2d').drawImage(image, 0, 0, resized.width, resized.height);
+      return resized;
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  function splitCaptions(text, count) {
+    const clean = text.trim().replace(/\s+/g, ' ');
+    const sentences = clean.split(/(?<=[.!?])\s+/).filter(Boolean);
+    if (sentences.length >= count) {
+      return Array.from({ length: count }, (_, index) => {
+        const start = Math.floor(index * sentences.length / count);
+        const end = Math.floor((index + 1) * sentences.length / count);
+        return sentences.slice(start, Math.max(start + 1, end)).join(' ');
+      });
+    }
+    const words = clean.split(' ');
+    return Array.from({ length: count }, (_, index) => {
+      const start = Math.floor(index * words.length / count);
+      const end = Math.floor((index + 1) * words.length / count);
+      return words.slice(start, Math.max(start + 1, end)).join(' ');
+    });
+  }
+
+  function drawSubtitle(text) {
+    if (!text) return;
+    const maxWidth = WIDTH - 150;
+    const fontSize = 38;
+    context.font = `700 ${fontSize}px system-ui, sans-serif`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    const words = text.split(/\s+/);
+    const lines = [];
+    let line = '';
+    for (const word of words) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (context.measureText(candidate).width > maxWidth && line) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = candidate;
+      }
+    }
+    if (line) lines.push(line);
+    const visibleLines = lines.slice(0, 3);
+    if (lines.length > 3) visibleLines[2] = `${visibleLines[2].replace(/[.…]+$/, '')}…`;
+    const lineHeight = 50;
+    const boxHeight = visibleLines.length * lineHeight + 42;
+    const top = HEIGHT - boxHeight - 34;
+    const gradient = context.createLinearGradient(0, top - 42, 0, HEIGHT);
+    gradient.addColorStop(0, 'rgba(0,0,0,0)');
+    gradient.addColorStop(0.35, 'rgba(0,0,0,.62)');
+    gradient.addColorStop(1, 'rgba(0,0,0,.88)');
+    context.fillStyle = gradient;
+    context.fillRect(0, top - 42, WIDTH, HEIGHT - top + 42);
+    context.fillStyle = '#fff';
+    context.shadowColor = 'rgba(0,0,0,.8)';
+    context.shadowBlur = 8;
+    visibleLines.forEach((value, index) => {
+      context.fillText(value, WIDTH / 2, top + 22 + index * lineHeight, maxWidth);
+    });
+    context.shadowBlur = 0;
+  }
+
+  function drawFrame(elapsedMs, captions) {
+    const shotIndex = Math.min(selectedCount - 1, Math.floor(elapsedMs / (SHOT_SECONDS * 1000)));
+    const localProgress = Math.min(1, (elapsedMs - shotIndex * SHOT_SECONDS * 1000) / (SHOT_SECONDS * 1000));
+    const shot = shots[shotIndex];
+    if (!shot.image) return;
+
+    const { image } = shot;
+    const move = movement[shotIndex];
+    const eased = localProgress * localProgress * (3 - 2 * localProgress);
+    const zoom = 1 + (move.zoom - 1) * eased;
+    const coverScale = Math.max(WIDTH / image.width, HEIGHT / image.height);
+    const drawWidth = image.width * coverScale * zoom;
+    const drawHeight = image.height * coverScale * zoom;
+    const centerX = WIDTH * (move.from[0] + (move.to[0] - move.from[0]) * eased);
+    const centerY = HEIGHT * (move.from[1] + (move.to[1] - move.from[1]) * eased);
+    const x = Math.min(0, Math.max(WIDTH - drawWidth, centerX - drawWidth / 2));
+    const y = Math.min(0, Math.max(HEIGHT - drawHeight, centerY - drawHeight / 2));
+
+    context.fillStyle = '#08080a';
+    context.fillRect(0, 0, WIDTH, HEIGHT);
+    context.drawImage(image, x, y, drawWidth, drawHeight);
+    drawSubtitle(captions[shotIndex]);
+  }
+
+  function supportedRecorderType() {
+    if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') return '';
+    return ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+      .find((type) => MediaRecorder.isTypeSupported(type)) || '';
+  }
+
+  function setBusy(value) {
+    busy = value;
+    $('createButton').disabled = value || shots.slice(0, selectedCount).some((shot) => !shot.file) || !$('script').value.trim();
+    $('resetButton').disabled = value;
+    $('selector').querySelectorAll('button').forEach((button) => { button.disabled = value; });
+    $('shotGrid').querySelectorAll('input').forEach((input) => { input.disabled = value; });
+  }
+
+  async function createVideo() {
+    if (busy) return;
+    if (typeof MediaRecorder === 'undefined' || typeof canvas.captureStream !== 'function') {
+      setError('Tu navegador no admite la grabación de video con MediaRecorder y Canvas. Prueba con Chrome, Edge o Firefox actualizado.');
+      return;
+    }
+    const mimeType = supportedRecorderType();
+    if (!mimeType) {
+      setError('Este navegador no ofrece un formato WebM compatible para grabar. Prueba con Chrome, Edge o Firefox actualizado.');
+      return;
+    }
+    if (!('requestAnimationFrame' in window)) {
+      setError('Tu navegador no admite la animación necesaria para crear el video. Actualiza el navegador e inténtalo de nuevo.');
+      return;
+    }
+    const script = $('script').value.trim();
+    if (!script || shots.slice(0, selectedCount).some((shot) => !shot.file)) {
+      setError(`Escribe el guion y sube las ${selectedCount} imágenes seleccionadas.`);
+      return;
+    }
+
+    setBusy(true);
+    setError();
+    $('status').textContent = 'Preparando y reduciendo las imágenes para el video…';
+    $('progress').classList.remove('hidden');
+    $('progressBar').style.width = '0%';
+    $('result').classList.add('hidden');
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    videoUrl = '';
+    let stream;
+    let recorder;
+    let chunks = [];
+
+    try {
+      for (let index = 0; index < selectedCount; index += 1) {
+        shots[index].image = await decodeAndResize(shots[index].file);
+      }
+      const captions = splitCaptions(script, selectedCount);
+      stream = canvas.captureStream(FPS);
+      recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 5_000_000 });
+      const stopped = new Promise((resolve, reject) => {
+        recorder.addEventListener('dataavailable', (event) => {
+          if (event.data && event.data.size) chunks.push(event.data);
+        });
+        recorder.addEventListener('stop', resolve, { once: true });
+        recorder.addEventListener('error', (event) => reject(event.error || new Error('Falló la grabación del video.')), { once: true });
+      });
+
+      const startTime = performance.now();
+      const totalMs = selectedCount * SHOT_SECONDS * 1000;
+      const render = (now) => {
+        const elapsed = Math.min(now - startTime, totalMs);
+        drawFrame(elapsed, captions);
+        $('progressBar').style.width = `${Math.min(99, Math.round(elapsed / totalMs * 100))}%`;
+        $('status').textContent = `Grabando toma ${Math.min(selectedCount, Math.floor(elapsed / (SHOT_SECONDS * 1000)) + 1)} de ${selectedCount}…`;
+        if (elapsed < totalMs && busy) animationId = requestAnimationFrame(render);
+      };
+      drawFrame(0, captions);
+      recorder.start(250);
+      animationId = requestAnimationFrame(render);
+      stopTimer = window.setTimeout(() => {
+        if (recorder.state === 'recording') recorder.stop();
+      }, totalMs + 120);
+      await stopped;
+      cancelAnimationFrame(animationId);
+      clearTimeout(stopTimer);
+      stream.getTracks().forEach((track) => track.stop());
+      stream = null;
+
+      if (!chunks.length) throw new Error('La grabación terminó sin datos de video.');
+      const blob = new Blob(chunks, { type: recorder.mimeType || mimeType });
+      videoUrl = URL.createObjectURL(blob);
+      $('video').src = videoUrl;
+      $('download').href = videoUrl;
+      $('download').download = `video-${selectedCount}-tomas.webm`;
+      $('result').classList.remove('hidden');
+      $('progressBar').style.width = '100%';
+      $('status').textContent = `¡Video de ${selectedCount * SHOT_SECONDS} segundos listo! Descárgalo en formato WebM.`;
+    } catch (error) {
+      console.error(error);
+      setError('No se pudo grabar el video. Comprueba que tu navegador permita MediaRecorder y vuelve a intentarlo.');
+      $('status').textContent = '';
+    } finally {
+      cancelAnimationFrame(animationId);
+      clearTimeout(stopTimer);
+      if (stream) stream.getTracks().forEach((track) => track.stop());
+      setBusy(false);
+      updateSummary();
+    }
+  }
+
+  function resetProject() {
+    if (busy) return;
+    shots.forEach((shot) => {
+      if (shot.previewUrl) URL.revokeObjectURL(shot.previewUrl);
+      if (shot.image && typeof shot.image.close === 'function') shot.image.close();
+    });
+    shots = Array.from({ length: 6 }, () => ({ file: null, image: null, previewUrl: '' }));
+    $('script').value = '';
+    $('status').textContent = '';
+    setError();
+    $('progress').classList.add('hidden');
+    $('result').classList.add('hidden');
+    $('video').removeAttribute('src');
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    videoUrl = '';
+    renderShots();
+    updateSummary();
+  }
+
+  $('script').addEventListener('input', updateSummary);
+  $('createButton').addEventListener('click', createVideo);
+  $('resetButton').addEventListener('click', resetProject);
+  renderSelector();
+  renderShots();
+  updateSummary();
+})();
+</script>
 </body>
 </html>
