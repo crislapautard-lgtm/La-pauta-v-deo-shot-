@@ -351,22 +351,22 @@ function drawWarpedCharacter(ctx, image, w, h, t, tracking, zoom, dx, dy, anchor
   const stride = Math.sin(phase);
   const breath = Math.sin(t * 2.1);
   const joints = [
-    // Hombros y torso: dan vida al cuerpo completo al hablar.
-    { i: 11, x: -stride * w * 0.012, y: breath * h * 0.014, r: 0.24 },
-    { i: 12, x: -stride * w * 0.012, y: breath * h * 0.014, r: 0.24 },
-    { i: 23, x: stride * w * 0.014, y: -breath * h * 0.010, r: 0.23 },
-    { i: 24, x: stride * w * 0.014, y: -breath * h * 0.010, r: 0.23 },
-    // Codos y muñecas: balanceo más visible de ambos brazos.
-    { i: 13, x: -stride * w * 0.025, y: Math.cos(phase) * h * 0.018, r: 0.15 },
-    { i: 15, x: -stride * w * 0.060, y: Math.cos(phase + 0.45) * h * 0.045, r: 0.12 },
-    { i: 14, x: stride * w * 0.025, y: Math.cos(phase + Math.PI) * h * 0.018, r: 0.15 },
-    { i: 16, x: stride * w * 0.060, y: Math.cos(phase + Math.PI + 0.45) * h * 0.045, r: 0.12 },
-    // Rodillas y tobillos: pasos alternos cuando la foto muestra el cuerpo entero.
-    { i: 25, x: -stride * w * 0.035, y: Math.max(0, stride) * h * 0.055, r: 0.14 },
-    { i: 27, x: -stride * w * 0.065, y: Math.max(0, stride) * h * 0.085, r: 0.11 },
-    { i: 26, x: stride * w * 0.035, y: Math.max(0, -stride) * h * 0.055, r: 0.14 },
-    { i: 28, x: stride * w * 0.065, y: Math.max(0, -stride) * h * 0.085, r: 0.11 },
-  ].filter((joint) => pose[joint.i] && (pose[joint.i].visibility == null || pose[joint.i].visibility > 0.25));
+    // Animación corporal moderada para evitar que la cara y el torso se retuerzan.
+    { i: 11, x: -stride * w * 0.004, y: breath * h * 0.005, r: 0.18 },
+    { i: 12, x: -stride * w * 0.004, y: breath * h * 0.005, r: 0.18 },
+    { i: 23, x: stride * w * 0.005, y: -breath * h * 0.004, r: 0.17 },
+    { i: 24, x: stride * w * 0.005, y: -breath * h * 0.004, r: 0.17 },
+    // Balanceo de brazos y manos: solo si las articulaciones se ven en la foto.
+    { i: 13, x: -stride * w * 0.009, y: Math.cos(phase) * h * 0.007, r: 0.12 },
+    { i: 15, x: -stride * w * 0.018, y: Math.cos(phase + 0.45) * h * 0.014, r: 0.10 },
+    { i: 14, x: stride * w * 0.009, y: Math.cos(phase + Math.PI) * h * 0.007, r: 0.12 },
+    { i: 16, x: stride * w * 0.018, y: Math.cos(phase + Math.PI + 0.45) * h * 0.014, r: 0.10 },
+    // Pasos pequeños: solo se activan si rodillas y tobillos fueron detectados.
+    { i: 25, x: -stride * w * 0.012, y: Math.max(0, stride) * h * 0.018, r: 0.10 },
+    { i: 27, x: -stride * w * 0.022, y: Math.max(0, stride) * h * 0.025, r: 0.08 },
+    { i: 26, x: stride * w * 0.012, y: Math.max(0, -stride) * h * 0.018, r: 0.10 },
+    { i: 28, x: stride * w * 0.022, y: Math.max(0, -stride) * h * 0.025, r: 0.08 },
+  ].filter((joint) => pose[joint.i] && (pose[joint.i].visibility == null || pose[joint.i].visibility > 0.45));
 
   const cols = 14;
   const rows = 20;
@@ -827,9 +827,15 @@ function App() {
         shotCtx.globalAlpha = 0.82;
         drawCover(shotCtx, sceneImage, w, h, 1.12, 0, 0, 0, 0.5);
         shotCtx.restore();
-        // Retrato original sin deformarlo; respiración y balanceo muy sutil.
+        // Si el detector encuentra cuerpo y articulaciones visibles, anima suavemente
+        // brazos y piernas sobre la propia foto. En retratos o detección dudosa,
+        // conserva la imagen intacta para evitar deformaciones extrañas.
         shotCtx.filter = 'saturate(1.16) contrast(1.035) brightness(1.045)';
-        drawCover(shotCtx, image, w, h, zoom, swayX, swayY, headNod * 0.35, anchorY);
+        const visibleBody = faceTrack?.pose?.length >= 29
+          && [11, 12, 13, 14, 15, 16].filter((id) => faceTrack.pose[id] && (faceTrack.pose[id].visibility == null || faceTrack.pose[id].visibility > 0.55)).length >= 4;
+        if (!visibleBody || !drawWarpedCharacter(shotCtx, image, w, h, t, faceTrack, zoom, swayX, swayY, anchorY)) {
+          drawCover(shotCtx, image, w, h, zoom, swayX, swayY, headNod * 0.35, anchorY);
+        }
         shotCtx.filter = 'none';
         if (speaking && faceTrack?.face) {
           drawLiveFace(shotCtx, image, w, h, t, talk, faceTrack, zoom, swayX, swayY, anchorY, index === 0);
