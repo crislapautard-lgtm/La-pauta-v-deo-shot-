@@ -911,12 +911,46 @@ function App() {
             const name = normalizeName(person.name.trim());
             const color = CHARACTERS[name]?.color || ['#ff9a42','#ff6f9c','#83d67a','#ffd45c','#78c8ff','#c69bff'][person.id % 6];
             return (
-            <label key={name} style={{ display: 'block', padding: 10, cursor: 'pointer' }}>
-              <div style={{ fontWeight: 800, marginBottom: 7, color: CHARACTERS[name].color }}>{name}</div>
-              {characterPhotos[name]?.preview ? <img src={characterPhotos[name].preview} alt={name} style={{ width: '100%', height: 116, objectFit: 'cover', borderRadius: 10 }} /> : <div style={{ height: 116, display: 'grid', placeItems: 'center', border: '2px dashed #4a4757', borderRadius: 10, color: '#8b879a', fontSize: 12 }}>Foto de {name}</div>}
-              <input type="file" accept="image/*" disabled={busy} style={{ display: 'none' }} onChange={(event) => { setCharacterImage(name, event.target.files?.[0]); event.target.value = ''; }} />
-            </label>
-          ))}
+              <div key={person.id} style={{ display: 'block', padding: 10, border: '1px solid rgba(255,255,255,.12)', borderRadius: 16, background: '#211f2c' }}>
+                <input
+                  value={person.name}
+                  disabled={busy}
+                  maxLength={30}
+                  placeholder="Nombre del personaje"
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    const oldName = normalizeName(person.name.trim());
+                    const newName = normalizeName(value.trim());
+                    setCharacterList((old) => old.map((entry) => entry.id === person.id ? { ...entry, name: value } : entry));
+                    if (oldName && oldName !== newName && characterPhotos[oldName]) {
+                      setCharacterPhotos((old) => { const copy = { ...old }; delete copy[oldName]; return copy; });
+                    }
+                    clearVideo();
+                  }}
+                  style={{ width: '100%', boxSizing: 'border-box', marginBottom: 9, padding: 9, borderRadius: 9, color: '#fff', background: '#111014', border: '1px solid #494555' }}
+                />
+                {name && characterPhotos[name]?.preview
+                  ? <img src={characterPhotos[name].preview} alt={name} style={{ width: '100%', height: 116, objectFit: 'cover', borderRadius: 10 }} />
+                  : <div style={{ height: 116, display: 'grid', placeItems: 'center', border: '2px dashed #4a4757', borderRadius: 10, color: '#8b879a', fontSize: 12 }}>Foto del personaje</div>}
+                <label style={{ display: 'block', textAlign: 'center', padding: 9, marginTop: 8, cursor: name ? 'pointer' : 'not-allowed', color }}>
+                  Subir foto
+                  <input type="file" accept="image/*" disabled={busy || !name} style={{ display: 'none' }} onChange={(event) => { setCharacterImage(name, event.target.files?.[0]); event.target.value = ''; }} />
+                </label>
+                {characterList.length > 1 && (
+                  <button type="button" disabled={busy} onClick={() => {
+                    setCharacterList((old) => old.filter((entry) => entry.id !== person.id));
+                    if (name && characterPhotos[name]?.preview) URL.revokeObjectURL(characterPhotos[name].preview);
+                    setCharacterPhotos((old) => { const copy = { ...old }; delete copy[name]; return copy; });
+                    clearVideo();
+                  }} style={{ ...btn, width: '100%', padding: 8, background: '#40303a', color: '#fff' }}>Quitar personaje</button>
+                )}
+              </div>
+            );
+          })}
+          <button type="button" disabled={busy} onClick={() => {
+            setCharacterList((old) => [...old, { id: nextCharacterId, name: '' }]);
+            setNextCharacterId((id) => id + 1);
+          }} style={{ ...btn, width: '100%', marginBottom: 16 }}>+ Agregar personaje</button>
         </div>
         <strong>Fotos por toma (se usan cuando no hay retrato del personaje)</strong>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12, marginTop: 10 }}>
@@ -952,7 +986,7 @@ function App() {
           disabled={busy}
           onChange={(event) => updateScript(event.target.value)}
           rows={Math.max(8, count * 3)}
-          placeholder={'TOMA 1\nRUBEN: Hola, bienvenidos.\nLUISA: Hoy vamos a probar algo nuevo.\n\nTOMA 2\nALVARO: Empecemos.'}
+          placeholder={'TOMA 1\nMI PERSONAJE: Hola, bienvenidos.\nOTRO PERSONAJE: ¿Cómo estás?\n\nTOMA 2\nMI PERSONAJE: Empecemos.'}
           style={{ width: '100%', boxSizing: 'border-box', background: '#111014', color: '#fff', border: '1px solid #33313d', borderRadius: 14, padding: 14, fontFamily: 'inherit', fontSize: 15, lineHeight: 1.55 }}
         />
         <div style={{ color: parsed.error ? '#ff6f9c' : '#83d67a', marginTop: 6 }}>
