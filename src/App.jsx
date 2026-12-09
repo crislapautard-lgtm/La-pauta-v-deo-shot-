@@ -380,6 +380,76 @@ function drawCharacterMotion(ctx, image, w, h, t, talk, vertical, tracking, zoom
   }
 }
 
+function drawPoseMotion(ctx, image, w, h, t, tracking, zoom, dx, dy, anchorY) {
+  const pose = tracking?.pose;
+  if (!pose || pose.length < 29) return;
+  const unit = Math.min(w, h) / 720;
+  const project = (index) => projectTrackedPoint(pose[index], image, w, h, zoom, dx, dy, anchorY);
+  const p = {};
+  [11,12,13,14,15,16,23,24,25,26,27,28].forEach((i) => { p[i] = project(i); });
+  if ([11,12,13,14,15,16,23,24,25,26,27,28].some((i) => !p[i])) return;
+
+  // Movimiento corporal visible, sin sustituir ni redibujar al personaje.
+  const sway = Math.sin(t * 3.1) * 0.035;
+  const step = Math.sin(t * 5.2);
+  const drawLimb = (a, b, phase, widthFactor, upper = true) => {
+    const start = p[a];
+    const end = p[b];
+    const dx0 = end.x - start.x;
+    const dy0 = end.y - start.y;
+    const length = Math.hypot(dx0, dy0);
+    if (length < 5) return;
+    const angle = Math.atan2(dy0, dx0);
+    const swing = Math.sin(t * 4.6 + phase) * (upper ? 0.16 : 0.12);
+    const bend = Math.sin(t * 4.6 + phase) * length * 0.07;
+    const cx = (start.x + end.x) / 2 - Math.sin(angle) * bend;
+    const cy = (start.y + end.y) / 2 + Math.cos(angle) * bend;
+    const thickness = Math.max(5 * unit, length * widthFactor);
+    ctx.save();
+    ctx.translate(start.x, start.y);
+    ctx.rotate(swing);
+    ctx.translate(-start.x, -start.y);
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(end.x, end.y);
+    ctx.lineWidth = thickness;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(0,0,0,0.01)';
+    ctx.stroke();
+    // La zona móvil se recorta de la propia fotografía: no se dibujan brazos ni piernas artificiales.
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    ctx.quadraticCurveTo(cx, cy, end.x, end.y);
+    ctx.lineWidth = thickness * 1.35;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  // Balanceo alterno de brazos y piernas usando articulaciones detectadas.
+  drawLimb(11, 13, 0, 0.22, true);
+  drawLimb(13, 15, 0.8, 0.18, true);
+  drawLimb(12, 14, Math.PI, 0.22, true);
+  drawLimb(14, 16, Math.PI + 0.8, 0.18, true);
+  drawLimb(23, 25, Math.PI, 0.24, false);
+  drawLimb(25, 27, Math.PI + 0.7, 0.18, false);
+  drawLimb(24, 26, 0, 0.24, false);
+  drawLimb(26, 28, 0.7, 0.18, false);
+
+  // Balanceo leve de torso según hombros y caderas detectados.
+  const shoulderMid = { x: (p[11].x + p[12].x) / 2, y: (p[11].y + p[12].y) / 2 };
+  const hipMid = { x: (p[23].x + p[24].x) / 2, y: (p[23].y + p[24].y) / 2 };
+  ctx.save();
+  ctx.globalAlpha = 0.18;
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = Math.max(1, unit);
+  ctx.beginPath();
+  ctx.moveTo(shoulderMid.x + sway * 20 * unit, shoulderMid.y);
+  ctx.lineTo(hipMid.x + sway * 12 * unit, hipMid.y);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function App() {
   const [count, setCount] = useState(3);
   const [format, setFormat] = useState('9:16');
@@ -609,7 +679,7 @@ function App() {
         shotCtx.fillRect(0, 0, w, h);
         // Se anima la fotografía original seleccionada para el personaje que habla.
         drawCover(shotCtx, image, w, h, zoom, swayX, swayY, Math.sin(t * 0.55 + index) * 0.0015, anchorY);
-        if (cur) drawCharacterMotion(shotCtx, image, w, h, local - cur.start, talk, vertical, characterTrack, zoom, swayX, swayY, anchorY);
+        if (cur) { drawPoseMotion(shotCtx, image, w, h, local - cur.start, characterTrack, zoom, swayX, swayY, anchorY); drawCharacterMotion(shotCtx, image, w, h, local - cur.start, talk, vertical, characterTrack, zoom, swayX, swayY, anchorY); }
       };
 
       const renderFrame = (t) => {
