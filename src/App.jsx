@@ -685,7 +685,8 @@ function App() {
         const frontX = baseX * 2;
         const unit = w / 720;
         const bob = -talk * 4 * unit;
-        const walk = Math.sin(t * 5.2 + index * 0.8) * (0.0025 * h);\n        const frontY = baseY * 2 + bob * 1.6 + walk;
+        const walk = Math.sin(t * 5.2 + index * 0.8) * (0.0025 * h);
+        const frontY = baseY * 2 + bob * 1.6 + walk;
         const amount = (1.2 + shakeBoost * 6) * unit;
         const shakeX = (Math.sin(t * 2.3) * 1.2 + Math.sin(t * 5.1) * 0.6 + Math.sin(t * 47) * shakeBoost) * amount;
         const shakeY = (Math.cos(t * 1.9) * 1.0 + Math.sin(t * 4.3) * 0.5 + Math.cos(t * 53) * shakeBoost) * amount + bob;
