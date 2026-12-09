@@ -234,7 +234,8 @@ function drawArticulatedMotion(ctx, image, pose, box, time, emotion, isSpeaking)
   ];
   armSets.forEach(({ shoulder, elbow, wrist, side, e, w }) => {
     if (!elbow || !wrist || !confidence(e) || !confidence(w)) return;
-    const actionLift = emotion === 'greet' || emotion === 'phone' ? -0.48 : emotion === 'point' ? -0.32 : emotion === 'hug' ? 0.38 : 0;\n    const amount = swing * side + actionLift * (side > 0 ? 1 : -1);
+    const actionLift = emotion === 'greet' || emotion === 'phone' ? -0.48 : emotion === 'point' ? -0.32 : emotion === 'hug' ? 0.38 : 0;
+    const amount = swing * side + actionLift * (side > 0 ? 1 : -1);
     const movedElbow = rotatePoint(shoulder, elbow, amount * 0.22);
     const movedWrist = rotatePoint(elbow, wrist, amount * 0.52 + Math.sin(phase * 1.7 + side) * 0.12);
     const upperColor = colorAt({ x: (shoulder.x + elbow.x) / 2, y: (shoulder.y + elbow.y) / 2 });
