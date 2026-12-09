@@ -19,11 +19,11 @@ export function actingFor(text = '') {
   const commands = [
     [/\b(caminar|camina|caminando|walk|andar|andate)\b/, 'walk'],
     [/\b(salir|sale|salte|alejarse|alejate|irse|vete|exit)\b/, 'exit'],
-    [/\b(girarse|girar|voltearse|voltear|darse vuelta|date vuelta|turn)\b/, 'turn'],
+    [/\b(girarse|girar|voltearse|voltear|darse vuelta|date vuelta|turn|girar)\b/, 'turn'],
     [/\b(usar telefono|usa telefono|mirar telefono|mira telefono|mostrar telefono|telefono|celular|movil|phone)\b/, 'phone'],
-    [/\b(saludar|saluda|saludo|despedirse|hola|buenas)\b/, 'greet'],
-    [/\b(senalar|senala|apuntar|apunta|mira|ahi|alli)\b/, 'point'],
-    [/\b(escuchar|escucha|esperar|espera|reaccionar|reacciona)\b/, 'listen']
+    [/\b(saludar|saluda|saludo|despedirse|hola|buenas|greet|wave)\b/, 'greet'],
+    [/\b(senalar|senala|apuntar|apunta|mira|ahi|alli|point)\b/, 'point'],
+    [/\b(escuchar|escucha|esperar|espera|reaccionar|reacciona|listen)\b/, 'listen']
   ];
   for (const [pattern, action] of commands) if (pattern.test(command)) return action;
   for (const [name, pattern] of Object.entries(ACTING)) if (pattern.test(normalized)) return name;
@@ -85,7 +85,6 @@ function faceDisplacement(pose,x,y,time,action,speaking=false){
   const walking=action==='walk'||action==='exit';
   const phase=time*(walking?6.8:2.25);
   const s=Math.sin(phase), c=Math.cos(phase);
-  const pulse=Math.max(0,Math.sin(phase*.72));
   const talking=speaking?Math.max(0,Math.sin(time*5.4)):0;
   const greet=action==='greet', point=action==='point', phone=action==='phone';
   // Cada punto desplaza una zona pequeña de la malla alrededor de su articulación.
