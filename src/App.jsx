@@ -1,22 +1,110 @@
 import { useEffect, useRef, useState } from 'react';
 
-const SECONDS = 5;
+const MIN_SHOT_SECONDS = 5;
 const ALLOWED_COUNTS = [2, 3, 6];
 const VOICES = {
-  RUBEN: { voice: 'Miguel', color: '#ff9a42' },
-  LUISA: { voice: 'Maria', color: '#ff6f9c' },
-  ALVARO: { voice: 'Ricardo', color: '#83d67a' },
-  PLATANO: { voice: 'Miguel', color: '#ffd45c' },
+  RUBEN: { voice: 'Miguel', color: '#ff9a42', playbackRate: 1 },
+  LUISA: { voice: 'Penelope', color: '#ff6f9c', playbackRate: 1 },
+  ALVARO: { voice: 'Enrique', color: '#83d67a', playbackRate: 1 },
+  PLATANO: { voice: 'Lupe', color: '#ffd45c', playbackRate: 1 },
 };
+const MAX_TTS_CHARS = 240;
 
 const emptyShots = (count) => Array.from({ length: count }, (_, i) => ({ id: i + 1, image: null, preview: '' }));
 
-function scriptLines(script) {
-  const regex = /^\s*(?:TOMA\s*\d+\s*)?\[?\s*(RUB[EÉ]N|LU[IÍ]SA|[ÁA]LVARO|PL[AÁ]TANO)\s*\]?\s*:\s*(.+)$/gim;
-  return [...script.matchAll(regex)].map((match) => ({
-    voice: match[1].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(),
-    text: match[2].trim(),
-  }));
+function normalizeSpeaker(value) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+}
+
+function parseDialogueLine(raw, lineNumber, shotIndex) {
+  const match = raw.match(/^\s*\[?\s*(RUB[EÉ]N|LU[IÍ]SA|[ÁA]LVARO|PL[AÁ]TANO)\s*\]?\s*:\s*(.*?)\s*$/i);
+  if (!match || !match[2]) {
+    return { error: `Línea ${lineNumber}: usa PERSONAJE: texto (RUBEN, LUISA, ALVARO o PLATANO).` };
+  }
+  return {
+    line: {
+      shotIndex,
+      speaker: normalizeSpeaker(match[1]),
+      text: match[2].trim(),
+      sourceLine: lineNumber,
+    },
+  };
+}
+
+function parseScript(script, shotCount) {
+  const rows = script.split(/\r?\n/).map((text, index) => ({ text: text.trim(), lineNumber: index + 1 })).filter((row) => row.text);
+  const hasHeaders = rows.some((row) => /^TOMA\s+\d+\s*$/i.test(row.text));
+  const linesByShot = Array.from({ length: shotCount }, () => []);
+  const errors = [];
+
+  if (hasHeaders) {
+    let currentShot = -1;
+    rows.forEach(({ text, lineNumber }) => {
+      const header = text.match(/^TOMA\s+(\d+)\s*$/i);
+      if (header) {
+        currentShot = Number(header[1]) - 1;
+        if (currentShot < 0 || currentShot >= shotCount) {
+          errors.push(`Línea ${lineNumber}: el encabezado TOMA ${Number(header[1])} no corresponde a las ${shotCount} tomas elegidas.`);
+          currentShot = -1;
+        }
+        return;
+      }
+      if (currentShot < 0) {
+        errors.push(`Línea ${lineNumber}: coloca esta línea debajo de un encabezado TOMA 1, TOMA 2, etc.`);
+        return;
+      }
+      const parsed = parseDialogueLine(text, lineNumber, currentShot);
+      if (parsed.error) errors.push(parsed.error);
+      else linesByShot[currentShot].push(parsed.line);
+    });
+  } else {
+    const perShot = Math.floor(rows.length / shotCount);
+    const remainder = rows.length % shotCount;
+    let rowIndex = 0;
+    for (let shotIndex = 0; shotIndex < shotCount; shotIndex += 1) {
+      const groupSize = perShot + (shotIndex < remainder ? 1 : 0);
+      for (let offset = 0; offset < groupSize; offset += 1) {
+        const row = rows[rowIndex];
+        const parsed = parseDialogueLine(row.text, row.lineNumber, shotIndex);
+        if (parsed.error) errors.push(parsed.error);
+        else linesByShot[shotIndex].push(parsed.line);
+        rowIndex += 1;
+      }
+    }
+  }
+
+  linesByShot.forEach((lines, index) => {
+    if (!lines.length) errors.push(`La toma ${index + 1} necesita al menos una línea válida de diálogo.`);
+  });
+  return { linesByShot, errors, lineCount: linesByShot.reduce((total, lines) => total + lines.length, 0) };
+}
+
+function splitForSpeech(text, maxLength = MAX_TTS_CHARS) {
+  const words = text.trim().split(/\s+/);
+  const parts = [];
+  let current = '';
+  words.forEach((word) => {
+    if (word.length > maxLength) {
+      if (current) parts.push(current);
+      current = '';
+      for (let offset = 0; offset < word.length; offset += maxLength) parts.push(word.slice(offset, offset + maxLength));
+      return;
+    }
+    const candidate = current ? `${current} ${word}` : word;
+    if (candidate.length > maxLength && current) {
+      parts.push(current);
+      current = word;
+    } else current = candidate;
+  });
+  if (current) parts.push(current);
+  return parts;
+}
+
+async function fetchSpeechBuffer(text, voiceName, audioContext) {
+  const response = await fetch(`https://api.streamelements.com/kappa/v2/speech?voice=${encodeURIComponent(voiceName)}&text=${encodeURIComponent(text)}`);
+  if (!response.ok) throw new Error(`La API de voz respondió ${response.status}.`);
+  const data = await response.arrayBuffer();
+  return audioContext.decodeAudioData(data);
 }
 
 function App() {
@@ -72,11 +160,12 @@ function App() {
   async function createVideo() {
     clearVideo();
     if (!script.trim()) { setError('Escribe el guion antes de generar el video.'); return; }
-    const lines = scriptLines(script);
-    if (lines.length !== count) {
-      setError(`Escribe exactamente ${count} líneas de diálogo, una por toma, con el personaje al inicio (por ejemplo: RUBEN: Hola).`);
+    const parsedScript = parseScript(script, count);
+    if (parsedScript.errors.length) {
+      setError(parsedScript.errors.join(' '));
       return;
     }
+    const { linesByShot } = parsedScript;
     const missingImage = shots.findIndex((shot) => !shot.image);
     if (missingImage >= 0) { setError(`Falta la foto de la toma ${missingImage + 1}.`); return; }
     if (!window.MediaRecorder || !canvasRef.current?.captureStream) {
@@ -87,9 +176,10 @@ function App() {
     setBusy(true);
     let recorder;
     let stream;
+    let canvasStream;
     let frameId;
     let audioContext;
-    const stopAudio = [];
+    const activeSources = new Set();
     try {
       const loaded = await Promise.all(shots.map((shot) => new Promise((resolve, reject) => {
         const image = new Image();
@@ -97,12 +187,32 @@ function App() {
         image.onerror = () => reject(new Error(`No se pudo abrir la foto de la toma ${shot.id}.`));
         image.src = shot.preview;
       })));
-      const canvas = canvasRef.current;
-      const ctx = canvas.getContext('2d');
-      const canvasStream = canvas.captureStream(30);
 
       audioContext = new (window.AudioContext || window.webkitAudioContext)();
       await audioContext.resume();
+      const preparedShots = [];
+      for (let shotIndex = 0; shotIndex < linesByShot.length; shotIndex += 1) {
+        const preparedLines = [];
+        for (let lineIndex = 0; lineIndex < linesByShot[shotIndex].length; lineIndex += 1) {
+          const line = linesByShot[shotIndex][lineIndex];
+          const voice = VOICES[line.speaker];
+          const buffers = [];
+          try {
+            for (const part of splitForSpeech(line.text)) {
+              buffers.push(await fetchSpeechBuffer(part, voice.voice, audioContext));
+            }
+          } catch (caught) {
+            throw new Error(`Falló la voz de la toma ${shotIndex + 1}, línea ${lineIndex + 1} (${line.speaker}): ${caught.message || 'no se pudo generar el audio.'}`);
+          }
+          preparedLines.push({ ...line, voice, buffers });
+        }
+        const audioSeconds = preparedLines.reduce((sum, line) => sum + line.buffers.reduce((lineSum, buffer) => lineSum + buffer.duration / line.voice.playbackRate, 0), 0);
+        preparedShots.push({ lines: preparedLines, duration: Math.max(MIN_SHOT_SECONDS, audioSeconds) });
+      }
+
+      const canvas = canvasRef.current;
+      const ctx = canvas.getContext('2d');
+      canvasStream = canvas.captureStream(30);
       const destination = audioContext.createMediaStreamDestination();
       stream = new MediaStream([
         ...canvasStream.getVideoTracks(),
@@ -114,9 +224,11 @@ function App() {
 
       let currentShot = 0;
       let shotStart = performance.now();
+      let activeLine = null;
       const draw = (now = performance.now()) => {
         const image = loaded[currentShot];
-        const elapsed = Math.min((now - shotStart) / (SECONDS * 1000), 1);
+        const shotDuration = preparedShots[currentShot].duration;
+        const elapsed = Math.min((now - shotStart) / (shotDuration * 1000), 1);
         const mode = currentShot % 3;
         const breath = Math.sin(elapsed * Math.PI * 3.2);
         let zoom = 1;
@@ -145,15 +257,30 @@ function App() {
         const width = baseWidth * zoom;
         const height = baseHeight * zoom;
         ctx.drawImage(image, (canvas.width - width) / 2 + panX, (canvas.height - height) / 2 + panY, width, height);
-        ctx.fillStyle = 'rgba(16, 15, 20, .72)';
-        ctx.fillRect(0, canvas.height - 132, canvas.width, 132);
-        ctx.fillStyle = VOICES[lines[currentShot].voice].color;
-        ctx.font = '700 30px system-ui, sans-serif';
-        ctx.fillText(lines[currentShot].voice, 48, canvas.height - 80);
-        ctx.fillStyle = '#fff';
-        ctx.font = '24px system-ui, sans-serif';
-        const caption = lines[currentShot].text;
-        ctx.fillText(caption.length > 78 ? `${caption.slice(0, 75)}…` : caption, 48, canvas.height - 38);
+        ctx.fillStyle = 'rgba(16, 15, 20, .78)';
+        ctx.fillRect(0, canvas.height - 180, canvas.width, 180);
+        if (activeLine) {
+          ctx.fillStyle = activeLine.voice.color;
+          ctx.font = '700 30px system-ui, sans-serif';
+          ctx.fillText(activeLine.speaker, 48, canvas.height - 128);
+          ctx.fillStyle = '#fff';
+          ctx.font = '24px system-ui, sans-serif';
+          const maxWidth = canvas.width - 96;
+          const words = activeLine.text.split(/\s+/);
+          const captionRows = [];
+          let captionRow = '';
+          words.forEach((word) => {
+            const candidate = captionRow ? `${captionRow} ${word}` : word;
+            if (captionRow && ctx.measureText(candidate).width > maxWidth) {
+              captionRows.push(captionRow);
+              captionRow = word;
+            } else captionRow = candidate;
+          });
+          if (captionRow) captionRows.push(captionRow);
+          captionRows.slice(0, 4).forEach((row, index) => {
+            ctx.fillText(row, 48, canvas.height - 82 + index * 30, maxWidth);
+          });
+        }
         if (recorder?.state === 'recording') frameId = requestAnimationFrame(draw);
       };
 
@@ -166,31 +293,36 @@ function App() {
       });
       recorder.start(250);
       draw();
-      setStatus(`Generando ${count} tomas con voces MP3 integradas.`);
+      const totalSeconds = preparedShots.reduce((total, shot) => total + shot.duration, 0);
+      setStatus(`Generando ${count} tomas (${totalSeconds.toFixed(1)} s) con voces integradas.`);
 
-      for (let index = 0; index < count; index += 1) {
-        currentShot = index;
+      for (let shotIndex = 0; shotIndex < count; shotIndex += 1) {
+        currentShot = shotIndex;
         shotStart = performance.now();
-
-        const voice = VOICES[lines[index].voice];
-        const response = await fetch(`https://api.streamelements.com/kappa/v2/speech?voice=${encodeURIComponent(voice.voice)}&text=${encodeURIComponent(lines[index].text)}`);
-        if (!response.ok) throw new Error(`No se pudo generar la voz MP3 de la toma ${index + 1}.`);
-        const mp3 = await response.blob();
-        const mp3Url = URL.createObjectURL(mp3);
-        const audio = new Audio(mp3Url);
-        audio.crossOrigin = 'anonymous';
-        const source = audioContext.createMediaElementSource(audio);
-        source.connect(destination);
-
-        await new Promise((resolve, reject) => {
-          audio.onended = resolve;
-          audio.onerror = () => reject(new Error(`No se pudo reproducir la voz MP3 de la toma ${index + 1}.`));
-          audio.play().catch(reject);
-          stopAudio.push(() => { audio.pause(); URL.revokeObjectURL(mp3Url); });
-        });
-        URL.revokeObjectURL(mp3Url);
-
-        await new Promise((resolve) => window.setTimeout(resolve, Math.max(0, (SECONDS * 1000) - (performance.now() - shotStart))));
+        const preparedShot = preparedShots[shotIndex];
+        for (let lineIndex = 0; lineIndex < preparedShot.lines.length; lineIndex += 1) {
+          const line = preparedShot.lines[lineIndex];
+          activeLine = line;
+          for (let partIndex = 0; partIndex < line.buffers.length; partIndex += 1) {
+            try {
+              await new Promise((resolve, reject) => {
+                const source = audioContext.createBufferSource();
+                activeSources.add(source);
+                source.buffer = line.buffers[partIndex];
+                source.playbackRate.value = line.voice.playbackRate;
+                source.connect(destination);
+                source.connect(audioContext.destination);
+                source.onended = () => { activeSources.delete(source); resolve(); };
+                source.onerror = () => { activeSources.delete(source); reject(new Error('no se pudo reproducir el audio.')); };
+                source.start();
+              });
+            } catch (caught) {
+              throw new Error(`Falló la voz de la toma ${shotIndex + 1}, línea ${lineIndex + 1} (${line.speaker}): ${caught.message || 'no se pudo reproducir el audio.'}`);
+            }
+          }
+        }
+        const remaining = preparedShot.duration * 1000 - (performance.now() - shotStart);
+        if (remaining > 0) await new Promise((resolve) => window.setTimeout(resolve, remaining));
       }
 
       if (recorder.state === 'recording') recorder.stop();
@@ -202,13 +334,16 @@ function App() {
       const blob = new Blob(chunks, { type: mimeType });
       if (!blob.size || !chunks.length) throw new Error('No se pudo crear el archivo de video.');
       setVideoUrl(URL.createObjectURL(blob));
-      setStatus(`Video listo: ${count} tomas, ${count * SECONDS} segundos. Voces MP3 integradas dentro del archivo.`);
+      setStatus(`Video listo: ${count} tomas, ${totalSeconds.toFixed(1)} segundos. Voces integradas dentro del archivo.`);
     } catch (caught) {
       console.error(caught);
-      stopAudio.forEach((stop) => stop());
+      activeSources.forEach((source) => { try { source.stop(); } catch { /* The source may have ended already. */ } });
       if (recorder?.state === 'recording') recorder.stop();
       if (stream) stream.getTracks().forEach((track) => track.stop());
-      if (audioContext?.state !== 'closed') audioContext?.close();
+      if (canvasStream) canvasStream.getTracks().forEach((track) => track.stop());
+      if (audioContext?.state !== 'closed') {
+        try { await audioContext?.close(); } catch { /* Ignore cleanup errors. */ }
+      }
       setError(caught.message || 'No se pudo generar el video.');
       setStatus('');
     } finally {
@@ -217,7 +352,10 @@ function App() {
     }
   }
 
-  const lines = scriptLines(script);
+  const { linesByShot, errors: scriptErrors } = parseScript(script, count);
+  const lineCount = linesByShot.reduce((total, lines) => total + lines.length, 0);
+  const scriptIsValid = Boolean(script.trim()) && scriptErrors.length === 0;
+  const shotCounts = linesByShot.map((lines, index) => `Toma ${index + 1}: ${lines.length}`).join(' · ');
 
   const box = { background: '#1b1a21', border: '1px solid #33313d', borderRadius: 12, padding: 16, marginBottom: 16 };
   const btn = { background: '#ffd45c', color: '#111014', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 700, cursor: 'pointer' };
@@ -226,7 +364,7 @@ function App() {
     <main style={{ maxWidth: 760, margin: '0 auto', padding: 20, color: '#fff', background: '#111014', minHeight: '100vh', fontFamily: 'system-ui, sans-serif' }}>
       <h1 style={{ marginTop: 0 }}>La Pauta VideoShot</h1>
       <p style={{ color: '#b9b6c4' }}>
-        Sube una foto por toma, escribe el guion y genera un video de {SECONDS} segundos por toma con voces integradas.
+        Sube una foto por toma, escribe el guion y genera un video de al menos {MIN_SHOT_SECONDS} segundos por toma con voces integradas.
       </p>
 
       <section style={box}>
@@ -240,7 +378,7 @@ function App() {
               onClick={() => updateCount(n)}
               style={{ ...btn, background: n === count ? '#ffd45c' : '#33313d', color: n === count ? '#111014' : '#fff' }}
             >
-              {n} tomas ({n * SECONDS}s)
+              {n} tomas (mín. {n * MIN_SHOT_SECONDS}s)
             </button>
           ))}
         </div>
@@ -274,19 +412,24 @@ function App() {
       <section style={box}>
         <strong>Guion</strong>
         <p style={{ color: '#b9b6c4', margin: '6px 0' }}>
-          Una línea por toma. Personajes: RUBEN, LUISA, ALVARO, PLATANO.
+          Escribe varias líneas por toma. Usa encabezados TOMA 1, TOMA 2, etc.; sin encabezados, las líneas se reparten entre las tomas. Personajes: RUBEN, LUISA, ALVARO, PLATANO.
         </p>
         <textarea
           value={script}
           disabled={busy}
           onChange={(event) => updateScript(event.target.value)}
-          rows={Math.max(5, count + 2)}
-          placeholder={'RUBEN: Hola, bienvenidos.\nLUISA: Hoy vamos a probar algo nuevo.\nALVARO: Empecemos.'}
+          rows={Math.max(7, count + 2)}
+          placeholder={'TOMA 1\nRUBEN: Hola, bienvenidos.\nLUISA: Hoy vamos a probar algo nuevo.\nTOMA 2\nALVARO: Empecemos.'}
           style={{ width: '100%', boxSizing: 'border-box', background: '#111014', color: '#fff', border: '1px solid #33313d', borderRadius: 8, padding: 10, fontFamily: 'inherit', fontSize: 15 }}
         />
-        <div style={{ color: lines.length === count ? '#83d67a' : '#b9b6c4', marginTop: 6 }}>
-          {lines.length} de {count} líneas válidas
+        <div style={{ color: scriptIsValid ? '#83d67a' : '#b9b6c4', marginTop: 6 }}>
+          {lineCount} líneas válidas · {shotCounts}
         </div>
+        {scriptErrors.length > 0 && script.trim() && (
+          <div style={{ color: '#ff9a42', marginTop: 6 }}>
+            {scriptErrors.slice(0, 3).join(' ')}{scriptErrors.length > 3 ? ` Y ${scriptErrors.length - 3} error(es) más.` : ''}
+          </div>
+        )}
       </section>
 
       <button type="button" onClick={createVideo} disabled={busy} style={{ ...btn, opacity: busy ? 0.6 : 1, width: '100%', fontSize: 16 }}>
