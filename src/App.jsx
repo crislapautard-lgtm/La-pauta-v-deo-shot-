@@ -9,7 +9,7 @@ const VOICES = {
   PLATANO: { voice: 'Miguel', color: '#ffd45c' },
 };
 
-const emptyShots = (count) => Array.from({ length: count }, (_, i) => ({ id: i + 1, image: null, preview: '', script: '' }));
+const emptyShots = (count) => Array.from({ length: count }, (_, i) => ({ id: i + 1, image: null, preview: '' }));
 
 function scriptLines(script) {
   const regex = /^\s*(?:TOMA\s*\d+\s*)?\[?\s*(RUB[EÉ]N|LU[IÍ]SA|[ÁA]LVARO|PL[AÁ]TANO)\s*\]?\s*:\s*(.+)$/gim;
@@ -55,17 +55,6 @@ function App() {
 
   function updateScript(value) {
     setScript(value);
-    const entries = value.split(/\r?\n/);
-    setShots((old) => old.map((shot, index) => ({ ...shot, script: entries[index] || '' })));
-    clearVideo();
-  }
-
-  function updateShotScript(index, value) {
-    setShots((old) => {
-      const next = old.map((shot, i) => i === index ? { ...shot, script: value } : shot);
-      setScript(next.map((shot) => shot.script).join('\n'));
-      return next;
-    });
     clearVideo();
   }
 
@@ -201,7 +190,7 @@ function App() {
         });
         URL.revokeObjectURL(mp3Url);
 
-        await new Promise((resolve) => window.setTimeout(resolve, Math.max(0, (SECONDS * 1000) - (performance.now() - shotStart)));
+        await new Promise((resolve) => window.setTimeout(resolve, Math.max(0, (SECONDS * 1000) - (performance.now() - shotStart))));
       }
 
       if (recorder.state === 'recording') recorder.stop();
@@ -229,3 +218,101 @@ function App() {
   }
 
   const lines = scriptLines(script);
+
+  const box = { background: '#1b1a21', border: '1px solid #33313d', borderRadius: 12, padding: 16, marginBottom: 16 };
+  const btn = { background: '#ffd45c', color: '#111014', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 700, cursor: 'pointer' };
+
+  return (
+    <main style={{ maxWidth: 760, margin: '0 auto', padding: 20, color: '#fff', background: '#111014', minHeight: '100vh', fontFamily: 'system-ui, sans-serif' }}>
+      <h1 style={{ marginTop: 0 }}>La Pauta VideoShot</h1>
+      <p style={{ color: '#b9b6c4' }}>
+        Sube una foto por toma, escribe el guion y genera un video de {SECONDS} segundos por toma con voces integradas.
+      </p>
+
+      <section style={box}>
+        <strong>Número de tomas</strong>
+        <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+          {ALLOWED_COUNTS.map((n) => (
+            <button
+              key={n}
+              type="button"
+              disabled={busy}
+              onClick={() => updateCount(n)}
+              style={{ ...btn, background: n === count ? '#ffd45c' : '#33313d', color: n === count ? '#111014' : '#fff' }}
+            >
+              {n} tomas ({n * SECONDS}s)
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section style={box}>
+        <strong>Fotos</strong>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12, marginTop: 10 }}>
+          {shots.map((shot, index) => (
+            <label key={shot.id} style={{ display: 'block', background: '#25232d', borderRadius: 10, padding: 10, cursor: 'pointer' }}>
+              <div style={{ marginBottom: 6, fontWeight: 700 }}>Toma {shot.id}</div>
+              {shot.preview ? (
+                <img src={shot.preview} alt={`Toma ${shot.id}`} style={{ width: '100%', height: 120, objectFit: 'cover', borderRadius: 8 }} />
+              ) : (
+                <div style={{ height: 120, display: 'grid', placeItems: 'center', border: '2px dashed #4a4757', borderRadius: 8, color: '#8b879a' }}>
+                  Elegir foto
+                </div>
+              )}
+              <input
+                type="file"
+                accept="image/*"
+                disabled={busy}
+                style={{ display: 'none' }}
+                onChange={(event) => { setImage(index, event.target.files?.[0]); event.target.value = ''; }}
+              />
+            </label>
+          ))}
+        </div>
+      </section>
+
+      <section style={box}>
+        <strong>Guion</strong>
+        <p style={{ color: '#b9b6c4', margin: '6px 0' }}>
+          Una línea por toma. Personajes: RUBEN, LUISA, ALVARO, PLATANO.
+        </p>
+        <textarea
+          value={script}
+          disabled={busy}
+          onChange={(event) => updateScript(event.target.value)}
+          rows={Math.max(5, count + 2)}
+          placeholder={'RUBEN: Hola, bienvenidos.\nLUISA: Hoy vamos a probar algo nuevo.\nALVARO: Empecemos.'}
+          style={{ width: '100%', boxSizing: 'border-box', background: '#111014', color: '#fff', border: '1px solid #33313d', borderRadius: 8, padding: 10, fontFamily: 'inherit', fontSize: 15 }}
+        />
+        <div style={{ color: lines.length === count ? '#83d67a' : '#b9b6c4', marginTop: 6 }}>
+          {lines.length} de {count} líneas válidas
+        </div>
+      </section>
+
+      <button type="button" onClick={createVideo} disabled={busy} style={{ ...btn, opacity: busy ? 0.6 : 1, width: '100%', fontSize: 16 }}>
+        {busy ? 'Generando…' : 'Generar video'}
+      </button>
+
+      {status && <p style={{ color: '#83d67a' }}>{status}</p>}
+      {error && <p style={{ color: '#ff6f9c' }}>{error}</p>}
+
+      <canvas
+        ref={canvasRef}
+        width={1280}
+        height={720}
+        style={{ width: '100%', borderRadius: 12, marginTop: 16, background: '#000', display: busy ? 'block' : 'none' }}
+      />
+
+      {videoUrl && (
+        <section style={{ ...box, marginTop: 16 }}>
+          <video src={videoUrl} controls style={{ width: '100%', borderRadius: 8 }} />
+          <a href={videoUrl} download="la-pauta-videoshot.webm" style={{ ...btn, display: 'inline-block', marginTop: 12, textDecoration: 'none' }}>
+            Descargar video
+          </a>
+        </section>
+      )}
+    </main>
+  );
+}
+
+export default App;
