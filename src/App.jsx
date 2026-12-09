@@ -617,6 +617,12 @@ function App() {
   const [audioUrl, setAudioUrl] = useState('');
   const [productionData, setProductionData] = useState(null);
   const [packBusy, setPackBusy] = useState(false);
+  const [viggleWorkerUrl, setViggleWorkerUrl] = useState('');
+  const [viggleAccessToken, setViggleAccessToken] = useState('');
+  const [viggleMotionFile, setViggleMotionFile] = useState(null);
+  const [viggleBusy, setViggleBusy] = useState(false);
+  const [viggleProgress, setViggleProgress] = useState('');
+  const [viggleResults, setViggleResults] = useState([]);
   const [videoExtension, setVideoExtension] = useState('webm');
   const canvasRef = useRef(null);
 
@@ -817,6 +823,49 @@ function App() {
     } finally {
       setPackBusy(false);
     }
+  }
+
+  async function animateWithViggle() {
+    if (!productionData || viggleBusy) return;
+    const base = viggleWorkerUrl.trim().replace(/\\/$/, '');
+    if (!/^https:\\/\\//i.test(base)) { setError('Pega primero la URL HTTPS de tu Worker de Cloudflare.'); return; }
+    if (!viggleAccessToken.trim()) { setError('Escribe el token privado que configuraste en Cloudflare.'); return; }
+    if (!viggleMotionFile) { setError('Selecciona un video de movimiento (MP4, MOV o WebM).'); return; }
+    const speakers = [...new Set(productionData.plan.flatMap((shot) => shot.items.map((item) => item.voice)))];
+    const missing = speakers.find((name) => !productionData.characterPhotos[name]?.file);
+    if (missing) { setError('Falta la foto del personaje ' + missing + '.'); return; }
+    setViggleBusy(true); setViggleResults([]); setError('');
+    const results = [];
+    try {
+      for (let index = 0; index < speakers.length; index += 1) {
+        const name = speakers[index];
+        setViggleProgress('Enviando personaje ' + (index + 1) + ' de ' + speakers.length + ': ' + name + '…');
+        const form = new FormData();
+        form.append('image', productionData.characterPhotos[name].file, productionData.characterPhotos[name].file.name || (name + '.png'));
+        form.append('motion_video', viggleMotionFile, viggleMotionFile.name || 'movimiento.mp4');
+        const submitted = await fetch(base + '/api/renders', { method: 'POST', headers: { 'X-Worker-Token': viggleAccessToken.trim() }, body: form });
+        const created = await submitted.json().catch(() => ({}));
+        if (!submitted.ok || !created.id) throw new Error(created.error || ('Viggle no aceptó el personaje ' + name + '. HTTP ' + submitted.status));
+        let completed = null;
+        for (let attempt = 0; attempt < 120; attempt += 1) {
+          setViggleProgress('Viggle está animando ' + name + '… espera ' + Math.round(attempt * 5 / 60) + ' min.');
+          await new Promise((resolve) => window.setTimeout(resolve, 5000));
+          const checked = await fetch(base + '/api/videos/' + encodeURIComponent(created.id), { headers: { 'X-Worker-Token': viggleAccessToken.trim() } });
+          const status = await checked.json().catch(() => ({}));
+          if (!checked.ok) throw new Error(status.error || ('No se pudo consultar el render ' + created.id));
+          if (status.status === 'ready' && status.video_url) { completed = status; break; }
+          if (status.status === 'failed' || status.status === 'cancelled') throw new Error('Viggle falló con ' + name + ': ' + (typeof status.error === 'string' ? status.error : JSON.stringify(status.error || status)));
+        }
+        if (!completed) throw new Error('Se agotó el tiempo esperando el video de ' + name + '. Render ID: ' + created.id);
+        results.push({ name, id: created.id, url: completed.video_url });
+        setViggleResults([...results]);
+      }
+      setViggleProgress('¡Listo! Viggle generó ' + results.length + ' clips. Descárgalos desde los enlaces.');
+      setStatus('Animación IA terminada: ' + results.length + ' personajes procesados por Viggle.');
+    } catch (caught) {
+      setError('No se completó la animación: ' + errText(caught));
+      setViggleProgress('El proceso se detuvo. Los clips terminados siguen disponibles abajo.');
+    } finally { setViggleBusy(false); }
   }
 
   async function createVideo() {
@@ -1364,8 +1413,28 @@ function App() {
             <div style={{ marginTop: 18, padding: 14, borderRadius: 14, background: 'rgba(75,145,255,.10)', border: '1px solid rgba(120,170,255,.28)' }}>
               <strong>Animación corporal con Viggle AI</strong>
               <p style={{ color: '#d2d0da', margin: '7px 0 12px', lineHeight: 1.5 }}>
-                Para conseguir brazos, piernas, caminata y gestos más naturales, usa Viggle Mix: combina la foto del personaje con un video que tenga el movimiento que quieres copiar. Es una herramienta externa; esta app prepara tus fotos y audios, pero no envía archivos ni genera en Viggle automáticamente.
+                Envía las fotos de tus personajes y un video de movimiento directamente a la API oficial de Viggle desde esta app. Necesitas configurar una vez un Worker privado de Cloudflare y una clave API de Viggle.
               </p>
+              <div style={{ margin: '12px 0', padding: 14, borderRadius: 12, background: 'rgba(0,0,0,.24)', border: '1px solid rgba(120,170,255,.28)' }}>
+                <strong>Generación automática con Viggle</strong>
+                <p style={{ color: '#d2d0da', fontSize: 13 }}>Pega la dirección del Worker y el token privado que configuraste en Cloudflare. Luego elige un video de referencia con los movimientos que quieres copiar.</p>
+                <input value={viggleWorkerUrl} onChange={(event) => setViggleWorkerUrl(event.target.value)} placeholder="https://tu-worker.tuusuario.workers.dev" disabled={viggleBusy} style={{ width: '100%', boxSizing: 'border-box', margin: '6px 0', padding: 11, borderRadius: 9, background: '#111014', color: '#fff', border: '1px solid #555' }} />
+                <input type="password" value={viggleAccessToken} onChange={(event) => setViggleAccessToken(event.target.value)} placeholder="Token privado del Worker" disabled={viggleBusy} style={{ width: '100%', boxSizing: 'border-box', margin: '6px 0', padding: 11, borderRadius: 9, background: '#111014', color: '#fff', border: '1px solid #555' }} />
+                <label style={{ display: 'block', padding: 12, margin: '8px 0', cursor: viggleBusy ? 'wait' : 'pointer', color: '#fff', background: '#30394b', borderRadius: 10 }}>
+                  🎞️ Elegir video con el movimiento de brazos, piernas o caminata
+                  <input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" disabled={viggleBusy} onChange={(event) => setViggleMotionFile(event.target.files?.[0] || null)} style={{ display: 'block', marginTop: 8, width: '100%' }} />
+                </label>
+                {viggleMotionFile && <p style={{ color: '#9fe6c5', fontSize: 12 }}>Video seleccionado: {viggleMotionFile.name}</p>}
+                <button type="button" disabled={viggleBusy} onClick={animateWithViggle} style={{ ...btn, width: '100%', background: 'linear-gradient(135deg,#a7f0d0,#56c99b)', color: '#10251e', opacity: viggleBusy ? .6 : 1 }}>
+                  {viggleBusy ? 'Animando personajes…' : '🚀 Animar personajes con Viggle'}
+                </button>
+                {viggleProgress && <p style={{ color: '#9fe6c5', fontSize: 13 }}>{viggleProgress}</p>}
+                {viggleResults.map((result) => <div key={result.id} style={{ marginTop: 8, padding: 10, borderRadius: 9, background: '#171c25' }}>
+                  <strong>{result.name}</strong> — <a href={result.url} target="_blank" rel="noreferrer" style={{ color: '#8fc4ff' }}>Ver / descargar MP4</a>
+                </div>)}
+                <p style={{ color: '#aaa6b5', fontSize: 11, lineHeight: 1.4 }}>Cada personaje genera un render independiente usando el mismo video de movimiento. Viggle cobra por segundo de salida y personaje; consulta el saldo antes de iniciar.</p>
+                <a href="https://github.com/crislapautard-lgtm/La-pauta-v-deo-shot-/blob/main/VIGGLE_SETUP.md" target="_blank" rel="noreferrer" style={{ color: '#9ecbff', fontSize: 13 }}>Ver guía para conectar Cloudflare y Viggle</a>
+              </div>
               <button type="button" disabled={packBusy} onClick={exportAiProductionPack} style={{ ...btn, display: 'inline-block', background: 'linear-gradient(135deg,#a8d7ff,#78aaff)', opacity: packBusy ? .65 : 1 }}>
                 {packBusy ? 'Preparando paquete…' : 'Descargar fotos y audios para Viggle (ZIP)'}
               </button>
