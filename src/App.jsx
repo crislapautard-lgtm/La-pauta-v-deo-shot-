@@ -179,7 +179,7 @@ export default function App() {
           const item = isSpeaking ? current : previous;
           const elapsedLine = item ? Math.max(0, local - item.start) : 0;
           const level = isSpeaking ? sampleEnvelope(item.env, elapsedLine, item.rate) : 0;
-          const emotion = isSpeaking ? actingForTurn(item.text, true) : (previous && previous.voice !== name ? 'listen' : 'listen');
+          const emotion = isSpeaking ? actingForTurn(item.text, true) : (previous && previous.voice !== name ? actingForTurn(previous.text, false) : 'listen');
           drawPortrait(stage, photo, faceData[name]?.face, box, { time: local, speech: level, emotion, isSpeaking });
           stage.fillStyle = COLORS[names.indexOf(name) % COLORS.length];
           stage.font = `800 ${Math.round(width * 0.035)}px system-ui, sans-serif`;
