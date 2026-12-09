@@ -291,7 +291,7 @@ async function loadCharacterVision() {
     visionPromise = (async () => {
       const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm');
       const files = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-      const [face, pose] = await Promise.all([
+      const [face, pose, segmenter] = await Promise.all([
         vision.FaceLandmarker.createFromOptions(files, {
           baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task' },
           runningMode: 'IMAGE',
@@ -303,14 +303,47 @@ async function loadCharacterVision() {
           runningMode: 'IMAGE',
           numPoses: 1,
         }),
+        vision.ImageSegmenter.createFromOptions(files, {
+          baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite' },
+          runningMode: 'IMAGE',
+          outputCategoryMask: true,
+          outputConfidenceMasks: false,
+        }),
       ]);
-      return { face, pose };
+      return { face, pose, segmenter };
     })().catch((error) => {
       visionPromise = null;
       throw error;
     });
   }
   return visionPromise;
+}
+
+// Separa el personaje del fondo y conserva las dimensiones para alinear la pose.
+function makeForegroundLayer(image, segmenter) {
+  const result = segmenter.segment(image);
+  const mask = result.categoryMask;
+  if (!mask) throw new Error('El modelo no devolvió una máscara de personaje.');
+  const labels = mask.getAsUint8Array();
+  const maskWidth = mask.width;
+  const maskHeight = mask.height;
+  const canvas = document.createElement('canvas');
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(image, 0, 0);
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  for (let y = 0; y < canvas.height; y += 1) {
+    const my = Math.min(maskHeight - 1, Math.floor((y / canvas.height) * maskHeight));
+    for (let x = 0; x < canvas.width; x += 1) {
+      const mx = Math.min(maskWidth - 1, Math.floor((x / canvas.width) * maskWidth));
+      const label = labels[my * maskWidth + mx];
+      pixels.data[(y * canvas.width + x) * 4 + 3] = label === 0 ? 0 : 255;
+    }
+  }
+  ctx.putImageData(pixels, 0, 0);
+  result.close?.();
+  return canvas;
 }
 
 function projectTrackedPoint(point, image, w, h, zoom, dx, dy, anchorY) {
@@ -1025,6 +1058,21 @@ function App() {
         console.warn('El análisis de personajes no estuvo disponible; se usará el movimiento suave de cámara.', visionError);
       }
 
+      // Recorte automático del personaje: si falla en una foto, se conserva esa foto.
+      const characterLayers = {};
+      if (vision?.segmenter) {
+        for (const [name, image] of Object.entries(characterImages)) {
+          try {
+            characterLayers[name] = makeForegroundLayer(image, vision.segmenter);
+          } catch (segmentationError) {
+            console.warn('No se pudo separar el fondo de ' + name + '; se usará la foto original.', segmentationError);
+            characterLayers[name] = image;
+          }
+        }
+      } else {
+        Object.assign(characterLayers, characterImages);
+      }
+
       const canvas = canvasRef.current;
       const w = canvas.width;
       const h = canvas.height;
@@ -1076,7 +1124,7 @@ function App() {
         // toma queda como fondo cuando no hay diálogo activo.
         // No deformamos la imagen ni pintamos una boca artificial encima:
         // eso causaba caras y extremidades retorcidas.
-        const image = (cur && characterImages[cur.voice]) ? characterImages[cur.voice] : sceneImage;
+        const image = (cur && characterLayers[cur.voice]) ? characterLayers[cur.voice] : sceneImage;
         const faceTrack = cur ? characterTracking[cur.voice] : null;
         const anchorY = vertical ? 0.34 : 0.42;
         const speaking = Boolean(cur);
