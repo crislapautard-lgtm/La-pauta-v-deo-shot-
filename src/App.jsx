@@ -49,7 +49,7 @@ const CHARACTERS = {
   },
 };
 
-const DIALOGUE = /^\\s*\\[?\\s*([\\p{L}][\\p{L}0-9 _-]{0,29})\\s*\\]?\\s*:\\s*(.+)$/iu;
+const DIALOGUE = /^\s*\[?\s*([\p{L}][\p{L}0-9 _-]{0,29})\s*\]?\s*:\s*(.+)$/iu;
 const HEADER = /^\s*TOMA\s*(\d+)\s*:?\s*$/i;
 
 const normalizeName = (name) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
