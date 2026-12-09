@@ -1270,6 +1270,21 @@ function App() {
       </section>
 
       <section style={box}>
+        <strong>Preparación y movimiento automático</strong>
+        <p style={{ color: '#d2d0da', margin: '7px 0', lineHeight: 1.55 }}>
+          Al generar, la página intenta separar cada personaje del fondo, detectar cara y articulaciones y aplicar gestos según el diálogo. Para mover brazos y piernas, usa una foto donde se vea el personaje completo, de frente o en tres cuartos, con los brazos y las piernas separados del cuerpo y sin otros personajes tapándolo.
+        </p>
+        <p style={{ color: '#ffcf82', margin: '7px 0 0', fontSize: 13, lineHeight: 1.5 }}>
+          Si una parte está tapada o fuera de la foto, el motor no puede reconstruirla de forma realista sin un modelo generativo pesado. En ese caso conservará la imagen o limitará el movimiento para evitar deformaciones fuertes. La animación actual es 2D/2.5D y funciona localmente en el navegador.
+        </p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+          {['Hablar y mover la boca', 'Parpadear', 'Saludar', 'Gestos al preguntar', 'Énfasis y risa', 'Ciclo de caminata básico'].map((item) => (
+            <span key={item} style={{ padding: '6px 9px', borderRadius: 999, background: 'rgba(255,255,255,.07)', color: '#e9e6ef', fontSize: 12 }}>{item}</span>
+          ))}
+        </div>
+      </section>
+
+      <section style={box}>
         <strong>Guion</strong>
         <p style={{ color: '#b9b6c4', margin: '6px 0' }}>
           Escribe varias líneas por toma. Usa encabezados TOMA 1, TOMA 2, etc.; sin encabezados, las líneas se reparten entre las tomas. Personajes: escribe el nombre que creaste, seguido de dos puntos.
