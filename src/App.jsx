@@ -326,6 +326,107 @@ function projectTrackedPoint(point, image, w, h, zoom, dx, dy, anchorY) {
 }
 
 
+
+function drawWarpedCharacter(ctx, image, w, h, t, tracking, zoom, dx, dy, anchorY) {
+  const pose = tracking?.pose;
+  if (!pose || pose.length < 29) {
+    drawCover(ctx, image, w, h, zoom, dx, dy, 0, anchorY);
+    return false;
+  }
+  const base = Math.max(w / image.width, h / image.height);
+  const iw = image.width * base;
+  const ih = image.height * base;
+  const ax = w / 2;
+  const ay = h * anchorY;
+  const map = (x, y) => ({
+    x: ax + dx + zoom * ((w - iw) / 2 - ax + x * iw),
+    y: ay + dy + zoom * ((h - ih) / 2 - ay + y * ih),
+  });
+
+  // Desplazamientos de articulaciones: se deforman píxeles de la foto original.
+  // No se dibujan brazos, piernas ni cuerpos nuevos.
+  const phase = t * 4.4;
+  const stride = Math.sin(phase);
+  const joints = [
+    { i: 13, x: 0, y: Math.sin(phase + 0.4) * h * 0.012, r: 0.16 },
+    { i: 15, x: Math.sin(phase + 0.8) * w * 0.025, y: Math.cos(phase) * h * 0.018, r: 0.13 },
+    { i: 14, x: 0, y: Math.sin(phase + Math.PI) * h * 0.012, r: 0.16 },
+    { i: 16, x: Math.sin(phase + Math.PI + 0.8) * w * 0.025, y: Math.cos(phase + Math.PI) * h * 0.018, r: 0.13 },
+    { i: 25, x: Math.sin(phase + Math.PI) * w * 0.018, y: Math.max(0, stride) * h * 0.025, r: 0.18 },
+    { i: 27, x: Math.sin(phase + Math.PI) * w * 0.035, y: Math.max(0, stride) * h * 0.045, r: 0.15 },
+    { i: 26, x: Math.sin(phase) * w * 0.018, y: Math.max(0, -stride) * h * 0.025, r: 0.18 },
+    { i: 28, x: Math.sin(phase) * w * 0.035, y: Math.max(0, -stride) * h * 0.045, r: 0.15 },
+    { i: 11, x: Math.sin(phase) * w * 0.006, y: Math.sin(phase * 0.5) * h * 0.008, r: 0.28 },
+    { i: 12, x: Math.sin(phase) * w * 0.006, y: Math.sin(phase * 0.5) * h * 0.008, r: 0.28 },
+  ].filter((joint) => pose[joint.i] && pose[joint.i].visibility > 0.25);
+
+  const cols = 9;
+  const rows = 13;
+  const points = [];
+  for (let y = 0; y <= rows; y += 1) {
+    for (let x = 0; x <= cols; x += 1) {
+      const sx = (x / cols) * image.width;
+      const sy = (y / rows) * image.height;
+      const nx = sx / image.width;
+      const ny = sy / image.height;
+      let moveX = 0;
+      let moveY = 0;
+      let totalWeight = 0;
+      joints.forEach((joint) => {
+        const landmark = pose[joint.i];
+        const ddx = (nx - landmark.x) * iw;
+        const ddy = (ny - landmark.y) * ih;
+        const radius = Math.max(w, h) * joint.r;
+        const weight = Math.exp(-(ddx * ddx + ddy * ddy) / (2 * radius * radius));
+        moveX += joint.x * weight;
+        moveY += joint.y * weight;
+        totalWeight += weight;
+      });
+      const damp = Math.min(1, totalWeight);
+      const dest = map(nx, ny);
+      points.push({ sx, sy, dx: dest.x + moveX * damp, dy: dest.y + moveY * damp });
+    }
+  }
+
+  const triangle = (a, b, c) => {
+    const x0 = a.sx, y0 = a.sy, x1 = b.sx, y1 = b.sy, x2 = c.sx, y2 = c.sy;
+    const X0 = a.dx, Y0 = a.dy, X1 = b.dx, Y1 = b.dy, X2 = c.dx, Y2 = c.dy;
+    const det = x0 * (y1 - y2) + x1 * (y2 - y0) + x2 * (y0 - y1);
+    if (Math.abs(det) < 0.001) return;
+    const aa = (X0 * (y1-y2) + X1 * (y2-y0) + X2 * (y0-y1)) / det;
+    const cc = (X0 * (x2-x1) + X1 * (x0-x2) + X2 * (x1-x0)) / det;
+    const ee = (X0 * (x1*y2-x2*y1) + X1 * (x2*y0-x0*y2) + X2 * (x0*y1-x1*y0)) / det;
+    const bb = (Y0 * (y1-y2) + Y1 * (y2-y0) + Y2 * (y0-y1)) / det;
+    const dd = (Y0 * (x2-x1) + Y1 * (x0-x2) + Y2 * (x1-x0)) / det;
+    const ff = (Y0 * (x1*y2-x2*y1) + Y1 * (x2*y0-x0*y2) + Y2 * (x0*y1-x1*y0)) / det;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(X0, Y0);
+    ctx.lineTo(X1, Y1);
+    ctx.lineTo(X2, Y2);
+    ctx.closePath();
+    ctx.clip();
+    ctx.setTransform(aa, bb, cc, dd, ee, ff);
+    ctx.drawImage(image, 0, 0);
+    ctx.restore();
+  };
+
+  ctx.save();
+  ctx.globalAlpha = 1;
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < cols; x += 1) {
+      const a = points[y * (cols + 1) + x];
+      const b = points[y * (cols + 1) + x + 1];
+      const c = points[(y + 1) * (cols + 1) + x];
+      const d = points[(y + 1) * (cols + 1) + x + 1];
+      triangle(a, b, c);
+      triangle(b, d, c);
+    }
+  }
+  ctx.restore();
+  return true;
+}
+
 function drawCharacterMotion(ctx, image, w, h, t, talk, vertical, tracking, zoom, dx, dy, anchorY) {
   const face = tracking?.face;
   if (!face) return;
@@ -609,7 +710,7 @@ function App() {
         shotCtx.fillStyle = '#000';
         shotCtx.fillRect(0, 0, w, h);
         // Se anima la fotografía original seleccionada para el personaje que habla.
-        drawCover(shotCtx, image, w, h, zoom, swayX, swayY, Math.sin(t * 0.55 + index) * 0.0015, anchorY);
+        if (cur && characterImages[cur.voice] && characterTrack?.pose) drawWarpedCharacter(shotCtx, image, w, h, local - cur.start, characterTrack, zoom, swayX, swayY, anchorY); else drawCover(shotCtx, image, w, h, zoom, swayX, swayY, Math.sin(t * 0.55 + index) * 0.0015, anchorY);
         if (cur) drawCharacterMotion(shotCtx, image, w, h, local - cur.start, talk, vertical, characterTrack, zoom, swayX, swayY, anchorY);
       };
 
