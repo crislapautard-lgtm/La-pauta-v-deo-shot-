@@ -733,10 +733,12 @@ function App() {
           const at = Math.floor((local - cur.start) * cur.rate * 60);
           talk = cur.env[Math.min(cur.env.length - 1, Math.max(0, at))] || 0;
         }
-        // El nombre escrito en el guion decide qué foto y qué voz aparecen.
-        // Nunca se dibuja un personaje artificial encima de las imágenes del usuario.
-        const image = (cur && characterImages[cur.voice]) || sceneImage;
-        const characterTrack = (cur && characterImages[cur.voice] && characterTracking[cur.voice]) || tracking[index];
+        // Cada toma conserva su propia fotografía: evita que la foto del
+        // personaje que habla sustituya todas las escenas y deje el video fijo.
+        // La voz sigue asociada al nombre del guion; la pose se detecta en la
+        // imagen de la toma para animar el contenido visual correcto.
+        const image = sceneImage;
+        const characterTrack = tracking[index];
         const anchorY = vertical ? 0.30 : 0.40;
         const speaking = Boolean(cur);
         const beat = Math.sin(t * (speaking ? 4.2 : 2.0) + index * 1.7);
@@ -747,7 +749,8 @@ function App() {
         shotCtx.fillStyle = '#000';
         shotCtx.fillRect(0, 0, w, h);
         // Se anima la fotografía original seleccionada para el personaje que habla.
-        if (cur && characterImages[cur.voice] && characterTrack?.pose) drawWarpedCharacter(shotCtx, image, w, h, local - cur.start, characterTrack, zoom, swayX, swayY, anchorY); else drawCover(shotCtx, image, w, h, zoom, swayX, swayY, Math.sin(t * 0.55 + index) * 0.0015, anchorY);
+        if (characterTrack?.pose) drawWarpedCharacter(shotCtx, image, w, h, local, characterTrack, zoom, swayX, swayY, anchorY);
+        else drawCover(shotCtx, image, w, h, zoom, swayX, swayY, Math.sin(t * 0.55 + index) * 0.0015, anchorY);
         if (cur) drawCharacterMotion(shotCtx, image, w, h, local - cur.start, talk, vertical, characterTrack, zoom, swayX, swayY, anchorY);
       };
 
