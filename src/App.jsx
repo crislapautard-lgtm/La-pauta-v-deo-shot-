@@ -75,6 +75,31 @@ function imageFromFile(file) {
   });
 }
 
+function videoFromFile(file) {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    const objectUrl = URL.createObjectURL(file);
+    video.src = objectUrl;
+    video.__objectUrl = objectUrl;
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.onloadedmetadata = () => resolve(video);
+    video.onerror = () => reject(new Error(`No se pudo abrir el video de movimiento: ${file.name}.`));
+    video.load();
+  });
+}
+
+function drawVideoCover(ctx, video, width, height) {
+  if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return false;
+  const scale = Math.max(width / video.videoWidth, height / video.videoHeight);
+  const drawWidth = video.videoWidth * scale;
+  const drawHeight = video.videoHeight * scale;
+  ctx.drawImage(video, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+  return true;
+}
+
 export default function App() {
   const [format, setFormat] = useState('9:16');
   const [count, setCount] = useState(2);
@@ -114,6 +139,7 @@ export default function App() {
     let stream;
     let raf;
     let recorder;
+    let motionVideos = [];
     try {
       audioContext = new (window.AudioContext || window.webkitAudioContext)();
       await audioContext.resume();
@@ -122,6 +148,7 @@ export default function App() {
       const photos = {};
       for (const person of characters) if (person.file) photos[normalize(person.name.trim())] = await imageFromFile(person.file);
       const shotImages = await Promise.all(shots.slice(0, count).map((file, index) => file ? imageFromFile(file) : Promise.resolve(photos[parsed.shots[index][0].voice])));
+      motionVideos = await Promise.all(motionShots.slice(0, count).map((file) => file ? videoFromFile(file) : Promise.resolve(null)));
       const itemsByShot = [];
       for (let index = 0; index < count; index += 1) {
         let cursor = 0.25;
@@ -147,7 +174,12 @@ export default function App() {
       let vision = null;
       try {
         vision = await loadVision();
-        for (const [name, image] of Object.entries(photos)) {
+        const namesNeedingPortrait = new Set();
+        parsed.shots.forEach((shot, shotIndex) => {
+          if (!motionVideos[shotIndex]) shot.forEach((line) => namesNeedingPortrait.add(line.voice));
+        });
+        for (const name of namesNeedingPortrait) {
+          const image = photos[name];
           const detected = detectFaceAndPose(vision, image);
           if (!detected.face) throw new Error(`No pude detectar el rostro de ${name}. Usa una foto frontal y bien iluminada.`);
           if (!detected.pose || detected.pose.length < 29) throw new Error(`No pude detectar el cuerpo completo de ${name}. La foto debe mostrar cabeza, hombros, codos, manos, caderas, rodillas y pies.`);
@@ -168,6 +200,7 @@ export default function App() {
       const offscreen = document.createElement('canvas');
       offscreen.width = width; offscreen.height = height;
       const stage = offscreen.getContext('2d');
+      let activeMotionIndex = -1;
       const drawShot = (index, time) => {
         const plan = itemsByShot[index];
         const local = Math.max(0, time - plan.start);
@@ -175,6 +208,21 @@ export default function App() {
         const previous = [...plan.items].reverse().find((item) => item.end <= local);
         const activeName = current?.voice;
         stage.fillStyle = '#1c1720'; stage.fillRect(0, 0, width, height);
+        const motionVideo = motionVideos[index];
+        if (motionVideo) {
+          if (activeMotionIndex !== index) {
+            motionVideos.forEach((candidate) => candidate?.pause());
+            motionVideo.currentTime = 0;
+            motionVideo.play().catch(() => {});
+            activeMotionIndex = index;
+          }
+          if (!drawVideoCover(stage, motionVideo, width, height)) {
+            const bg = shotImages[index];
+            const scale = Math.max(width / bg.width, height / bg.height) * 1.15;
+            stage.drawImage(bg, (width - bg.width * scale) / 2, (height - bg.height * scale) / 2, bg.width * scale, bg.height * scale);
+          }
+          return;
+        }
         const bg = shotImages[index];
         stage.save(); stage.filter = 'blur(24px) brightness(.42) saturate(.8)';
         const bgScale = Math.max(width / bg.width, height / bg.height) * 1.15;
@@ -184,7 +232,7 @@ export default function App() {
         const portraitHeight = height * (people.length > 1 ? 0.68 : 0.76);
         people.forEach((name, personIndex) => {
           const photo = photos[name];
-          if (!photo) return;
+          if (!photo || !faceData[name]) return;
           const boxWidth = width * (people.length > 1 ? 0.48 : 0.78);
           const boxHeight = portraitHeight;
           const box = { x: people.length > 1 ? (personIndex === 0 ? width * 0.02 : width * 0.50) : width * 0.11, y: height * 0.06, width: boxWidth, height: boxHeight };
@@ -251,6 +299,7 @@ export default function App() {
       if (recorder.state === 'recording') recorder.stop();
       await done;
       stream.getTracks().forEach((track) => track.stop());
+      motionVideos.forEach((candidate) => { candidate?.pause(); if (candidate?.__objectUrl) URL.revokeObjectURL(candidate.__objectUrl); });
       await audioContext.close();
       setVideo(URL.createObjectURL(new Blob(chunks, { type: mime })));
       setStatus(`Video listo · ${count} tomas · ${Math.round(total)} s · ${ext.toUpperCase()}.`);
@@ -259,6 +308,7 @@ export default function App() {
       if (raf) cancelAnimationFrame(raf);
       if (recorder?.state === 'recording') recorder.stop();
       stream?.getTracks().forEach((track) => track.stop());
+      motionVideos.forEach((candidate) => { candidate?.pause(); if (candidate?.__objectUrl) URL.revokeObjectURL(candidate.__objectUrl); });
       if (audioContext && audioContext.state !== 'closed') await audioContext.close();
       setError(caught?.message || 'No se pudo crear el video.'); setStatus('');
     } finally { setBusy(false); }
@@ -272,6 +322,8 @@ export default function App() {
     <section style={panel}><b>Formato y tomas</b><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>{Object.keys(FORMATS).map((key) => <button key={key} style={{ ...button, background: format === key ? '#ffd45c' : '#33313d', color: format === key ? '#111' : '#fff' }} onClick={() => { setFormat(key); setVideo(''); }}>{key} {key === '9:16' ? 'vertical' : 'horizontal'}</button>)}{[2, 3, 6].map((number) => <button key={number} style={{ ...button, background: count === number ? '#ffd45c' : '#33313d', color: count === number ? '#111' : '#fff' }} onClick={() => { setCount(number); setShots((old) => Array.from({ length: number }, (_, i) => old[i] || null)); setVideo(''); }}>{number} tomas</button>)}</div></section>
     <section style={panel}><b>Personajes</b><p style={{ color: '#b9b6c4' }}>Cada nombre del guion necesita una fotografía. Usa una imagen nítida y con el rostro visible.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 }}>{characters.map((person, index) => <div key={index} style={{ padding: 12, background: '#211f2c', borderRadius: 14 }}><input value={person.name} disabled={busy} onChange={(event) => updateCharacter(index, { name: event.target.value })} placeholder="Nombre" style={{ width: '100%', boxSizing: 'border-box', padding: 9, background: '#111014', color: '#fff', border: '1px solid #494555', borderRadius: 8 }} /><label style={{ display: 'block', marginTop: 10, padding: 10, background: '#393247', borderRadius: 8, cursor: 'pointer' }}>📷 Elegir fotografía<input type="file" accept="image/*" disabled={busy} onChange={(event) => updateCharacter(index, { file: event.target.files?.[0] || null })} style={{ display: 'block', width: '100%', marginTop: 8 }} /></label>{person.file && <div style={{ color: '#83d67a', fontSize: 12, marginTop: 6 }}>{person.file.name}</div>}</div>)}</div><button style={{ ...button, marginTop: 12 }} disabled={busy} onClick={() => setCharacters((old) => [...old, { name: '', file: null }])}>+ Agregar personaje</button></section>
     <section style={panel}><b>Fotos de toma (opcionales)</b><p style={{ color: '#b9b6c4' }}>Si no cargas una foto de escena, se usa el primer personaje que habla en esa toma como fondo.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 10 }}>{Array.from({ length: count }, (_, index) => <label key={index} style={{ padding: 10, background: '#211f2c', borderRadius: 12 }}>Toma {index + 1}<input type="file" accept="image/*" disabled={busy} onChange={(event) => setShots((old) => old.map((file, i) => i === index ? event.target.files?.[0] || null : file))} style={{ display: 'block', width: '100%', marginTop: 8 }} /></label>)}</div></section>
+    <section style={panel}><b>Movimiento corporal con IA (Wan Animate)</b><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Para conseguir caminatas, gestos de brazos y actuación más natural, anima cada personaje con una imagen y un video guía. La demo pública de Wan usa GPU compartida gratuita con cola y cuota limitada. Cuando descargues el resultado, súbelo abajo en la toma correspondiente: esta página le añadirá las voces generadas y los subtítulos al video animado.</p><a href="https://huggingface.co/spaces/hugging-apps/wan2-2-animate-14b" target="_blank" rel="noreferrer" style={{ ...button, display: 'inline-block', textDecoration: 'none' }}>Abrir Wan Animate gratis ↗</a><p style={{ color: '#ffcf82', fontSize: 13 }}>No es ilimitado ni un motor alojado por esta página. Si la demo está en cola o sin cuota, habrá que esperar.</p></section>
+    <section style={panel}><b>Videos animados para cada toma</b><p style={{ color: '#b9b6c4' }}>Después de generar y descargar el movimiento en Wan, carga aquí el MP4 de cada toma. La página usará ese movimiento real como imagen de la escena y añadirá las voces y los subtítulos del guion. Si dejas una toma vacía, se usará el modo de imagen actual.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 10 }}>{Array.from({ length: count }, (_, index) => <label key={index} style={{ padding: 10, background: '#211f2c', borderRadius: 12 }}>Video animado · Toma {index + 1}<input type="file" accept="video/mp4,video/webm,video/quicktime" disabled={busy} onChange={(event) => { const file = event.target.files?.[0] || null; setMotionShots((old) => old.map((item, i) => i === index ? file : item)); setVideo(''); }} style={{ display: 'block', width: '100%', marginTop: 8 }} />{motionShots[index] && <span style={{ display: 'block', color: '#83d67a', fontSize: 12, marginTop: 6 }}>{motionShots[index].name}</span>}</label>)}</div></section>
     <section style={panel}><b>Guion</b><p style={{ color: '#b9b6c4' }}>Usa TOMA 1, TOMA 2… y escribe PERSONAJE: diálogo. Los nombres se crean aquí y deben coincidir con los de las tarjetas.</p><textarea value={script} disabled={busy} onChange={(event) => { setScript(event.target.value); setVideo(''); const found = [...new Set([...event.target.value.matchAll(/^\s*([\p{L}][\p{L}0-9 _-]{0,29})\s*:/gimu)].map((match) => normalize(match[1].trim())))]; setCharacters((old) => { const known = new Set(old.map((item) => normalize(item.name.trim()))); return [...old, ...found.filter((name) => !known.has(name)).map((name) => ({ name, file: null }))]; }); }} rows={9} style={{ width: '100%', boxSizing: 'border-box', padding: 14, color: '#fff', background: '#111014', border: '1px solid #33313d', borderRadius: 12, font: '15px system-ui' }} /><div style={{ color: parsed.error ? '#ff6f9c' : '#83d67a', marginTop: 8 }}>{parsed.error || `${parsed.shots.reduce((sum, shot) => sum + shot.length, 0)} líneas · ${speakers.join(', ')}`}</div></section>
     <section style={panel}><b>Qué puede animar esta versión</b><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>El motor sincroniza la boca con el audio, añade parpadeos y expresiones, y aplica movimiento procedural de postura, balanceo, gestos y desplazamiento. Para dirigir una acción sin que la voz la lea, agrega al final de la línea una indicación entre corchetes: [ACCIÓN: CAMINAR], [ACCIÓN: GIRARSE], [ACCIÓN: SALIR], [ACCIÓN: SALUDAR], [ACCIÓN: SEÑALAR] o [ACCIÓN: USAR TELÉFONO]. La foto original sigue siendo la base: esto no reconstruye un cuerpo 3D ni inventa partes ocultas, así que todavía no alcanza el realismo de la referencia.</p><p style={{ color: '#ffcf82' }}>La generación de voz usa el servicio Puter.js ya utilizado por el proyecto y requiere conexión a internet; no es una síntesis de voz local.</p></section>
     <button onClick={generate} disabled={busy} style={{ ...button, width: '100%', fontSize: 16, opacity: busy ? .65 : 1 }}>{busy ? 'Generando…' : 'Generar video'}</button>
