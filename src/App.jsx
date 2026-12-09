@@ -362,10 +362,10 @@ function projectTrackedPoint(point, image, w, h, zoom, dx, dy, anchorY) {
 
 function getActingStyle(text = '') {
   const value = String(text).toLowerCase();
-  if (/\\b(hola|buenos días|buenas|saluda|bienvenid|ven acá)\\b/.test(value)) return 'greeting';
+  if (/\b(hola|buenos días|buenas|saluda|bienvenid|ven acá)\b/.test(value)) return 'greeting';
   if (/jaja|jeje|ríe|riendo|😂|🤣/.test(value)) return 'laugh';
-  if (/\\?|¿|por qué|cómo|dónde|qué pasó/.test(value)) return 'question';
-  if (/\\b(no|basta|vete|mentira|cállate|escúchame|jamás)\\b|!/.test(value)) return 'emphatic';
+  if (/\?|¿|por qué|cómo|dónde|qué pasó/.test(value)) return 'question';
+  if (/\b(no|basta|vete|mentira|cállate|escúchame|jamás)\b|!/.test(value)) return 'emphatic';
   return 'talk';
 }
 
