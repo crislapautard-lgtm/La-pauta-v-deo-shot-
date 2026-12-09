@@ -828,44 +828,89 @@ function App() {
   async function animateWithViggle() {
     if (!productionData || viggleBusy) return;
     const base = viggleWorkerUrl.trim().replace(/\\/$/, '');
+    const token = viggleAccessToken.trim();
     if (!/^https:\\/\\//i.test(base)) { setError('Pega primero la URL HTTPS de tu Worker de Cloudflare.'); return; }
-    if (!viggleAccessToken.trim()) { setError('Escribe el token privado que configuraste en Cloudflare.'); return; }
+    if (!token) { setError('Escribe el token privado que configuraste en Cloudflare.'); return; }
     if (!viggleMotionFile) { setError('Selecciona un video de movimiento (MP4, MOV o WebM).'); return; }
     const speakers = [...new Set(productionData.plan.flatMap((shot) => shot.items.map((item) => item.voice)))];
     const missing = speakers.find((name) => !productionData.characterPhotos[name]?.file);
     if (missing) { setError('Falta la foto del personaje ' + missing + '.'); return; }
-    setViggleBusy(true); setViggleResults([]); setError('');
+
+    const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+    const request = async (path, options = {}) => {
+      const response = await fetch(base + path, {
+        ...options,
+        headers: { ...(options.headers || {}), 'X-Worker-Token': token },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || ('Error HTTP ' + response.status + ' en ' + path));
+      return data;
+    };
+    const waitForAsset = async (kind, id, label) => {
+      for (let attempt = 0; attempt < 120; attempt += 1) {
+        setViggleProgress('Preparando ' + label + ' en Viggle… ' + Math.floor(attempt * 5 / 60) + ' min.');
+        await wait(5000);
+        const asset = await request('/api/' + kind + '/' + encodeURIComponent(id));
+        if (asset.status === 'ready') return asset;
+        if (asset.status === 'failed' || asset.status === 'cancelled') {
+          throw new Error('Viggle no pudo preparar ' + label + ': ' + (typeof asset.error === 'string' ? asset.error : JSON.stringify(asset.error || asset)));
+        }
+      }
+      throw new Error('Viggle tardó demasiado preparando ' + label + '. ID: ' + id);
+    };
+    const waitForRender = async (jobId, name) => {
+      for (let attempt = 0; attempt < 180; attempt += 1) {
+        setViggleProgress('Renderizando ' + name + '… ' + Math.floor(attempt * 5 / 60) + ' min.');
+        await wait(5000);
+        const job = await request('/api/render/' + encodeURIComponent(jobId));
+        if (job.status === 'complete' && job.video_url) return job;
+        if (job.status === 'failed' || job.status === 'cancelled') {
+          throw new Error('Falló el render de ' + name + ': ' + (typeof job.error === 'string' ? job.error : JSON.stringify(job.error || job)));
+        }
+      }
+      throw new Error('Se agotó el tiempo esperando el MP4 de ' + name + '. Trabajo: ' + jobId);
+    };
+
+    setViggleBusy(true);
+    setViggleResults([]);
+    setError('');
     const results = [];
     try {
+      setViggleProgress('Subiendo el video de movimiento y preparando la escena…');
+      const sceneForm = new FormData();
+      sceneForm.append('name', 'La Pauta VideoShot - movimiento');
+      sceneForm.append('video', viggleMotionFile, viggleMotionFile.name || 'movimiento.mp4');
+      const sceneCreated = await request('/api/scenes', { method: 'POST', body: sceneForm });
+      await waitForAsset('scenes', sceneCreated.id, 'el video de movimiento');
+
       for (let index = 0; index < speakers.length; index += 1) {
         const name = speakers[index];
-        setViggleProgress('Enviando personaje ' + (index + 1) + ' de ' + speakers.length + ': ' + name + '…');
-        const form = new FormData();
-        form.append('image', productionData.characterPhotos[name].file, productionData.characterPhotos[name].file.name || (name + '.png'));
-        form.append('motion_video', viggleMotionFile, viggleMotionFile.name || 'movimiento.mp4');
-        const submitted = await fetch(base + '/api/renders', { method: 'POST', headers: { 'X-Worker-Token': viggleAccessToken.trim() }, body: form });
-        const created = await submitted.json().catch(() => ({}));
-        if (!submitted.ok || !created.id) throw new Error(created.error || ('Viggle no aceptó el personaje ' + name + '. HTTP ' + submitted.status));
-        let completed = null;
-        for (let attempt = 0; attempt < 120; attempt += 1) {
-          setViggleProgress('Viggle está animando ' + name + '… espera ' + Math.round(attempt * 5 / 60) + ' min.');
-          await new Promise((resolve) => window.setTimeout(resolve, 5000));
-          const checked = await fetch(base + '/api/videos/' + encodeURIComponent(created.id), { headers: { 'X-Worker-Token': viggleAccessToken.trim() } });
-          const status = await checked.json().catch(() => ({}));
-          if (!checked.ok) throw new Error(status.error || ('No se pudo consultar el render ' + created.id));
-          if (status.status === 'ready' && status.video_url) { completed = status; break; }
-          if (status.status === 'failed' || status.status === 'cancelled') throw new Error('Viggle falló con ' + name + ': ' + (typeof status.error === 'string' ? status.error : JSON.stringify(status.error || status)));
-        }
-        if (!completed) throw new Error('Se agotó el tiempo esperando el video de ' + name + '. Render ID: ' + created.id);
-        results.push({ name, id: created.id, url: completed.video_url });
+        setViggleProgress('Subiendo foto y preparando personaje ' + (index + 1) + ' de ' + speakers.length + ': ' + name + '…');
+        const characterForm = new FormData();
+        characterForm.append('name', name);
+        characterForm.append('image', productionData.characterPhotos[name].file, productionData.characterPhotos[name].file.name || (name + '.png'));
+        const characterCreated = await request('/api/characters', { method: 'POST', body: characterForm });
+        await waitForAsset('characters', characterCreated.id, 'el personaje ' + name);
+
+        setViggleProgress('Creando el render de ' + name + '…');
+        const render = await request('/api/render', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ character_id: characterCreated.id, scene_id: sceneCreated.id }),
+        });
+        if (!render.job_id) throw new Error('Viggle no devolvió un ID de render para ' + name + '.');
+        const completed = await waitForRender(render.job_id, name);
+        results.push({ name, id: render.job_id, url: completed.video_url });
         setViggleResults([...results]);
       }
-      setViggleProgress('¡Listo! Viggle generó ' + results.length + ' clips. Descárgalos desde los enlaces.');
-      setStatus('Animación IA terminada: ' + results.length + ' personajes procesados por Viggle.');
+      setViggleProgress('¡Listo! Viggle generó ' + results.length + ' MP4 independientes. Descárgalos cuanto antes.');
+      setStatus('Animación corporal de Viggle terminada. Los clips están disponibles por personaje; el audio y la sincronización de labios aún deben montarse por separado.');
     } catch (caught) {
       setError('No se completó la animación: ' + errText(caught));
       setViggleProgress('El proceso se detuvo. Los clips terminados siguen disponibles abajo.');
-    } finally { setViggleBusy(false); }
+    } finally {
+      setViggleBusy(false);
+    }
   }
 
   async function createVideo() {
@@ -1413,7 +1458,7 @@ function App() {
             <div style={{ marginTop: 18, padding: 14, borderRadius: 14, background: 'rgba(75,145,255,.10)', border: '1px solid rgba(120,170,255,.28)' }}>
               <strong>Animación corporal con Viggle AI</strong>
               <p style={{ color: '#d2d0da', margin: '7px 0 12px', lineHeight: 1.5 }}>
-                Envía las fotos de tus personajes y un video de movimiento directamente a la API oficial de Viggle desde esta app. Necesitas configurar una vez un Worker privado de Cloudflare y una clave API de Viggle.
+                Usa el flujo oficial de Viggle: prepara el video de movimiento una vez, registra cada foto como personaje, crea un render por personaje y espera el MP4. Necesitas configurar un Worker privado de Cloudflare y una clave API de Viggle.
               </p>
               <div style={{ margin: '12px 0', padding: 14, borderRadius: 12, background: 'rgba(0,0,0,.24)', border: '1px solid rgba(120,170,255,.28)' }}>
                 <strong>Generación automática con Viggle</strong>
@@ -1432,7 +1477,7 @@ function App() {
                 {viggleResults.map((result) => <div key={result.id} style={{ marginTop: 8, padding: 10, borderRadius: 9, background: '#171c25' }}>
                   <strong>{result.name}</strong> — <a href={result.url} target="_blank" rel="noreferrer" style={{ color: '#8fc4ff' }}>Ver / descargar MP4</a>
                 </div>)}
-                <p style={{ color: '#aaa6b5', fontSize: 11, lineHeight: 1.4 }}>Cada personaje genera un render independiente usando el mismo video de movimiento. Viggle cobra por segundo de salida y personaje; consulta el saldo antes de iniciar.</p>
+                <p style={{ color: '#aaa6b5', fontSize: 11, lineHeight: 1.4 }}>Cada personaje genera un MP4 independiente con el mismo movimiento. Viggle consume créditos al preparar personajes y escenas, y puede cobrar por render; revisa el saldo y las tarifas de tu cuenta antes de iniciar. Este proceso corporal no sincroniza por sí solo los labios con el WAV.</p>
                 <a href="https://github.com/crislapautard-lgtm/La-pauta-v-deo-shot-/blob/main/VIGGLE_SETUP.md" target="_blank" rel="noreferrer" style={{ color: '#9ecbff', fontSize: 13 }}>Ver guía para conectar Cloudflare y Viggle</a>
               </div>
               <button type="button" disabled={packBusy} onClick={exportAiProductionPack} style={{ ...btn, display: 'inline-block', background: 'linear-gradient(135deg,#a8d7ff,#78aaff)', opacity: packBusy ? .65 : 1 }}>
@@ -1455,7 +1500,7 @@ function App() {
                 </ol>
               </div>
               <p style={{ color: '#aaa6b5', fontSize: 12, margin: '9px 0 0', lineHeight: 1.45 }}>
-                Viggle tiene uso gratuito limitado, no ilimitado. La API necesita una clave privada y créditos; por seguridad no se puede poner esa clave dentro de esta web pública. La conexión automática requerirá un servidor seguro.
+                Viggle no es gratis ilimitado. La API necesita una clave privada y créditos; esta app la protege dentro del Worker de Cloudflare, nunca en la web pública.
               </p>
               <details style={{ marginTop: 10, color: '#c8c4d2' }}>
                 <summary style={{ cursor: 'pointer', fontWeight: 700 }}>Alternativa experimental: MediaForge</summary>
