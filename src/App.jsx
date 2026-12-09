@@ -656,8 +656,6 @@ function App() {
     if (unknownCharacter) { setError(`El personaje ${unknownCharacter} no está creado. Agrégalo en “Mis personajes” y sube su foto.`); return; }
     const missingCharacter = speakers.find((name) => !characterPhotos[name]?.file);
     if (missingCharacter) { setError(`Falta la foto del personaje ${missingCharacter}. Sube su imagen en “Fotos reales de tus personajes”.`); return; }
-    const missingImage = shots.findIndex((shot) => !shot.image);
-    if (missingImage >= 0) { setError(`Falta la foto de la toma ${missingImage + 1}.`); return; }
     if (!window.MediaRecorder || !canvasRef.current?.captureStream) {
       setError('Este navegador no permite exportar video. Prueba Chrome, Edge o Safari actualizado.');
       return;
@@ -723,11 +721,19 @@ function App() {
         image.onerror = () => reject(new Error(`No se pudo abrir ${description}.`));
         image.src = src;
       });
-      const images = await Promise.all(shots.map((shot) => loadImage(shot.preview, `la foto de la toma ${shot.id}`)));
       const characterImages = {};
       for (const [name, photo] of Object.entries(characterPhotos)) {
         if (photo.preview) characterImages[name] = await loadImage(photo.preview, `la foto de ${name}`);
       }
+      // La foto de la toma es opcional: si no se sube, usa la foto del primer
+      // personaje que habla en esa toma. Así basta con cargar los retratos.
+      const images = await Promise.all(shots.map(async (shot, index) => {
+        if (shot.preview) return loadImage(shot.preview, `la foto de la toma ${shot.id}`);
+        const firstSpeaker = parsed.shots[index]?.[0]?.voice;
+        const fallback = firstSpeaker ? characterImages[firstSpeaker] : null;
+        if (fallback) return fallback;
+        throw new Error(`Sube la foto de ${firstSpeaker || 'un personaje'} o una imagen para la toma ${shot.id}.`);
+      }));
 
       setStatus('Analizando rostros y poses de los personajes…');
       let vision = null;
@@ -1077,10 +1083,11 @@ function App() {
             setNextCharacterId((id) => id + 1);
           }} style={{ ...btn, width: '100%', marginBottom: 16 }}>+ Agregar personaje</button>
         </div>
-        <strong>Fotos por toma (se usan cuando no hay retrato del personaje)</strong>
+        <strong>Fotos opcionales por toma</strong>
+        <p style={{ color: '#b9b6c4', margin: '6px 0 10px' }}>No tienes que subirlas obligatoriamente. Si dejas una toma vacía, se usará automáticamente la foto del primer personaje que habla en esa toma.</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12, marginTop: 10 }}>
           {shots.map((shot, index) => (
-            <label key={shot.id} style={{ display: 'block', background: 'linear-gradient(145deg,#292538,#191722)', borderRadius: 18, padding: 12, cursor: 'pointer' }}>
+            <div key={shot.id} style={{ display: 'block', background: 'linear-gradient(145deg,#292538,#191722)', borderRadius: 18, padding: 12 }}>
               <div style={{ marginBottom: 6, fontWeight: 700 }}>Toma {shot.id}</div>
               {shot.preview ? (
                 <img src={shot.preview} alt={`Toma ${shot.id}`} style={{ width: '100%', height: 120, objectFit: 'cover', borderRadius: 8 }} />
@@ -1099,7 +1106,7 @@ function App() {
                   style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer' }}
                 />
               </label>
-            </label>
+            </div>
           ))}
         </div>
       </section>
