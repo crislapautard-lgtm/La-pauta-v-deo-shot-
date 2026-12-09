@@ -325,6 +325,95 @@ function projectTrackedPoint(point, image, w, h, zoom, dx, dy, anchorY) {
   };
 }
 
+
+// Personaje frutal 2D con volumen, esqueleto procedural y ciclo de caminar.
+// Se dibuja por articulaciones para que brazos y piernas tengan movimiento real en cada fotograma.
+function drawRiggedFruit(ctx, w, h, name, t, talk, speaking, dramatic, vertical) {
+  const scale = Math.min(w / 720, h / 900);
+  const cx = w * (0.5 + Math.sin(t * 0.42) * (speaking ? 0.035 : 0.012));
+  const floor = h * 0.855;
+  const bob = Math.sin(t * (speaking ? 8.5 : 2.8)) * 5 * scale;
+  const walk = speaking && (Math.floor(t / 2.8) % 3 === 1);
+  const stride = walk ? Math.sin(t * 8.5) : Math.sin(t * 2.1) * 0.12;
+  const bodyW = 112 * scale;
+  const bodyH = 166 * scale;
+  const bodyY = floor - 218 * scale + bob;
+  const palette = {
+    RUBEN: ['#e9a52f','#9b4c16','#f6d77b'],
+    LUISA: ['#e85c55','#8d202b','#ffb4a4'],
+    ALVARO: ['#73b94a','#315b2d','#c8e98c'],
+    PLATANO: ['#f6d34b','#a86c13','#fff0a0'],
+  }[name] || ['#e9a52f','#9b4c16','#f6d77b'];
+  const [main, shade, light] = palette;
+  const limb = (x1,y1,cx1,cy1,x2,y2,width,color) => {
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.quadraticCurveTo(cx1,cy1,x2,y2);
+    ctx.strokeStyle=color; ctx.lineWidth=width; ctx.lineCap='round'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x2,y2,width*0.48,0,Math.PI*2); ctx.fillStyle=light; ctx.fill();
+  };
+  ctx.save();
+  ctx.translate(cx,0);
+  // Sombra y piernas articuladas.
+  ctx.globalAlpha=.24; ctx.fillStyle='#000'; ctx.beginPath(); ctx.ellipse(0,floor+5*scale,82*scale,13*scale,0,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1;
+  const legY=floor-64*scale, hipY=floor-78*scale;
+  for (const side of [-1,1]) {
+    const phase=stride*side;
+    const hipX=side*32*scale, kneeX=hipX+phase*25*scale, footX=hipX+phase*48*scale;
+    const kneeY=legY+Math.abs(phase)*8*scale;
+    limb(hipX,hipY,kneeX-4*scale,kneeY-12*scale,kneeX,kneeY,17*scale,shade);
+    limb(kneeX,kneeY,footX,kneeY+25*scale,footX,floor-5*scale,14*scale,main);
+    ctx.fillStyle='#38202a'; ctx.beginPath(); ctx.ellipse(footX+side*8*scale,floor,23*scale,10*scale,phase*.12,0,Math.PI*2); ctx.fill();
+  }
+  // Brazos: gesticulan con el diálogo y reaccionan a frases fuertes.
+  const shoulderY=bodyY+64*scale;
+  for (const side of [-1,1]) {
+    const gesture = speaking ? Math.sin(t*5.4+side*1.3) : Math.sin(t*1.7+side)*.18;
+    const raised = dramatic ? 1 : 0;
+    const sx=side*bodyW*.76, ex=side*(bodyW+42*scale+Math.abs(gesture)*15*scale);
+    const sy=shoulderY, ey=shoulderY+side*gesture*22*scale-raised*24*scale;
+    const elbowX=side*(bodyW+20*scale), elbowY=shoulderY+28*scale-side*gesture*18*scale-raised*18*scale;
+    limb(sx,sy,elbowX,elbowY,ex,ey,19*scale,main);
+    ctx.fillStyle=light; ctx.beginPath(); ctx.arc(ex,ey,13*scale,0,Math.PI*2); ctx.fill();
+    for(let finger=0;finger<3;finger++){
+      const fx=ex+side*(7+finger*4)*scale, fy=ey-9*scale-finger*2*scale;
+      ctx.strokeStyle=light;ctx.lineWidth=4*scale;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(fx,fy);ctx.stroke();
+    }
+  }
+  // Cuerpo de fruta con degradado volumétrico.
+  const grad=ctx.createRadialGradient(-bodyW*.35,bodyY-bodyH*.25,8*scale,0,bodyY,bodyH*.95);
+  grad.addColorStop(0,light);grad.addColorStop(.42,main);grad.addColorStop(1,shade);
+  ctx.fillStyle=grad;ctx.beginPath();
+  if(name==='PLATANO'){
+    ctx.moveTo(-bodyW*.82,bodyY-bodyH*.62);
+    ctx.bezierCurveTo(-bodyW*1.55,bodyY-bodyH*.25,-bodyW*.55,bodyY+bodyH*.8,bodyW*.62,bodyY+bodyH*.55);
+    ctx.bezierCurveTo(bodyW*1.35,bodyY+bodyH*.25,bodyW*.78,bodyY-bodyH*.6,bodyW*.35,bodyY-bodyH*.72);
+    ctx.bezierCurveTo(bodyW*.05,bodyY-bodyH*.48,-bodyW*.3,bodyY-bodyH*.5,-bodyW*.82,bodyY-bodyH*.62);
+  } else {
+    ctx.ellipse(0,bodyY,bodyW,bodyH*.82,0,0,Math.PI*2);
+  }
+  ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.22)';ctx.lineWidth=3*scale;ctx.stroke();
+  // Hoja y tallo.
+  ctx.strokeStyle='#594321';ctx.lineWidth=8*scale;ctx.beginPath();ctx.moveTo(0,bodyY-bodyH*.78);ctx.lineTo(4*scale,bodyY-bodyH*.98);ctx.stroke();
+  ctx.fillStyle='#4f9b49';ctx.beginPath();ctx.ellipse(19*scale,bodyY-bodyH*.94,25*scale,9*scale,-.45,0,Math.PI*2);ctx.fill();
+  // Ojos y cejas expresivas.
+  const eyeY=bodyY-22*scale, eyeGap=31*scale;
+  for(const side of [-1,1]){
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(side*eyeGap,eyeY,17*scale,22*scale,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#30202a';ctx.beginPath();ctx.arc(side*eyeGap+2*scale,eyeY+2*scale,8*scale,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(side*eyeGap+4*scale,eyeY-2*scale,3*scale,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle=dramatic?'#57202a':'#573a24';ctx.lineWidth=5*scale;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(side*eyeGap-13*scale,eyeY-28*scale);ctx.lineTo(side*eyeGap+11*scale,eyeY-32*scale);ctx.stroke();
+  }
+  // Boca sincronizada con la energía de la voz, con sonrisa cuando no habla.
+  const mouthY=bodyY+25*scale, open=speaking?(0.12+talk*.88)*(0.45+Math.abs(Math.sin(t*11))*.55):0.12;
+  ctx.fillStyle='#4b1420';ctx.beginPath();ctx.ellipse(0,mouthY,20*scale,(4+open*17)*scale,0,0,Math.PI*2);ctx.fill();
+  if(speaking){ctx.fillStyle='#fff0e7';ctx.beginPath();ctx.ellipse(0,mouthY-5*scale,12*scale,3*scale,0,Math.PI,Math.PI*2);ctx.fill();}
+  else {ctx.strokeStyle='#6d2630';ctx.lineWidth=4*scale;ctx.beginPath();ctx.arc(0,mouthY-4*scale,17*scale,.15,Math.PI-.15);ctx.stroke();}
+  // Mejillas.
+  ctx.fillStyle='rgba(255,115,115,.32)';ctx.beginPath();ctx.ellipse(-62*scale,bodyY+10*scale,13*scale,7*scale,0,0,Math.PI*2);ctx.ellipse(62*scale,bodyY+10*scale,13*scale,7*scale,0,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+}
+
 function drawCharacterMotion(ctx, image, w, h, t, talk, vertical, tracking, zoom, dx, dy, anchorY) {
   const face = tracking?.face;
   if (!face) return;
@@ -593,20 +682,22 @@ function App() {
           const at = Math.floor((local - cur.start) * cur.rate * 60);
           talk = cur.env[Math.min(cur.env.length - 1, Math.max(0, at))] || 0;
         }
-        // El personaje activo se selecciona por el nombre del diálogo.
-        const image = (cur && characterImages[cur.voice]) || sceneImage;
-        const characterTrack = (cur && characterImages[cur.voice] && characterTracking[cur.voice]) || tracking[index];
         const anchorY = vertical ? 0.28 : 0.38;
-        const speaking = cur ? 1 : 0;
+        const speaking = Boolean(cur);
         const beat = Math.sin(t * (speaking ? 5.2 : 2.4) + index * 1.7);
-        const zoom = 1.045 + progress * 0.018 + Math.abs(beat) * 0.004;
-        const swayX = Math.sin(t * 0.85 + index) * w * 0.003;
-        const swayY = beat * h * (speaking ? 0.0028 : 0.0018) - talk * h * 0.001;
+        const zoom = 1.035 + progress * 0.012 + Math.abs(beat) * 0.003;
+        const swayX = Math.sin(t * 0.5 + index) * w * 0.0015;
+        const swayY = beat * h * 0.0012;
         shotCtx.globalAlpha = 1;
         shotCtx.fillStyle = '#000';
         shotCtx.fillRect(0, 0, w, h);
-        drawCover(shotCtx, image, w, h, zoom, swayX, swayY, Math.sin(t * 1.4 + index) * 0.003, anchorY);
-        if (cur) drawCharacterMotion(shotCtx, image, w, h, local - cur.start, talk, vertical, characterTrack, zoom, swayX, swayY, anchorY);
+        // La foto de la toma queda como escenario; el personaje se dibuja con esqueleto animado.
+        drawCover(shotCtx, sceneImage, w, h, zoom, swayX, swayY, Math.sin(t * 0.5 + index) * 0.001, anchorY);
+        if (cur) {
+          const elapsed = Math.max(0, local - cur.start);
+          const dramatic = cur.dramatic || /enoja|grita|sorprend|asust|miedo|furia/i.test(cur.text);
+          drawRiggedFruit(shotCtx, w, h, cur.voice, elapsed, talk, true, dramatic, vertical);
+        }
       };
 
       const renderFrame = (t) => {
@@ -791,8 +882,8 @@ function App() {
       </section>
 
       <section style={box}>
-        <strong>Fotos de personajes · cambio automático por diálogo</strong>
-        <p style={{ color: '#b9b6c4', margin: '6px 0 12px' }}>Sube una imagen para cada personaje. Cuando el guion indique quién habla, se mostrará su imagen y se aplicará el movimiento suave y la animación facial disponible.</p>
+        <strong>Personajes frutales animados · cambio automático por diálogo</strong>
+        <p style={{ color: '#b9b6c4', margin: '6px 0 12px' }}>Los personajes ahora se generan con cuerpo, brazos, manos, piernas, ojos y boca animados. Las fotos por toma sirven como escenario; el personaje frutal se dibuja encima y cambia según el diálogo.</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: 10, marginBottom: 18 }}>
           {Object.keys(CHARACTERS).map((name) => (
             <label key={name} style={{ display: 'block', padding: 10, cursor: 'pointer' }}>
