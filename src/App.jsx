@@ -702,7 +702,10 @@ function App() {
         fgCtx.globalCompositeOperation = 'destination-in';
         fgCtx.drawImage(maskCanvas, 0, 0);
         fgCtx.globalCompositeOperation = 'source-over';
-        shotCtx.drawImage(fgCanvas, 0, 0);\n        if (cur && local >= cur.start && local <= cur.end) {\n          drawCharacterMotion(shotCtx, image, w, h, local - cur.start, talk, vertical, tracking[index], zoomFront, frontX + shakeX, frontY + shakeY, anchorY);\n        }
+        shotCtx.drawImage(fgCanvas, 0, 0);
+        if (cur && local >= cur.start && local <= cur.end) {
+          drawCharacterMotion(shotCtx, image, w, h, local - cur.start, talk, vertical, tracking[index], zoomFront, frontX + shakeX, frontY + shakeY, anchorY);
+        }
       };
 
       const renderFrame = (t) => {
