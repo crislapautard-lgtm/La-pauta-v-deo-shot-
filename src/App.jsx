@@ -147,10 +147,19 @@ export default function App() {
       let vision = null;
       try {
         vision = await loadVision();
-        for (const [name, image] of Object.entries(photos)) faceData[name] = detectFaceAndPose(vision, image);
+        for (const [name, image] of Object.entries(photos)) {
+          const detected = detectFaceAndPose(vision, image);
+          if (!detected.face) throw new Error(`No pude detectar el rostro de ${name}. Usa una foto frontal y bien iluminada.`);
+          if (!detected.pose || detected.pose.length < 29) throw new Error(`No pude detectar el cuerpo completo de ${name}. La foto debe mostrar cabeza, hombros, codos, manos, caderas, rodillas y pies.`);
+          const requiredJoints = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+          const missingJoint = requiredJoints.some((index) => !detected.pose[index] || (detected.pose[index].visibility ?? 1) < 0.25);
+          if (missingJoint) throw new Error(`La pose de ${name} está incompleta. Sube una foto de cuerpo entero, sin brazos ni piernas tapados.`);
+          if (!detected.mask) throw new Error(`No pude separar a ${name} del fondo. Prueba una foto con contraste claro entre personaje y fondo.`);
+          faceData[name] = detected;
+        }
       } catch (visionError) {
-        console.warn('Análisis facial no disponible; se exportará con fotos estáticas.', visionError);
-        setStatus('No se pudieron cargar los modelos faciales; se mantiene una salida sin deformar las fotos…');
+        console.error('No se pudo preparar la animación del personaje:', visionError);
+        throw new Error(visionError?.message || 'No se pudo analizar el personaje. No se exportará una foto estática como si fuera una animación.');
       }
 
       const canvas = canvasRef.current;
