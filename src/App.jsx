@@ -284,50 +284,151 @@ function drawCaption(ctx, w, h, item, age, progress) {
 }
 
 
-function drawCharacterMotion(ctx, w, h, t, talk, active, vertical) {
-  if (!active) return;
-  const intensity = Math.max(0, Math.min(1, talk));
-  const faceX = w * 0.5;
-  const faceY = h * (vertical ? 0.335 : 0.39);
-  const unit = Math.min(w, h) / 720;
-  const mouthOpen = (0.12 + intensity * 0.88) * (0.35 + 0.65 * Math.abs(Math.sin(t * 13.5)));
-  const mouthW = 13 * unit;
-  const mouthH = (1.2 + mouthOpen * 7) * unit;
-
-  // Boca animada al ritmo de la envolvente de la voz.
-  ctx.save();
-  ctx.translate(faceX, faceY);
-  ctx.fillStyle = 'rgba(32, 5, 12, 0.78)';
-  ctx.beginPath();
-  ctx.ellipse(0, 0, mouthW, mouthH, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(110, 24, 38, 0.72)';
-  ctx.lineWidth = 1.5 * unit;
-  ctx.stroke();
-  if (mouthOpen > 0.55) {
-    ctx.fillStyle = 'rgba(210, 80, 95, 0.55)';
-    ctx.beginPath();
-    ctx.ellipse(0, mouthH * 0.42, mouthW * 0.48, mouthH * 0.25, 0, 0, Math.PI * 2);
-    ctx.fill();
+let visionPromise = null;
+async function loadCharacterVision() {
+  if (!visionPromise) {
+    visionPromise = (async () => {
+      const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm');
+      const files = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+      const [face, pose] = await Promise.all([
+        vision.FaceLandmarker.createFromOptions(files, {
+          baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task' },
+          runningMode: 'IMAGE',
+          numFaces: 1,
+          outputFaceBlendshapes: false,
+        }),
+        vision.PoseLandmarker.createFromOptions(files, {
+          baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task' },
+          runningMode: 'IMAGE',
+          numPoses: 1,
+        }),
+      ]);
+      return { face, pose };
+    })().catch((error) => {
+      visionPromise = null;
+      throw error;
+    });
   }
-  ctx.restore();
+  return visionPromise;
+}
 
-  // Parpadeo breve y natural, repetido durante la toma.
-  const blinkCycle = (t % 4.1);
-  const blink = blinkCycle > 3.88 ? Math.sin(((blinkCycle - 3.88) / 0.22) * Math.PI) : 0;
-  if (blink > 0.05) {
-    for (const side of [-1, 1]) {
-      const ex = faceX + side * 22 * unit;
-      const ey = faceY - 30 * unit;
-      ctx.save();
-      ctx.strokeStyle = 'rgba(35, 20, 20, 0.72)';
-      ctx.lineWidth = (2 + blink * 2) * unit;
+function projectTrackedPoint(point, image, w, h, zoom, dx, dy, anchorY) {
+  if (!point) return null;
+  const base = Math.max(w / image.width, h / image.height);
+  const iw = image.width * base;
+  const ih = image.height * base;
+  const ax = w / 2;
+  const ay = h * anchorY;
+  return {
+    x: ax + dx + zoom * ((w - iw) / 2 - ax + point.x * iw),
+    y: ay + dy + zoom * ((h - ih) / 2 - ay + point.y * ih),
+  };
+}
+
+function drawCharacterMotion(ctx, image, w, h, t, talk, vertical, tracking, zoom, dx, dy, anchorY) {
+  const intensity = Math.max(0, Math.min(1, talk));
+  const unit = Math.min(w, h) / 720;
+  const face = tracking?.face;
+  const pose = tracking?.pose;
+  const point = (index) => face?.[index] ? projectTrackedPoint(face[index], image, w, h, zoom, dx, dy, anchorY) : null;
+
+  // La boca se coloca usando los puntos reales detectados en la cara, no en el centro fijo de la foto.
+  const left = point(61);
+  const right = point(291);
+  const upper = point(13);
+  const lower = point(14);
+  if (left && right && upper && lower) {
+    const cx = (left.x + right.x) / 2;
+    const cy = (upper.y + lower.y) / 2;
+    const width = Math.max(3 * unit, Math.hypot(right.x - left.x, right.y - left.y) * 0.5);
+    const natural = Math.hypot(lower.x - upper.x, lower.y - upper.y);
+    const audioOpen = intensity * width * 0.23 * (0.35 + 0.65 * Math.abs(Math.sin(t * 12.8)));
+    const height = Math.max(1.2 * unit, natural + audioOpen);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(Math.atan2(right.y - left.y, right.x - left.x));
+    ctx.fillStyle = 'rgba(35, 5, 12, 0.88)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, width, height, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(130, 35, 52, 0.8)';
+    ctx.lineWidth = 1.4 * unit;
+    ctx.stroke();
+    if (height > width * 0.2) {
+      ctx.fillStyle = 'rgba(218, 90, 112, 0.65)';
       ctx.beginPath();
-      ctx.moveTo(ex - 7 * unit, ey);
-      ctx.quadraticCurveTo(ex, ey + blink * 5 * unit, ex + 7 * unit, ey);
+      ctx.ellipse(0, height * 0.48, width * 0.48, height * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  } else {
+    // Respaldo para ilustraciones o fotos donde el detector no encuentre una cara.
+    const faceX = w * 0.5;
+    const faceY = h * (vertical ? 0.335 : 0.39);
+    const mouthOpen = (0.12 + intensity * 0.88) * (0.35 + 0.65 * Math.abs(Math.sin(t * 13.5)));
+    ctx.save();
+    ctx.translate(faceX, faceY);
+    ctx.fillStyle = 'rgba(32, 5, 12, 0.78)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 13 * unit, (1.2 + mouthOpen * 7) * unit, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Parpadeo sobre la ubicación real de ambos ojos.
+  const blinkCycle = t % 4.1;
+  const blink = blinkCycle > 3.88 ? Math.sin(((blinkCycle - 3.88) / 0.22) * Math.PI) : 0;
+  if (blink > 0.05 && face) {
+    [[159, 145], [386, 374]].forEach(([top, bottom]) => {
+      const a = point(top);
+      const b = point(bottom);
+      if (!a || !b) return;
+      const x = (a.x + b.x) / 2;
+      const y = (a.y + b.y) / 2;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(35, 20, 20, 0.82)';
+      ctx.lineWidth = 2.8 * unit;
+      ctx.beginPath();
+      ctx.moveTo(x - 7 * unit, y);
+      ctx.quadraticCurveTo(x, y + blink * 5 * unit, x + 7 * unit, y);
       ctx.stroke();
       ctx.restore();
-    }
+    });
+  }
+
+  // Gestos de brazos guiados por hombro, codo y muñeca detectados en la foto.
+  // Es un rig 2D superpuesto: no reemplaza una reconstrucción 3D ni separa los brazos del fondo.
+  if (pose && pose.length > 16) {
+    const limbPairs = [[11, 13, 15, -1], [12, 14, 16, 1]];
+    const shoulderSpan = Math.max(24 * unit, Math.hypot(
+      (pose[11].x - pose[12].x) * w,
+      (pose[11].y - pose[12].y) * h
+    ));
+    limbPairs.forEach(([shoulderId, elbowId, wristId, side]) => {
+      const a = projectTrackedPoint(pose[shoulderId], image, w, h, zoom, dx, dy, anchorY);
+      const b = projectTrackedPoint(pose[elbowId], image, w, h, zoom, dx, dy, anchorY);
+      const c = projectTrackedPoint(pose[wristId], image, w, h, zoom, dx, dy, anchorY);
+      if (!a || !b || !c) return;
+      const gesture = Math.sin(t * 4.4 + side * 0.9) * shoulderSpan * 0.11 * (0.25 + intensity);
+      const elbow = { x: b.x + side * gesture * 0.35, y: b.y - Math.abs(gesture) * 0.2 };
+      const wrist = { x: c.x + side * gesture, y: c.y - gesture * 0.45 };
+      ctx.save();
+      ctx.globalAlpha = 0.52;
+      ctx.strokeStyle = 'rgba(255, 211, 164, 0.9)';
+      ctx.lineWidth = Math.max(5 * unit, shoulderSpan * 0.105);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.quadraticCurveTo(elbow.x, elbow.y, wrist.x, wrist.y);
+      ctx.stroke();
+      ctx.globalAlpha = 0.72;
+      ctx.fillStyle = 'rgba(255, 220, 178, 0.85)';
+      ctx.beginPath();
+      ctx.arc(wrist.x, wrist.y, Math.max(3 * unit, shoulderSpan * 0.055), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
   }
 }
 
@@ -460,6 +561,23 @@ function App() {
         image.src = shot.preview;
       })));
 
+      setStatus('Analizando rostros y poses para animar los personajes…');
+      let vision = null;
+      const tracking = images.map(() => ({ face: null, pose: null }));
+      try {
+        vision = await loadCharacterVision();
+        images.forEach((image, index) => {
+          const faceResult = vision.face.detect(image);
+          const poseResult = vision.pose.detect(image);
+          tracking[index] = {
+            face: faceResult.faceLandmarks?.[0] || null,
+            pose: poseResult.landmarks?.[0] || null,
+          };
+        });
+      } catch (visionError) {
+        console.warn('El análisis facial/corporal no estuvo disponible; se usará la animación básica.', visionError);
+      }
+
       const canvas = canvasRef.current;
       const w = canvas.width;
       const h = canvas.height;
@@ -583,7 +701,7 @@ function App() {
         fgCtx.globalCompositeOperation = 'destination-in';
         fgCtx.drawImage(maskCanvas, 0, 0);
         fgCtx.globalCompositeOperation = 'source-over';
-        shotCtx.drawImage(fgCanvas, 0, 0);\n        if (cur && local >= cur.start && local <= cur.end) {\n          drawCharacterMotion(shotCtx, w, h, local - cur.start, talk, true, vertical);\n        }
+        shotCtx.drawImage(fgCanvas, 0, 0);\n        if (cur && local >= cur.start && local <= cur.end) {\n          drawCharacterMotion(shotCtx, image, w, h, local - cur.start, talk, vertical, tracking[index], zoomFront, frontX + shakeX, frontY + shakeY, anchorY);\n        }
       };
 
       const renderFrame = (t) => {
