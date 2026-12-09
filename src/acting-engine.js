@@ -80,17 +80,37 @@ function poseMotion(pose,index,time,emotion,speaking){
   };
   return offsets[index]||{x:0,y:0};
 }
-function faceDisplacement(pose,x,y,time,emotion,speaking){
+function faceDisplacement(pose,x,y,time,action){
   if(!pose?.length)return{x:0,y:0};
-  const radii={11:.12,12:.12,13:.105,14:.105,15:.09,16:.09,23:.13,24:.13,25:.095,26:.095,27:.075,28:.075,29:.07,30:.07,31:.07,32:.07};
-  let dx=0,dy=0,total=0;
-  for(const [key,r] of Object.entries(radii)){
-    const i=Number(key),p=pose[i];if(!p||(p.visibility??1)<.25)continue;
-    const delta=poseMotion(pose,i,time,emotion,speaking);
-    const dist=Math.hypot(x-p.x,y-p.y),w=Math.exp(-(dist*dist)/(2*r*r));
-    dx+=delta.x*w;dy+=delta.y*w;total+=w;
+  const phase=time*(action==='walk'||action==='exit'?7.2:2.5);
+  const s=Math.sin(phase), c=Math.cos(phase);
+  const greet=action==='greet', point=action==='point', phone=action==='phone';
+  const walking=action==='walk'||action==='exit';
+  const joints=[
+    {i:11,dx:-s*(walking?.012:.004),dy:-Math.abs(s)*(walking?.009:.002),r:.12},
+    {i:12,dx:s*(walking?.012:.004),dy:-Math.abs(s)*(walking?.009:.002),r:.12},
+    {i:13,dx:walking?-s*.035:(greet?-.025:point?-.018:phone?-.012:0),dy:walking?-.018:greet?-.025:point?-.01:phone?.025:0,r:.105},
+    {i:14,dx:walking?s*.035:(greet?.025:point?.02:phone?.012),dy:walking?.018:greet?-.03:point?-.015:phone?.025:0,r:.105},
+    {i:15,dx:walking?-s*.075:(greet?-.035:point?-.11:phone?-.012:0),dy:walking?-.025:greet?-.14:point?-.025:phone?.075:0,r:.085},
+    {i:16,dx:walking?s*.075:(greet?.035:point?.11:phone?.012),dy:walking?.025:greet?-.12:point?-.02:phone?.07:0,r:.085},
+    {i:23,dx:-s*(walking?.009:.002),dy:Math.abs(s)*(walking?.012:.003),r:.14},
+    {i:24,dx:s*(walking?.009:.002),dy:Math.abs(s)*(walking?.012:.003),r:.14},
+    {i:25,dx:-s*(walking?.045:.002),dy:Math.max(0,c)*(walking?-.055:0),r:.10},
+    {i:26,dx:s*(walking?.045:.002),dy:Math.max(0,-c)*(walking?-.055:0),r:.10},
+    {i:27,dx:-s*(walking?.065:.002),dy:Math.max(0,c)*(walking?-.085:0),r:.085},
+    {i:28,dx:s*(walking?.065:.002),dy:Math.max(0,-c)*(walking?-.085:0),r:.085},
+  ];
+  let dx=0,dy=0;
+  for(const j of joints){
+    const p=pose[j.i];if(!p||(p.visibility??1)<.25)continue;
+    const d=Math.hypot(x-p.x,y-p.y),w=Math.exp(-(d*d)/(2*j.r*j.r));
+    dx+=j.dx*w;dy+=j.dy*w;
   }
-  return total?{x:dx/Math.max(1,total*.72),y:dy/Math.max(1,total*.72)}:{x:0,y:0};
+  if(action==='turn'){
+    const torso=Math.exp(-((x-.5)**2+(y-.48)**2)/.035);
+    dx+=Math.sin(phase*.55)*.035*torso;
+  }
+  return{x:Math.max(-.13,Math.min(.13,dx)),y:Math.max(-.13,Math.min(.13,dy))};
 }
 function affine(s0,s1,s2,d0,d1,d2){
   const den=s0.x*(s1.y-s2.y)+s1.x*(s2.y-s0.y)+s2.x*(s0.y-s1.y);
