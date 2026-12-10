@@ -62,9 +62,9 @@ test('drawBodyRig composes the actual articulated sprites and carries action tra
   const previous = globalThis.document; globalThis.document = { createElement: () => canvasFactory() };
   try {
     const rig = createBodyRig({ width: 320, height: 640 }, makePose()), calls = [];
-    const ctx = { save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, transform() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, clip() {}, drawImage: (...args) => calls.push(args) };
+    const ctx = { save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, transform() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, clip() {}, fillRect() {}, drawImage: (...args) => calls.push(args) };
     const box = { x: 0, y: 0, width: 320, height: 640 };
-    for (const [index, action] of ['walk', 'greet', 'point', 'turn', 'sit', 'stand'].entries()) assert.equal(drawBodyRig(ctx, rig, box, action, index * 0.5), true);
+    for (const [index, action] of ['walk', 'greet', 'point', 'turn', 'sit', 'stand', 'phone', 'cry', 'laugh'].entries()) assert.equal(drawBodyRig(ctx, rig, box, action, index * 0.5), true);
     assert.ok(calls.length >= 400, `expected continuous mesh triangles to draw, got ${calls.length}`);
     assert.equal(rig.action, 'stand'); assert.ok(Number.isFinite(rig.lastPose.leftKnee));
   } finally { globalThis.document = previous; }
