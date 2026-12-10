@@ -344,15 +344,41 @@ export default function App() {
         ctx.drawImage(offscreen, 0, 0);
         const item = itemsByShot[index].items.find((candidate) => time - itemsByShot[index].start >= candidate.start && time - itemsByShot[index].start < candidate.end);
         if (item) {
-          ctx.fillStyle = 'rgba(12,10,14,.78)';
-          const font = Math.round(width * 0.047); ctx.font = `800 ${font}px system-ui, sans-serif`;
-          const lines = item.text.match(/.{1,34}(?:\s|$)/g) || [item.text];
+          ctx.fillStyle = 'rgba(12,10,14,.82)';
+          const font = Math.round(width * 0.047);
+          ctx.font = `800 ${font}px system-ui, sans-serif`;
+          ctx.textAlign = 'left';
+          const words = item.text.trim().split(/\s+/).filter(Boolean);
+          const elapsed = Math.max(0, time - itemsByShot[index].start - item.start);
+          const progress = Math.min(0.999, elapsed / Math.max(0.08, item.end - item.start));
+          const activeWord = Math.min(words.length - 1, Math.floor(progress * words.length));
+          const maxLineWidth = width * 0.82;
+          const lines = [[]];
+          let lineText = '';
+          words.forEach((word, wordIndex) => {
+            const candidate = lineText ? lineText + ' ' + word : word;
+            if (lineText && ctx.measureText(candidate).width > maxLineWidth) {
+              lines.push([{ word, wordIndex }]);
+              lineText = word;
+            } else {
+              lines[lines.length - 1].push({ word, wordIndex });
+              lineText = candidate;
+            }
+          });
           const boxHeight = (lines.length + 1) * font * 1.35 + 22;
-          ctx.fillRect(width * 0.045, height - boxHeight - height * 0.055, width * 0.91, boxHeight);
-          ctx.fillStyle = COLORS[names.indexOf(item.voice) % COLORS.length]; ctx.textAlign = 'left';
-          ctx.fillText(item.voice, width * 0.075, height - boxHeight + font * 1.15 - height * 0.055);
-          ctx.fillStyle = '#fff';
-          lines.slice(0, 4).forEach((line, row) => ctx.fillText(line.trim(), width * 0.075, height - boxHeight + font * (2.35 + row * 1.3) - height * 0.055));
+          const boxTop = height - boxHeight - height * 0.055;
+          ctx.fillRect(width * 0.045, boxTop, width * 0.91, boxHeight);
+          ctx.fillStyle = COLORS[names.indexOf(item.voice) % COLORS.length];
+          ctx.fillText(item.voice, width * 0.075, boxTop + font * 1.15);
+          lines.slice(0, 4).forEach((line, row) => {
+            let x = width * 0.075;
+            const y = boxTop + font * (2.35 + row * 1.3);
+            line.forEach(({ word, wordIndex }) => {
+              ctx.fillStyle = wordIndex === activeWord ? '#ffd84d' : '#ffffff';
+              ctx.fillText(word, x, y);
+              x += ctx.measureText(word + ' ').width;
+            });
+          });
         }
       };
 
