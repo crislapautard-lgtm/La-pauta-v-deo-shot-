@@ -15,6 +15,11 @@ const ACTION_HINTS = {
   surprise: /surpris|shock|sorprend/i,
   laugh: /laugh|smile|reir|reír/i,
   phone: /phone|mobile|cell|telefono|teléfono/i,
+  cry: /cry|llor|sob/i,
+  embrace: /hug|embrac|abraz/i,
+  reassure: /comfort|reassur|consol|calm/i,
+  recoil: /recoil|step.?back|retroced/i,
+  farewell: /farewell|goodbye|desped/i,
 };
 
 function parseGLB(file, loader) {
