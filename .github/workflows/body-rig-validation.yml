@@ -28,8 +28,7 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      # MediaPipe runs in the browser from files packaged with this build.
-      # No model or WASM is fetched by the app at runtime.
+      # Runtime assets are packaged locally; TripoSR weights are fetched on demand by the browser.
       - name: Bundle MediaPipe runtime and local models
         shell: bash
         run: |
@@ -41,8 +40,6 @@ jobs:
           curl --fail --location --retry 3 "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite" --output public/models/selfie_segmenter.tflite
           test -s public/models/selfie_segmenter.tflite
           test -n "$(find public/ort -name '*.wasm' -print -quit)"
-          curl --fail --location --retry 3 --retry-delay 2 "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task" --output public/models/pose_landmarker_lite.task
-          test -s public/models/pose_landmarker_lite.task
           test -s public/mediapipe/wasm/vision_wasm_internal.wasm
           test -s public/mediapipe/wasm/vision_wasm_internal.js
 
@@ -56,7 +53,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -s dist/models/pose_landmarker_lite.task
+          test -s dist/models/selfie_segmenter.tflite
+          test -n "$(find dist/ort -name '*.wasm' -print -quit)"
           test -s dist/mediapipe/wasm/vision_wasm_internal.wasm
           test -s dist/mediapipe/wasm/vision_wasm_internal.js
 
