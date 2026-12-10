@@ -194,10 +194,6 @@ export default function App() {
           const image = photos[name];
           const detected = detectFaceAndPose(vision, image);
           if (!detected.face) throw new Error(`No pude detectar el rostro de ${name}. Usa una foto frontal y bien iluminada.`);
-          if (!detected.pose || detected.pose.length < 29) throw new Error(`No pude detectar el cuerpo completo de ${name}. La foto debe mostrar cabeza, hombros, codos, manos, caderas, rodillas y pies.`);
-          const requiredJoints = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
-          const missingJoint = requiredJoints.some((index) => !detected.pose[index] || (detected.pose[index].visibility ?? 1) < 0.25);
-          if (missingJoint) throw new Error(`La pose de ${name} está incompleta. Sube una foto de cuerpo entero, sin brazos ni piernas tapados.`);
           if (!detected.mask) throw new Error(`No pude separar a ${name} del fondo. Prueba una foto con contraste claro entre personaje y fondo.`);
           faceData[name] = detected;
         }
@@ -242,8 +238,6 @@ export default function App() {
             ? (item?.action ? actingForTurn(item.action, true) : 'talk')
             : 'listen';
           const emotion = isSpeaking && item ? emotionForTurn(item.text) : 'neutral';
-          const actorRig = faceData[name]?.bodyRig;
-          if (!actorRig) throw new Error(`No se pudo inicializar el rig corporal de ${name}.`);
           drawPortrait(stage, photo, faceData[name]?.face, box, {
             time: local,
             actionTime: elapsedLine,
@@ -252,8 +246,7 @@ export default function App() {
             emotion,
             isSpeaking,
             pose: faceData[name]?.pose,
-            mask: faceData[name]?.mask,
-            rig: actorRig
+            mask: faceData[name]?.mask
           });
           stage.fillStyle = COLORS[names.indexOf(name) % COLORS.length];
           stage.font = `800 ${Math.round(width * 0.035)}px system-ui, sans-serif`;
