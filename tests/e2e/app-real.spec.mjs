@@ -2,100 +2,220 @@ import { test, expect } from '@playwright/test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
+import { drawFrutiBackdrop } from '../../src/fruti-backdrop.js';
 
 const root = path.resolve('test-results/e2e');
 const framesDir = path.join(root, 'frames');
 const videoDir = path.join(root, 'video');
+const reportPath = path.join(root, 'e2e-report.json');
 
-function makeWavBase64(seconds = 0.92, frequency = 440) {
+function wavDataUri(seconds) {
   const rate = 22050;
-  const count = Math.floor(rate * seconds);
-  const data = Buffer.alloc(44 + count * 2);
-  data.write('RIFF', 0); data.writeUInt32LE(36 + count * 2, 4);
-  data.write('WAVE', 8); data.write('fmt ', 12);
-  data.writeUInt32LE(16, 16); data.writeUInt16LE(1, 20);
-  data.writeUInt16LE(1, 22); data.writeUInt32LE(rate, 24);
-  data.writeUInt32LE(rate * 2, 28); data.writeUInt16LE(2, 32);
-  data.writeUInt16LE(16, 34); data.write('data', 36);
-  data.writeUInt32LE(count * 2, 40);
-  for (let i = 0; i < count; i += 1) {
-    const fade = Math.min(1, i / 300, (count - i) / 500);
-    data.writeInt16LE(Math.round(Math.sin(2 * Math.PI * frequency * i / rate) * 5000 * fade), 44 + i * 2);
+  const samples = Math.max(1, Math.floor(rate * seconds));
+  const wav = Buffer.alloc(44 + samples * 2);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + samples * 2, 4);
+  wav.write('WAVE', 8); wav.write('fmt ', 12); wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+  wav.write('data', 36); wav.writeUInt32LE(samples * 2, 40);
+  for (let i = 0; i < samples; i += 1) {
+    const envelope = Math.min(1, i / 220, (samples - i) / 330);
+    const mod = 0.65 + 0.35 * Math.sin(2 * Math.PI * 3 * i / rate);
+    wav.writeInt16LE(Math.round(Math.sin(2 * Math.PI * 440 * i / rate) * 6500 * envelope * mod), 44 + i * 2);
   }
-  return data.toString('base64');
+  return 'data:audio/wav;base64,' + wav.toString('base64');
 }
 
-async function installSyntheticPuter(page) {
-  const wav = makeWavBase64();
-  await page.route('https://js.puter.com/v2/', async (route) => {
+async function routeSyntheticPuter(page) {
+  await page.route(/^https:\/\/js\.puter\.com\/v2\/?$/, async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/javascript',
-      body: `window.puter = { ai: { txt2speech: async () => {
-        const audio = new Audio('data:audio/wav;base64,${wav}');
-        return audio;
-      } } };`
+      body: `(() => {
+        const makeWav = (text) => {
+          const rate = 22050;
+          const seconds = Math.max(0.25, text.length * 0.06);
+          const count = Math.floor(rate * seconds);
+          const bytes = new Uint8Array(44 + count * 2);
+          const view = new DataView(bytes.buffer);
+          const ascii = (offset, value) => { for (let i=0;i<value.length;i++) bytes[offset+i]=value.charCodeAt(i); };
+          ascii(0,'RIFF'); view.setUint32(4,36+count*2,true); ascii(8,'WAVE'); ascii(12,'fmt ');
+          view.setUint32(16,16,true); view.setUint16(20,1,true); view.setUint16(22,1,true);
+          view.setUint32(24,rate,true); view.setUint32(28,rate*2,true); view.setUint16(32,2,true);
+          view.setUint16(34,16,true); ascii(36,'data'); view.setUint32(40,count*2,true);
+          for(let i=0;i<count;i++){
+            const fade=Math.min(1,i/220,(count-i)/330);
+            const mod=.65+.35*Math.sin(2*Math.PI*3*i/rate);
+            view.setInt16(44+i*2,Math.round(Math.sin(2*Math.PI*440*i/rate)*6500*fade*mod),true);
+          }
+          let binary=''; for(let i=0;i<bytes.length;i+=0x8000) binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+          return 'data:audio/wav;base64,'+btoa(binary);
+        };
+        window.puter = {
+          ai: { txt2speech: async (text, voice) => ({ src: makeWav(String(text)) }) },
+          net: { fetch: async (src) => fetch(src) }
+        };
+      })();`
     });
   });
 }
 
-async function makePhoto(page, color, label) {
-  return page.evaluate(({ color, label }) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 320; canvas.height = 420;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = color; ctx.fillRect(0, 0, 320, 420);
-    ctx.fillStyle = '#fff2c9'; ctx.beginPath(); ctx.arc(160, 112, 66, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = color; ctx.fillRect(92, 205, 136, 175);
-    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 24px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(label, 160, 400);
-    return canvas.toDataURL('image/png').split(',')[1];
+async function pngPhoto(page, color, label) {
+  const base64 = await page.evaluate(({ color, label }) => {
+    const c = document.createElement('canvas'); c.width=320; c.height=420;
+    const x=c.getContext('2d'); x.fillStyle='#fff5e9'; x.fillRect(0,0,320,420);
+    x.fillStyle=color; x.beginPath(); x.arc(160,130,78,0,Math.PI*2); x.fill();
+    x.fillStyle=color; x.fillRect(90,220,140,160);
+    x.fillStyle='#222'; x.font='bold 22px sans-serif'; x.textAlign='center'; x.fillText(label,160,405);
+    return c.toDataURL('image/png').split(',')[1];
   }, { color, label });
+  return Buffer.from(base64, 'base64');
 }
 
-async function setCharacterPhotos(page, invalidFirst = false) {
-  const first = Buffer.from(await makePhoto(page, '#e84d35', 'CARLOS'), 'base64');
-  const second = Buffer.from(await makePhoto(page, '#277bd6', 'MARIA'), 'base64');
-  const inputs = page.locator('input[type="file"][accept="image/*"]');
+async function uploadTwoPhotos(page, invalidFirst = false) {
+  const inputs=page.locator('input[type="file"][accept="image/*"]');
   await inputs.nth(0).setInputFiles({
-    name: invalidFirst ? 'foto-rota.png' : 'carlos.png',
+    name: invalidFirst ? 'foto-invalida.png' : 'ruben.png',
     mimeType: 'image/png',
-    buffer: invalidFirst ? Buffer.from('esto no es un PNG') : first
+    buffer: invalidFirst ? Buffer.from('esto no es una imagen') : await pngPhoto(page,'#f07822','RUBEN')
   });
-  await inputs.nth(1).setInputFiles({ name: 'maria.png', mimeType: 'image/png', buffer: second });
+  await inputs.nth(1).setInputFiles({ name:'luisa.png', mimeType:'image/png', buffer:await pngPhoto(page,'#ed5b9b','LUISA') });
 }
 
-async function readFrameMetrics(page, pngPath, shotIndex) {
-  const base64 = (await readFile(pngPath)).toString('base64');
-  return page.evaluate(async ({ base64, shotIndex }) => {
-    const image = new Image();
-    image.src = 'data:image/png;base64,' + base64;
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = image.width; canvas.height = image.height;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(image, 0, 0);
-    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-    let yellow = 0, dark = 0, clothing = 0, centerSamples = 0;
-    for (let y = 0; y < canvas.height; y += 2) {
-      for (let x = 0; x < canvas.width; x += 2) {
-        const i = (y * canvas.width + x) * 4;
-        const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
-        if (r + g + b < 150) dark++;
-        if (y > canvas.height * 0.68 && r > 185 && g > 125 && g > b * 1.45 && b < 145) yellow++;
-        if (x > canvas.width * 0.08 && x < canvas.width * 0.92 && y > canvas.height * 0.22 && y < canvas.height * 0.78) {
-          centerSamples++;
-          if (shotIndex === 0 ? (r > 150 && r > g * 1.35 && r > b * 1.2) : (b > 120 && b > r * 1.25 && b > g * 1.08)) clothing++;
-        }
-      }
+async function imageStats(page, framePath) {
+  const b64=(await readFile(framePath)).toString('base64');
+  const backdropSource=drawFrutiBackdrop.toString();
+  return page.evaluate(async ({b64,backdropSource})=>{
+    const img=new Image(); img.src='data:image/png;base64,'+b64; await img.decode();
+    const c=document.createElement('canvas'); c.width=img.width; c.height=img.height;
+    const ctx=c.getContext('2d',{willReadFrequently:true}); ctx.drawImage(img,0,0);
+    const data=ctx.getImageData(0,0,c.width,c.height).data;
+    const baseline=document.createElement('canvas'); baseline.width=c.width; baseline.height=c.height;
+    const bctx=baseline.getContext('2d',{willReadFrequently:true});
+    const draw=(new Function('return ('+backdropSource+')'))();
+    const shotIndex=Number(/toma2/.test(location.hash)?1:0);
+    draw(bctx,c.width,c.height,shotIndex,null);
+    const bg=bctx.getImageData(0,0,c.width,c.height).data;
+    let dark=0,topBlue=0,topN=0,grass=0,lowerN=0,fruit=0,centerDiff=0,centerN=0,subtitleDark=0,subtitleLight=0,yellow=0;
+    const step=2;
+    for(let y=0;y<c.height;y+=step) for(let x=0;x<c.width;x+=step){
+      const i=(y*c.width+x)*4,r=data[i],g=data[i+1],b=data[i+2];
+      if(r+g+b<150)dark++;
+      if(y<c.height*.1){topN++;if(b>r&&b>120)topBlue++;}
+      if(y>c.height*.5){lowerN++;if(g>r*1.08&&g>b*1.03)grass++;}
+      if((r>145&&r>g*1.35&&r>b*1.2)||(r>160&&g>75&&g<190&&b<100)||(r>170&&g>135&&b<90))fruit++;
+      if(x>c.width*.08&&x<c.width*.92&&y>c.height*.18&&y<c.height*.72){centerN++;if(Math.max(Math.abs(r-bg[i]),Math.abs(g-bg[i+1]),Math.abs(b-bg[i+2]))>38)centerDiff++;}
+      if(y>c.height*.68){if(r<65&&g<65&&b<75)subtitleDark++;if(r>185&&g>185&&b>185)subtitleLight++;if(r>220&&g>175&&g<235&&b<120)yellow++;}
     }
-    return {
-      width: canvas.width, height: canvas.height,
-      darkRatio: dark / ((canvas.width / 2) * (canvas.height / 2)),
-      referenceColorPixels: clothing,
-      centerSamples,
-      karaokeYellowPixels: yellow
-    };
-  }, { base64, shotIndex });
+    return {width:c.width,height:c.height,darkRatio:dark/((c.width/step)*(c.height/step)),skyBlueRatio:topBlue/topN,grassRatio:grass/lowerN,fruitPixels:fruit,centralDifferenceRatio:centerDiff/centerN,subtitleDarkPixels:subtitleDark,subtitleLightPixels:subtitleLight,karaokeYellowPixels:yellow};
+  },{b64,backdropSource});
 }
 
+function probeVideo(file) {
+  return JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-show_format','-of','json',file],{encoding:'utf8'}));
+}
+
+test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',async({page})=>{
+  test.setTimeout(240000);
+  await mkdir(framesDir,{recursive:true}); await mkdir(videoDir,{recursive:true});
+  const pageErrors=[]; const consoleErrors=[];
+  page.on('pageerror',e=>pageErrors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error')consoleErrors.push(m.text());});
+  await routeSyntheticPuter(page);
+  await page.goto('/');
+  await expect(page.getByRole('heading',{name:'La Pauta VideoShot'})).toBeVisible();
+  await uploadTwoPhotos(page);
+  const scriptLines=[
+    'TOMA 1','RUBEN: ¡No puedo creerlo! [ACCIÓN: sorpresa]','LUISA: Vine a buscarte. [ACCIÓN: hablar]',
+    'TOMA 2','LUISA: Tenemos que hablar. [ACCIÓN: señalar]','RUBEN: Te escucho. [ACCIÓN: caminar]'
+  ];
+  await page.locator('textarea').fill(scriptLines.join('\n'));
+  const dialogues=['¡No puedo creerlo!','Vine a buscarte.','Tenemos que hablar.','Te escucho.'];
+  const shotDurations=[0,1].map(i=>Math.max(2.5,.25+dialogues.slice(i*2,i*2+2).reduce((sum,t)=>sum+Math.max(.25,t.length*.06)+.32,0)+.25));
+  const expectedDuration=shotDurations.reduce((a,b)=>a+b,0);
+  await page.getByRole('button',{name:'Generar video'}).click();
+  await expect(page.locator('video')).toBeVisible({timeout:180000});
+  await expect(page.locator('a[download]')).toBeVisible();
+  const downloadPromise=page.waitForEvent('download');
+  await page.locator('a[download]').click();
+  const download=await downloadPromise;
+  const file=path.join(videoDir,download.suggestedFilename());
+  await download.saveAs(file);
+  const probe=probeVideo(file);
+  const videoStream=probe.streams.find(s=>s.codec_type==='video');
+  const audioStream=probe.streams.find(s=>s.codec_type==='audio');
+  expect(videoStream,'debe existir pista de vídeo').toBeTruthy();
+  expect(audioStream,'debe existir pista de audio').toBeTruthy();
+  expect(videoStream.width).toBeGreaterThan(0); expect(videoStream.height).toBeGreaterThan(0);
+  let duration=Number(probe.format.duration);
+  if(!Number.isFinite(duration)||duration<=0){
+    const remux=file.replace(/\.(webm|mp4)$/i,'-remux.$1');
+    execFileSync('ffmpeg',['-y','-i',file,'-c','copy',remux],{stdio:'ignore'});
+    const remuxProbe=probeVideo(remux); duration=Number(remuxProbe.format.duration);
+  }
+  expect(duration,'duración real frente al guion/audio sintético').toBeGreaterThan(0);
+  expect(Math.abs(duration-expectedDuration),`duración ${duration.toFixed(3)}s vs esperada ${expectedDuration.toFixed(3)}s`).toBeLessThanOrEqual(.6);
+  const ext=path.extname(file).slice(1).toLowerCase();
+  const container=String(probe.format.format_name||'').toLowerCase();
+  expect(ext==='webm'?container.includes('webm'):container.includes('mp4')||container.includes('mov')).toBeTruthy();
+
+  const frameRows=[];
+  for(let shot=0;shot<2;shot++){
+    for(const pct of [0.2,0.5,0.85]){
+      const time=shotDurations.slice(0,shot).reduce((a,b)=>a+b,0)+shotDurations[shot]*pct;
+      const name=`toma${shot+1}_${Math.round(pct*100)}.png`;
+      const frame=path.join(framesDir,name);
+      execFileSync('ffmpeg',['-y','-ss',String(time),'-i',file,'-frames:v','1','-vf','scale=540:960',frame],{stdio:'ignore'});
+      const metrics=await imageStats(page,frame);
+      expect(metrics.darkRatio,`${name}: píxeles oscuros <3%`).toBeLessThan(.03);
+      expect(metrics.skyBlueRatio,`${name}: cielo azul en 10% superior`).toBeGreaterThan(.5);
+      expect(metrics.grassRatio,`${name}: verde dominante mitad inferior`).toBeGreaterThan(.15);
+      expect(metrics.fruitPixels,`${name}: colores saturados del huerto`).toBeGreaterThan(50);
+      expect(metrics.centralDifferenceRatio,`${name}: personaje distinto del fondo`).toBeGreaterThan(.08);
+      expect(metrics.subtitleDarkPixels,`${name}: recuadro oscuro de subtítulos`).toBeGreaterThan(100);
+      expect(metrics.subtitleLightPixels,`${name}: texto claro`).toBeGreaterThan(5);
+      expect(metrics.karaokeYellowPixels,`${name}: palabra activa amarilla`).toBeGreaterThan(2);
+      frameRows.push({shot:shot+1,percent:pct,time,file:name,...metrics});
+    }
+  }
+  const difference=execFileSync('ffmpeg',['-i',file,'-vf',`select='eq(n,30)',scale=96:96,tile=1x1`,'-frames:v','1','-f','md5','-'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
+  expect(difference).toBeTruthy();
+  expect(pageErrors,'errores JS inesperados').toEqual([]);
+  expect(consoleErrors,'errores de consola inesperados').toEqual([]);
+  const report={
+    phase:'1c',branch:'fix/escenario-fruti-novela',
+    app:'Vite production build served by vite preview',
+    syntheticDoubles:['solo stub de https://js.puter.com/v2/ que devuelve .src con WAV mono PCM 16-bit 22050 Hz; fotos PNG generadas localmente en test'],
+    realPuterVoiceTested:false,realPuterVoiceNote:'La voz real de Puter NO se probó.',
+    imagesRemainLocal:true,characters:['RUBEN','LUISA'],scriptShots:2,
+    extension:ext,container:probe.format.format_name,videoCodec:videoStream.codec_name,audioCodec:audioStream.codec_name,
+    dimensions:[videoStream.width,videoStream.height],durationSeconds:duration,expectedDurationSeconds:expectedDuration,
+    durationDifferenceSeconds:Math.abs(duration-expectedDuration),frames:frameRows,
+    pageErrors,consoleErrors
+  };
+  await writeFile(reportPath,JSON.stringify(report,null,2)+'\n');
+  console.log('FASE_1C_REPORT='+JSON.stringify(report));
+});
+
+test('Fase 1c: guion vacío muestra error claro y no se bloquea',async({page})=>{
+  await page.goto('/'); await page.locator('textarea').fill('');
+  const button=page.getByRole('button',{name:'Generar video'}); await button.click();
+  await expect(page.getByText('Cada toma debe tener al menos una línea.')).toBeVisible();
+  await expect(button).toBeEnabled(); await expect(button).toHaveText('Generar video');
+});
+
+test('Fase 1c: personaje sin foto muestra error claro y no se bloquea',async({page})=>{
+  await page.goto('/');
+  const button=page.getByRole('button',{name:'Generar video'}); await button.click();
+  await expect(page.getByText(/Falta la fotografía de RUBEN/)).toBeVisible();
+  await expect(button).toBeEnabled();
+});
+
+test('Fase 1c: foto que no es imagen muestra error claro y no se bloquea',async({page})=>{
+  await routeSyntheticPuter(page); await page.goto('/'); await uploadTwoPhotos(page,true);
+  await page.locator('textarea').fill('TOMA 1\nRUBEN: Hola.\nTOMA 2\nLUISA: Adiós.');
+  const button=page.getByRole('button',{name:'Generar video'}); await button.click();
+  await expect(page.getByText('No se pudo abrir foto-invalida.png.')).toBeVisible({timeout:30000});
+  await expect(button).toBeEnabled();
+});
