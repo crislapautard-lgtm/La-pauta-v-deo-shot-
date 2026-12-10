@@ -66,7 +66,7 @@ function makeSprite(image, mask, points, shape) {
   if (shape === 'limb') {
     const [a, b] = points.map((p) => ({ x: p.x * image.width - x, y: p.y * image.height - y }));
     const radius = Math.max(3, pad * 0.66);
-    ctx.lineCap = 'round'; ctx.lineWidth = radius * 2; ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#fff'; ctx.lineWidth = radius * 2; ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     ctx.fillStyle = '#fff'; for (const p of [a, b]) { ctx.beginPath(); ctx.arc(p.x, p.y, radius, 0, TAU); ctx.fill(); }
   } else if (shape === 'head') {
     const [a, b] = points; const cx = (a.x + b.x) * image.width / 2 - x, cy = (a.y + b.y) * image.height / 2 - y;
