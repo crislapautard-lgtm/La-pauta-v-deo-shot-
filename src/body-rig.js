@@ -138,6 +138,7 @@ export function createBodyRig(image, pose, mask = null) {
     shoulderCenter, hipCenter, headCenter, ready: true, transition: null,
     action: null, drawTime: null, lastPose: null,
   };
+}
 
 function drawLimb(ctx, rig, name, start, end, box) {
   const part = rig.parts.find((entry) => entry.name === name); if (!part || !start || !end) return;
