@@ -146,8 +146,8 @@ export default function App() {
     if (missingName) { setError(`Agrega el personaje ${missingName} en la lista.`); return; }
     const missingPhoto = parsed.shots.findIndex((shot) => shot.some((line) => { const person = characters[names.indexOf(line.voice)]; return !person?.file && !person?.modelFile && !auto3D; }));
     if (missingPhoto >= 0) {
-      const missingSpeaker = parsed.shots[missingPhoto].find((line) => { const person = characters[names.indexOf(line.voice)]; return !person?.file && !person?.modelFile; })?.voice;
-      setError(`Falta la fotografía o el modelo 3D de ${missingSpeaker} para la toma ${missingPhoto + 1}.`);
+      const missingSpeaker = parsed.shots[missingPhoto].find((line) => { const person = characters[names.indexOf(line.voice)]; return !person?.file && !person?.modelFile && !auto3D; })?.voice;
+      setError(`Falta un recurso visual para ${missingSpeaker} en la toma ${missingPhoto + 1}.`);
       return;
     }
     if (!window.MediaRecorder || !canvasRef.current?.captureStream) { setError('Este navegador no permite grabar video. Prueba Chrome, Edge o Safari actualizado.'); return; }
