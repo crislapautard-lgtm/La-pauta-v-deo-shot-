@@ -1,9 +1,9 @@
-name: Body rig validation
+name: 3D character validation
 
 on:
   push:
     branches:
-      - copilot/articulated-body-rig
+      - limpieza-solo-3d
   pull_request:
     branches:
       - main
@@ -36,11 +36,7 @@ jobs:
           set -euo pipefail
           mkdir -p public/mediapipe/wasm public/models
           cp -R node_modules/@mediapipe/tasks-vision/wasm/. public/mediapipe/wasm/
-          curl --fail --location --retry 3 --retry-delay 2 "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task" --output public/models/face_landmarker.task
-          curl --fail --location --retry 3 --retry-delay 2 "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite" --output public/models/selfie_segmenter.tflite
           curl --fail --location --retry 3 --retry-delay 2 "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task" --output public/models/pose_landmarker_lite.task
-          test -s public/models/face_landmarker.task
-          test -s public/models/selfie_segmenter.tflite
           test -s public/models/pose_landmarker_lite.task
           test -s public/mediapipe/wasm/vision_wasm_internal.wasm
           test -s public/mediapipe/wasm/vision_wasm_internal.js
@@ -55,8 +51,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -s dist/models/face_landmarker.task
-          test -s dist/models/selfie_segmenter.tflite
           test -s dist/models/pose_landmarker_lite.task
           test -s dist/mediapipe/wasm/vision_wasm_internal.wasm
           test -s dist/mediapipe/wasm/vision_wasm_internal.js
