@@ -22,20 +22,23 @@ export function calculateRigPose(pose, action = 'listen', time = 0) {
   const safeTime = Number.isFinite(time) ? Math.max(0, time) : 0;
   const joints = Object.fromEntries(Object.entries(JOINTS).map(([name, index]) => [name, pointFor(pose?.[name] ? { [index]: pose[name] } : pose, index)]));
   const walk = action === 'walk' || action === 'exit';
+  const phone = action === 'phone';
+  const sad = action === 'sad' || action === 'cry';
+  const laughing = action === 'laugh';
   const phase = safeTime * (walk ? 6.4 : 1.8);
   const stride = Math.sin(phase);
   const sitting = action === 'sit' ? smooth(safeTime / 0.65) : action === 'stand' ? 1 - smooth(safeTime / 0.8) : 0;
   const leftSwing = walk ? stride * 0.42 : 0;
   const rightSwing = -leftSwing;
-  const leftArm = walk ? -leftSwing * 0.72 : action === 'greet' ? -0.75 + Math.sin(safeTime * 8) * 0.2 : action === 'point' ? -0.95 : action === 'surprise' ? -0.5 : action === 'angry' ? 0.42 : 0.035 * Math.sin(phase);
-  const rightArm = walk ? -rightSwing * 0.72 : action === 'greet' ? 0.45 : action === 'point' ? -0.9 : action === 'surprise' ? 0.5 : action === 'angry' ? -0.4 : -0.035 * Math.sin(phase);
+  const leftArm = walk ? -leftSwing * 0.72 : phone ? 0.12 : sad ? 0.16 : laughing ? -0.24 + Math.sin(safeTime * 7) * 0.08 : action === 'greet' ? -0.75 + Math.sin(safeTime * 8) * 0.2 : action === 'point' ? -0.95 : action === 'surprise' ? -0.5 : action === 'angry' ? 0.42 : 0.035 * Math.sin(phase);
+  const rightArm = walk ? -rightSwing * 0.72 : phone ? -0.78 : sad ? -0.12 : laughing ? 0.24 + Math.sin(safeTime * 7 + 0.7) * 0.08 : action === 'greet' ? 0.45 : action === 'point' ? -0.9 : action === 'surprise' ? 0.5 : action === 'angry' ? -0.4 : -0.035 * Math.sin(phase);
   const gesture = action === 'greet' ? Math.sin(safeTime * 8) * 0.42 : action === 'point' ? 0.04 : 0;
   return {
-    action, phase, stride, torsoRotation: action === 'turn' ? Math.sin(safeTime * 2) * 0.28 : walk ? Math.sin(phase) * 0.04 : sitting * 0.1 + Math.sin(safeTime * 1.2) * 0.015,
-    headRotation: action === 'turn' ? Math.sin(safeTime * 2) * 0.32 : action === 'listen' ? Math.sin(safeTime * 1.5) * 0.035 : Math.sin(safeTime * 2) * 0.02,
+    action, phase, stride, torsoRotation: action === 'turn' ? Math.sin(safeTime * 2) * 0.28 : walk ? Math.sin(phase) * 0.04 : sad ? 0.07 + Math.sin(safeTime * 5) * 0.018 : laughing ? Math.sin(safeTime * 7) * 0.055 : sitting * 0.1 + Math.sin(safeTime * 1.2) * 0.015,
+    headRotation: action === 'turn' ? Math.sin(safeTime * 2) * 0.32 : sad ? 0.16 + Math.sin(safeTime * 6) * 0.025 : laughing ? Math.sin(safeTime * 7) * 0.07 : action === 'listen' ? Math.sin(safeTime * 1.5) * 0.035 : Math.sin(safeTime * 2) * 0.02,
     leftUpperArm: leftArm, rightUpperArm: rightArm,
-    leftForearm: action === 'greet' ? gesture : action === 'point' ? 0.04 : walk ? 0.1 + Math.max(0, Math.sin(phase)) * 0.14 : 0.06,
-    rightForearm: action === 'greet' ? 0.12 : action === 'point' ? -0.04 : walk ? 0.1 + Math.max(0, -Math.sin(phase)) * 0.14 : -0.06,
+    leftForearm: phone ? 0.08 : action === 'greet' ? gesture : action === 'point' ? 0.04 : walk ? 0.1 + Math.max(0, Math.sin(phase)) * 0.14 : sad ? 0.12 : 0.06,
+    rightForearm: phone ? 0.92 : action === 'greet' ? 0.12 : action === 'point' ? -0.04 : walk ? 0.1 + Math.max(0, -Math.sin(phase)) * 0.14 : sad ? -0.08 : -0.06,
     leftThigh: walk ? leftSwing : sitting * 0.48,
     rightThigh: walk ? rightSwing : sitting * 0.48,
     leftKnee: walk ? Math.max(0, Math.cos(phase)) * 0.72 : sitting * 1.12,
@@ -43,7 +46,7 @@ export function calculateRigPose(pose, action = 'listen', time = 0) {
     sit: sitting,
     // Walking advances the root while feet alternate; exit walks steadily out of frame.
     rootX: walk ? Math.min(action === 'exit' ? 1.6 : 0.42, (action === 'exit' ? 0.62 : 0.14) * safeTime) : 0,
-    rootY: walk ? Math.abs(Math.cos(phase * 2)) * 0.008 : 0,
+    rootY: walk ? Math.abs(Math.cos(phase * 2)) * 0.008 : laughing ? Math.abs(Math.sin(safeTime * 7)) * 0.012 : sad ? Math.abs(Math.sin(safeTime * 6)) * 0.004 : 0,
     joints,
   };
 }
