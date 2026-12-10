@@ -75,27 +75,30 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
       if (!file || !/\.glb$/i.test(file.name)) throw new Error(`El modelo de ${name} debe ser un archivo .glb.`);
       if (file.size > 100 * 1024 * 1024) throw new Error(`El modelo de ${name} supera 100 MB. Usa un GLB más ligero.`);
       const gltf = await parseGLB(file, loader);
-      const root = gltf.scene;
-      root.name = name;
-      root.traverse((object) => {
+      const model = gltf.scene;
+      model.name = name;
+      model.traverse((object) => {
         if (object.isMesh) { object.castShadow = true; object.frustumCulled = false; }
       });
-      const bounds = new THREE.Box3().setFromObject(root);
+      const bounds = new THREE.Box3().setFromObject(model);
       const size = new THREE.Vector3();
       const center = new THREE.Vector3();
       bounds.getSize(size);
       bounds.getCenter(center);
       if (!Number.isFinite(size.y) || size.y <= 0.001) throw new Error(`El GLB de ${name} no contiene una figura 3D visible.`);
       const scale = 2.85 / size.y;
-      root.scale.multiplyScalar(scale);
-      root.position.x -= center.x * scale;
-      root.position.y -= bounds.min.y * scale;
-      root.position.z -= center.z * scale;
+      model.scale.multiplyScalar(scale);
+      model.position.x -= center.x * scale;
+      model.position.y -= bounds.min.y * scale;
+      model.position.z -= center.z * scale;
+      const root = new THREE.Group();
+      root.name = `${name}-placement`;
+      root.add(model);
       scene.add(root);
 
-      const mixer = new THREE.AnimationMixer(root);
+      const mixer = new THREE.AnimationMixer(model);
       const clips = gltf.animations || [];
-      const actor = { name, root, mixer, clips, activeAction: '', activeClip: null, disposed: false, baseX: 0 };
+      const actor = { name, root, model, mixer, clips, activeAction: '', activeClip: null, disposed: false, baseX: 0 };
       actors.set(name, actor);
       return { name, animations: clips.map((clip) => clip.name), hasAnimations: clips.length > 0 };
     },
@@ -133,7 +136,7 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
       disposed = true;
       for (const actor of actors.values()) {
         actor.mixer.stopAllAction();
-        actor.mixer.uncacheRoot(actor.root);
+        actor.mixer.uncacheRoot(actor.model);
         disposeObject(actor.root);
         actor.disposed = true;
       }
