@@ -1,0 +1,368 @@
+import * as THREE from 'three';
+import * as ort from 'onnxruntime-web';
+
+const MODEL_ROOT = 'https://huggingface.co/cgb/triposr-onnx-webgpu/resolve/main/';
+const MODEL_URL = MODEL_ROOT + 'triplane_q8.onnx';
+const DECODER_URL = MODEL_ROOT + 'decoder.onnx';
+const GRID = 28;
+const CHANNELS = 40;
+const SIDE = 64;
+let encoderPromise;
+let decoderPromise;
+let segmenterPromise;
+
+function progress(onProgress, message) {
+  if (typeof onProgress === 'function') onProgress(message);
+}
+
+async function loadSession(url) {
+  return ort.InferenceSession.create(url, {
+    executionProviders: ['webgpu'],
+    graphOptimizationLevel: 'all',
+    enableCpuMemArena: false,
+  });
+}
+
+function getEncoder() {
+  if (!encoderPromise) encoderPromise = loadSession(MODEL_URL).catch((error) => {
+    encoderPromise = null;
+    throw new Error('No se pudo cargar TripoSR en WebGPU. Comprueba que Chrome admita WebGPU y que haya memoria disponible. ' + (error?.message || ''));
+  });
+  return encoderPromise;
+}
+
+function getDecoder() {
+  if (!decoderPromise) decoderPromise = loadSession(DECODER_URL).catch((error) => {
+    decoderPromise = null;
+    throw error;
+  });
+  return decoderPromise;
+}
+
+async function getSegmenter() {
+  if (!segmenterPromise) {
+    segmenterPromise = (async () => {
+      const vision = await import('@mediapipe/tasks-vision');
+      const base = import.meta.env.BASE_URL || '/';
+      const files = await vision.FilesetResolver.forVisionTasks(base + 'mediapipe/wasm');
+      return vision.ImageSegmenter.createFromOptions(files, {
+        baseOptions: { modelAssetPath: base + 'models/selfie_segmenter.tflite' },
+        runningMode: 'IMAGE',
+        outputConfidenceMasks: true,
+        outputCategoryMask: false,
+      });
+    })().catch((error) => {
+      segmenterPromise = null;
+      throw new Error('No se pudo iniciar la segmentación local del fondo. ' + (error?.message || ''));
+    });
+  }
+  return segmenterPromise;
+}
+
+async function foregroundImage(image, onProgress) {
+  progress(onProgress, 'Separando la persona del fondo en este dispositivo…');
+  const segmenter = await getSegmenter();
+  const result = segmenter.segment(image);
+  const mask = result.confidenceMasks?.[0];
+  if (!mask) throw new Error('El segmentador no devolvió una máscara de persona. Usa una foto donde se vea el cuerpo completo.');
+  const values = mask.getAsFloat32Array();
+  const mw = mask.width;
+  const mh = mask.height;
+  const source = document.createElement('canvas');
+  source.width = 512;
+  source.height = 512;
+  const ctx = source.getContext('2d', { willReadFrequently: true });
+  const scale = Math.min(512 / image.width, 512 / image.height);
+  const w = image.width * scale;
+  const h = image.height * scale;
+  const x = (512 - w) / 2;
+  const y = (512 - h) / 2;
+  ctx.drawImage(image, x, y, w, h);
+  const pixels = ctx.getImageData(0, 0, 512, 512);
+  for (let py = 0; py < 512; py += 1) {
+    const my = Math.min(mh - 1, Math.floor(py / 512 * mh));
+    for (let px = 0; px < 512; px += 1) {
+      const mx = Math.min(mw - 1, Math.floor(px / 512 * mw));
+      const i = (py * 512 + px) * 4;
+      const a = Math.max(0, Math.min(1, values[my * mw + mx] || 0));
+      pixels.data[i + 3] = Math.round(a * 255);
+    }
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const rgba = ctx.getImageData(0, 0, 512, 512);
+  let minX = 512, minY = 512, maxX = -1, maxY = -1;
+  for (let py = 0; py < 512; py += 2) for (let px = 0; px < 512; px += 2) {
+    if (rgba.data[(py * 512 + px) * 4 + 3] > 64) {
+      minX = Math.min(minX, px); minY = Math.min(minY, py);
+      maxX = Math.max(maxX, px); maxY = Math.max(maxY, py);
+    }
+  }
+  if (maxX <= minX || maxY <= minY) throw new Error('No se detectó una persona completa en la fotografía.');
+  const cropW = maxX - minX + 1;
+  const cropH = maxY - minY + 1;
+  const square = document.createElement('canvas');
+  square.width = 512; square.height = 512;
+  const out = square.getContext('2d', { willReadFrequently: true });
+  const pad = 0.85;
+  const factor = Math.min(512 * pad / cropW, 512 * pad / cropH);
+  const dw = cropW * factor, dh = cropH * factor;
+  const dx = (512 - dw) / 2, dy = (512 - dh) / 2;
+  out.fillStyle = 'rgb(128,128,128)';
+  out.fillRect(0, 0, 512, 512);
+  out.drawImage(source, minX, minY, cropW, cropH, dx, dy, dw, dh);
+  const data = out.getImageData(0, 0, 512, 512);
+  for (let i = 0; i < data.data.length; i += 4) {
+    const a = data.data[i + 3] / 255;
+    data.data[i] = data.data[i] * a + 128 * (1 - a);
+    data.data[i + 1] = data.data[i + 1] * a + 128 * (1 - a);
+    data.data[i + 2] = data.data[i + 2] * a + 128 * (1 - a);
+    data.data[i + 3] = 255;
+  }
+  out.putImageData(data, 0, 0);
+  return square;
+}
+
+function imageTensor(canvas) {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const data = ctx.getImageData(0, 0, 512, 512).data;
+  const tensor = new Float32Array(3 * 512 * 512);
+  const plane = 512 * 512;
+  for (let i = 0; i < plane; i += 1) {
+    tensor[i] = data[i * 4] / 255;
+    tensor[plane + i] = data[i * 4 + 1] / 255;
+    tensor[plane * 2 + i] = data[i * 4 + 2] / 255;
+  }
+  return new ort.Tensor('float32', tensor, [1, 3, 512, 512]);
+}
+
+function samplePlane(triplane, plane, channel, u, v) {
+  const x = Math.max(0, Math.min(SIDE - 1, (u * 0.5 + 0.5) * SIDE - 0.5));
+  const y = Math.max(0, Math.min(SIDE - 1, (v * 0.5 + 0.5) * SIDE - 0.5));
+  const x0 = Math.floor(x), y0 = Math.floor(y);
+  const x1 = Math.min(SIDE - 1, x0 + 1), y1 = Math.min(SIDE - 1, y0 + 1);
+  const fx = x - x0, fy = y - y0;
+  const base = (plane * CHANNELS + channel) * SIDE * SIDE;
+  const a = triplane[base + y0 * SIDE + x0];
+  const b = triplane[base + y0 * SIDE + x1];
+  const c = triplane[base + y1 * SIDE + x0];
+  const d = triplane[base + y1 * SIDE + x1];
+  return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+}
+
+function makeFeatures(triplane, points) {
+  const result = new Float32Array(points.length / 3 * 120);
+  const count = points.length / 3;
+  for (let i = 0; i < count; i += 1) {
+    const x = points[i * 3], y = points[i * 3 + 1], z = points[i * 3 + 2];
+    const offset = i * 120;
+    for (let c = 0; c < CHANNELS; c += 1) {
+      result[offset + c] = samplePlane(triplane, 0, c, x, y);
+      result[offset + CHANNELS + c] = samplePlane(triplane, 1, c, x, z);
+      result[offset + CHANNELS * 2 + c] = samplePlane(triplane, 2, c, y, z);
+    }
+  }
+  return result;
+}
+
+function gridPoints(start, end) {
+  const count = GRID * GRID * GRID;
+  const points = new Float32Array(count * 3);
+  const step = (end - start) / (GRID - 1);
+  let i = 0;
+  for (let z = 0; z < GRID; z += 1) for (let y = 0; y < GRID; y += 1) for (let x = 0; x < GRID; x += 1) {
+    points[i++] = start + x * step;
+    points[i++] = start + y * step;
+    points[i++] = start + z * step;
+  }
+  return points;
+}
+
+function interpolate(a, b, va, vb, ca, cb, iso) {
+  const t = Math.max(0, Math.min(1, (iso - va) / (vb - va || 1e-8)));
+  return {
+    p: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t],
+    c: [ca[0] + (cb[0] - ca[0]) * t, ca[1] + (cb[1] - ca[1]) * t, ca[2] + (cb[2] - ca[2]) * t],
+  };
+}
+
+function polygonizeTetra(ids, points, density, colors, positions, vertexColors, iso) {
+  const inside = ids.filter((id) => density[id] >= iso);
+  const outside = ids.filter((id) => density[id] < iso);
+  if (!inside.length || !outside.length) return;
+  const edge = (a, b) => interpolate(
+    [points[a * 3], points[a * 3 + 1], points[a * 3 + 2]],
+    [points[b * 3], points[b * 3 + 1], points[b * 3 + 2]],
+    density[a], density[b],
+    [colors[a * 3], colors[a * 3 + 1], colors[a * 3 + 2]],
+    [colors[b * 3], colors[b * 3 + 1], colors[b * 3 + 2]], iso
+  );
+  let triangles = [];
+  if (inside.length === 1) {
+    triangles = [[edge(inside[0], outside[0]), edge(inside[0], outside[1]), edge(inside[0], outside[2])]];
+  } else if (inside.length === 3) {
+    triangles = [[edge(outside[0], inside[0]), edge(outside[0], inside[2]), edge(outside[0], inside[1])]];
+  } else {
+    const a = edge(inside[0], outside[0]), b = edge(inside[0], outside[1]);
+    const c = edge(inside[1], outside[0]), d = edge(inside[1], outside[1]);
+    triangles = [[a, b, c], [b, d, c]];
+  }
+  for (const triangle of triangles) for (const vertex of triangle) {
+    positions.push(vertex.p[0], vertex.p[1], vertex.p[2]);
+    vertexColors.push(vertex.c[0], vertex.c[1], vertex.c[2]);
+  }
+}
+
+function extractSurface(points, density, colors) {
+  const positions = [], vertexColors = [];
+  const at = (x, y, z) => (z * GRID + y) * GRID + x;
+  const tetra = [[0, 5, 1, 6], [0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6], [0, 7, 4, 6], [0, 4, 5, 6]];
+  const corners = [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]];
+  for (let z = 0; z < GRID - 1; z += 1) for (let y = 0; y < GRID - 1; y += 1) for (let x = 0; x < GRID - 1; x += 1) {
+    const ids = corners.map((c) => at(x + c[0], y + c[1], z + c[2]));
+    for (const t of tetra) polygonizeTetra(t.map((i) => ids[i]), points, density, colors, positions, vertexColors, 25);
+  }
+  if (positions.length < 9) throw new Error('TripoSR no pudo extraer una superficie 3D válida. Prueba otra foto de cuerpo completo, bien iluminada y con fondo sencillo.');
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(vertexColors, 3));
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  const bounds = geometry.boundingBox;
+  const size = new THREE.Vector3();
+  bounds.getSize(size);
+  if (!Number.isFinite(size.y) || size.y < 0.05) throw new Error('La reconstrucción no contiene una figura con altura suficiente.');
+  geometry.translate(-((bounds.min.x + bounds.max.x) / 2), -bounds.min.y, -((bounds.min.z + bounds.max.z) / 2));
+  geometry.scale(2.8 / size.y, 2.8 / size.y, 2.8 / size.y);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+async function inferGeometry(canvas, onProgress) {
+  progress(onProgress, 'Descargando una vez el modelo 3D local (aprox. 485 MB)…');
+  const encoder = await getEncoder();
+  const decoder = await getDecoder();
+  progress(onProgress, 'Reconstruyendo la forma 3D desde la fotografía…');
+  const encoded = await encoder.run({ [encoder.inputNames[0]]: imageTensor(canvas) });
+  const triplane = encoded[encoder.outputNames[0]].data;
+  const points = gridPoints(-0.87, 0.87);
+  const density = new Float32Array(points.length / 3);
+  const colors = new Float32Array(points.length);
+  const batch = 768;
+  for (let start = 0; start < density.length; start += batch) {
+    const end = Math.min(density.length, start + batch);
+    const pointBatch = points.subarray(start * 3, end * 3);
+    const features = makeFeatures(triplane, pointBatch);
+    const result = await decoder.run({
+      [decoder.inputNames[0]]: new ort.Tensor('float32', features, [end - start, 120]),
+    });
+    const d = result[decoder.outputNames[0]].data;
+    const c = result[decoder.outputNames[1]].data;
+    density.set(d, start);
+    colors.set(c, start * 3);
+    if (start % (batch * 4) === 0) progress(onProgress, 'Calculando la superficie 3D… ' + Math.round(end / density.length * 100) + '%');
+  }
+  return extractSurface(points, density, colors);
+}
+
+function makeRig(geometry) {
+  const pos = geometry.attributes.position;
+  const bounds = geometry.boundingBox || new THREE.Box3().setFromBufferAttribute(pos);
+  const min = bounds.min, max = bounds.max;
+  const h = Math.max(0.01, max.y - min.y);
+  const cx = (min.x + max.x) * 0.5, cz = (min.z + max.z) * 0.5;
+  const joint = {
+    Hips:[cx,min.y+h*.52,cz], Spine:[cx,min.y+h*.62,cz], Chest:[cx,min.y+h*.74,cz],
+    Neck:[cx,min.y+h*.85,cz], Head:[cx,min.y+h*.94,cz],
+    LeftShoulder:[cx-h*.12,min.y+h*.80,cz], RightShoulder:[cx+h*.12,min.y+h*.80,cz],
+    LeftArm:[cx-h*.22,min.y+h*.70,cz], RightArm:[cx+h*.22,min.y+h*.70,cz],
+    LeftForeArm:[cx-h*.31,min.y+h*.55,cz], RightForeArm:[cx+h*.31,min.y+h*.55,cz],
+    LeftHand:[cx-h*.37,min.y+h*.40,cz], RightHand:[cx+h*.37,min.y+h*.40,cz],
+    LeftUpLeg:[cx-h*.08,min.y+h*.48,cz], RightUpLeg:[cx+h*.08,min.y+h*.48,cz],
+    LeftLeg:[cx-h*.08,min.y+h*.25,cz], RightLeg:[cx+h*.08,min.y+h*.25,cz],
+    LeftFoot:[cx-h*.09,min.y+h*.04,cz+h*.03], RightFoot:[cx+h*.09,min.y+h*.04,cz+h*.03],
+  };
+  const children = {
+    Hips:['Spine','LeftUpLeg','RightUpLeg'], Spine:['Chest'], Chest:['Neck','LeftShoulder','RightShoulder'],
+    Neck:['Head'], Head:[], LeftShoulder:['LeftArm'], LeftArm:['LeftForeArm'], LeftForeArm:['LeftHand'], LeftHand:[],
+    RightShoulder:['RightArm'], RightArm:['RightForeArm'], RightForeArm:['RightHand'], RightHand:[],
+    LeftUpLeg:['LeftLeg'], LeftLeg:['LeftFoot'], LeftFoot:[], RightUpLeg:['RightLeg'], RightLeg:['RightFoot'], RightFoot:[],
+  };
+  const bones = {};
+  Object.keys(joint).forEach((name) => { bones[name] = new THREE.Bone(); bones[name].name = name; });
+  for (const [parent, list] of Object.entries(children)) for (const child of list) {
+    const a = joint[parent], b = joint[child];
+    bones[child].position.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+    bones[parent].add(bones[child]);
+  }
+  bones.Hips.position.set(...joint.Hips);
+  const boneList = Object.keys(joint).map((name) => bones[name]);
+  const segments = [];
+  for (const [parent, list] of Object.entries(children)) {
+    const a = joint[parent];
+    for (const child of list.length ? list : [parent]) {
+      const b = joint[child];
+      segments.push({ index: boneList.indexOf(bones[parent]), a, b });
+    }
+  }
+  const indices = new Uint16Array(pos.count * 4);
+  const weights = new Float32Array(pos.count * 4);
+  const distSegment = (p,a,b) => {
+    const ab = new THREE.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+    const ap = new THREE.Vector3(p[0]-a[0],p[1]-a[1],p[2]-a[2]);
+    const t = Math.max(0,Math.min(1,ap.dot(ab)/(ab.lengthSq()||1)));
+    return ap.distanceTo(new THREE.Vector3(a[0]+ab.x*t,a[1]+ab.y*t,a[2]+ab.z*t));
+  };
+  for (let i=0;i<pos.count;i+=1) {
+    const p=[pos.getX(i),pos.getY(i),pos.getZ(i)];
+    const best=segments.map((s)=>({index:s.index,w:1/Math.pow(distSegment(p,s.a,s.b)+0.025,2.1)})).sort((a,b)=>b.w-a.w).slice(0,4);
+    const sum=best.reduce((v,item)=>v+item.w,0)||1;
+    for(let k=0;k<4;k+=1){indices[i*4+k]=best[k]?.index||0;weights[i*4+k]=(best[k]?.w||0)/sum;}
+  }
+  geometry.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(indices,4));
+  geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));
+  const skeleton = new THREE.Skeleton(boneList);
+  const mesh = new THREE.SkinnedMesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.78,metalness:.02}));
+  mesh.add(bones.Hips);
+  mesh.bind(skeleton);
+  mesh.normalizeSkinWeights();
+  mesh.computeBoundingSphere();
+  return { mesh, bones };
+}
+
+function makeClips(mesh) {
+  const make = (name, specs, duration=1) => {
+    const tracks=[];
+    for(const [bone,axis,values] of specs) tracks.push(new THREE.NumberKeyframeTrack('.bones['+bone+'].rotation['+axis+']',[0,duration*.5,duration],values));
+    return new THREE.AnimationClip(name,duration,tracks);
+  };
+  return [
+    make('Idle',[['Spine','z',[0,.025,0]],['LeftArm','z',[0,.035,0]],['RightArm','z',[0,-.035,0]]],2),
+    make('Talk',[['Spine','z',[0,.045,0]],['LeftArm','z',[0,.12,0]],['RightArm','z',[0,-.12,0]],['Neck','x',[0,-.035,0]]],1),
+    make('Walk',[['LeftUpLeg','x',[.42,-.42,.42]],['RightUpLeg','x',[-.42,.42,-.42]],['LeftArm','x',[-.28,.28,-.28]],['RightArm','x',[.28,-.28,.28]]],.8),
+    make('Wave',[['RightArm','z',[-.75,-1.05,-.75]],['RightForeArm','z',[-.2,.25,-.2]]],.9),
+    make('Point',[['RightArm','z',[-.45,-.25,-.45]],['RightForeArm','x',[0,-.2,0]]],.8),
+    make('Turn',[['Spine','y',[0,.35,0]],['Neck','y',[0,.2,0]]],1),
+    make('Surprise',[['Spine','x',[0,-.12,0]],['LeftArm','z',[0,.45,0]],['RightArm','z',[0,-.45,0]]],.7),
+    make('Cry',[['Spine','x',[0,.09,0]],['Neck','x',[0,.14,0]],['LeftArm','z',[0,.18,0]],['RightArm','z',[0,-.18,0]]],1.2),
+    make('Laugh',[['Spine','x',[0,-.08,0]],['Neck','x',[0,-.08,0]]],.8),
+  ];
+}
+
+export async function createPhotoRiggedCharacter(file, onProgress) {
+  if (!file || !file.type.startsWith('image/')) throw new Error('Selecciona una fotografía válida.');
+  if (!navigator.gpu) throw new Error('Este navegador no ofrece WebGPU. La conversión 3D local requiere Chrome actualizado en un dispositivo compatible.');
+  const image = await new Promise((resolve,reject)=>{
+    const objectUrl=URL.createObjectURL(file);
+    const img=new Image();
+    img.onload=()=>{URL.revokeObjectURL(objectUrl);resolve(img);};
+    img.onerror=()=>{URL.revokeObjectURL(objectUrl);reject(new Error('No se pudo abrir la fotografía.'));};
+    img.src=objectUrl;
+  });
+  const prepared = await foregroundImage(image,onProgress);
+  const geometry = await inferGeometry(prepared,onProgress);
+  progress(onProgress,'Creando esqueleto y pesos de movimiento…');
+  const rig = makeRig(geometry);
+  const clips = makeClips(rig.mesh);
+  progress(onProgress,'Personaje 3D reconstruido y riggeado.');
+  return { ...rig, clips };
+}
