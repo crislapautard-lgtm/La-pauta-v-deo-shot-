@@ -153,6 +153,7 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
   await routeSyntheticPuter(page);
   await page.goto('./');
   await expect(page.getByRole('heading',{name:'La Pauta VideoShot'})).toBeVisible();
+  await setCharacterNames(page);
   await uploadTwoPhotos(page);
   const scriptLines=[
     'TOMA 1','RUBEN: ¡Luisa! [ACCIÓN: sorpresa]','LUISA: Vine a buscarte porque tenemos que hablar de lo que pasó ayer. [ACCIÓN: hablar]',
@@ -241,13 +242,15 @@ test('Fase 1c: guion vacío muestra error claro y no se bloquea',async({page})=>
 
 test('Fase 1c: personaje sin foto muestra error claro y no se bloquea',async({page})=>{
   await page.goto('/');
+  await setCharacterNames(page);
+  await page.locator('textarea').fill('TOMA 1\\nRUBEN: Hola.\\nTOMA 2\\nLUISA: Adiós.');
   const button=page.getByRole('button',{name:'Generar video'}); await button.click();
   await expect(page.getByText(/Falta la fotografía de RUBEN/)).toBeVisible();
   await expect(button).toBeEnabled();
 });
 
 test('Fase 1c: foto que no es imagen muestra error claro y no se bloquea',async({page})=>{
-  await routeSyntheticPuter(page); await page.goto('/'); await uploadTwoPhotos(page,true);
+  await routeSyntheticPuter(page); await page.goto('/'); await setCharacterNames(page); await uploadTwoPhotos(page,true);
   await page.locator('textarea').fill('TOMA 1\nRUBEN: Hola.\nTOMA 2\nLUISA: Adiós.');
   const button=page.getByRole('button',{name:'Generar video'}); await button.click();
   await expect(page.getByText('No se pudo abrir foto-invalida.png.')).toBeVisible({timeout:30000});
