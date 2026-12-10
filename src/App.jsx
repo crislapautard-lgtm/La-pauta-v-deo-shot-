@@ -55,12 +55,38 @@ async function getPuter() {
 
 async function getVoice(puter, context, name, text) {
   const failures = [];
-  for (const voice of VOICES[name] || VOICES.LUISA) {
-    let audio;
-    try {
-      audio = await puter.ai.txt2speech(text, voice);
-    } catch (error) {
-      failures.push(`${voice.voice}: Puter no pudo sintetizar la voz (${error?.message || 'error de conexión'}).`);
+  const voices = VOICES[name] || VOICES.LUISA;
+
+  for (const voice of voices) {
+    let audio = null;
+    let synthesisError = null;
+
+    // Puter puede sufrir fallos de red transitorios. Reintenta la misma voz
+    // una vez antes de pasar a la voz alternativa.
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        audio = await puter.ai.txt2speech(text, {
+          provider: 'aws-polly',
+          voice: voice.voice,
+          engine: voice.engine,
+          language: voice.language
+        });
+        if (!audio || typeof audio !== 'object') {
+          throw new Error('Puter no devolvió un elemento de audio válido.');
+        }
+        synthesisError = null;
+        break;
+      } catch (error) {
+        synthesisError = error;
+        if (attempt < 2 && navigator.onLine !== false) {
+          await new Promise((resolve) => setTimeout(resolve, 900));
+        }
+      }
+    }
+
+    if (synthesisError) {
+      const message = synthesisError?.message || 'error desconocido';
+      failures.push(`${voice.voice}: falló la solicitud de síntesis en Puter después de 2 intentos (${message}).`);
       continue;
     }
 
@@ -75,18 +101,17 @@ async function getVoice(puter, context, name, text) {
       response = await fetch(source);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
     } catch (browserError) {
-      // Los audios alojados fuera del sitio pueden bloquear fetch por CORS.
-      // Puter.net.fetch obtiene el mismo recurso sin esa restricción.
+      // Los audios remotos pueden bloquear fetch por CORS.
       if (/^https?:\/\//i.test(source) && typeof puter.net?.fetch === 'function') {
         try {
           response = await puter.net.fetch(source);
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
         } catch (puterError) {
-          failures.push(`${voice.voice}: la voz se generó, pero no se pudo descargar el audio (navegador: ${browserError?.message || 'fallo de red'}; Puter: ${puterError?.message || 'fallo de red'}).`);
+          failures.push(`${voice.voice}: se generó la voz, pero no se pudo leer el audio (navegador: ${browserError?.message || 'fallo de red'}; Puter: ${puterError?.message || 'fallo de red'}).`);
           continue;
         }
       } else {
-        failures.push(`${voice.voice}: la voz se generó, pero el navegador no pudo leer el audio (${browserError?.message || 'fallo de red'}).`);
+        failures.push(`${voice.voice}: se generó la voz, pero el navegador no pudo leer el audio (${browserError?.message || 'fallo de red'}).`);
         continue;
       }
     }
@@ -96,10 +121,17 @@ async function getVoice(puter, context, name, text) {
       if (!data.byteLength) throw new Error('el archivo de audio llegó vacío');
       return await context.decodeAudioData(data);
     } catch (error) {
-      failures.push(`${voice.voice}: el audio descargado no se pudo decodificar (${error?.message || 'formato no válido'}).`);
+      failures.push(`${voice.voice}: el audio recibido no se pudo decodificar (${error?.message || 'formato no válido'}).`);
     }
   }
-  throw new Error(failures.join(' ') || 'No se pudo generar la voz. Comprueba tu conexión e inténtalo de nuevo.');
+
+  if (navigator.onLine === false) {
+    throw new Error('El dispositivo aparece sin conexión a internet. Conéctate y vuelve a generar las voces.');
+  }
+  throw new Error(
+    failures.join(' ') ||
+    'Puter no pudo completar la generación de voz. Comprueba la conexión y vuelve a intentarlo.'
+  );
 }
 
 function imageFromFile(file) {
