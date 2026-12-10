@@ -3,8 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createProceduralCharacter } from './procedural-character.js';
 
 const ACTION_HINTS = {
-  fall: /fall|fallen|caer|caida|caída/i,
-  getup: /get.?up|rise|stand.?up|levantarse|incorpor/i,
+  fall: /fall|fallen|drop|trip|slip|caer|caida|caída|desplom|tropez|resbal/i,
+  getup: /get.?up|rise|stand.?up|levantarse|incorpor|ponerse.?de.?pie/i,
   run: /run|sprint|jog|correr|huir/i,
   kneel: /kneel|kneeling|arrodill|rodillas/i,
   walk: /walk|locomot|caminar/i,
