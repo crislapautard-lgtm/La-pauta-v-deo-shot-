@@ -277,7 +277,7 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
             : action === 'reassure' && arm.side > 0 ? -0.48
               : action === 'embrace' ? arm.side * -0.72
                 : action === 'recoil' ? arm.side * -0.35 : 0;
-      if (action === 'talk') arm.shoulder.rotation.x += Math.sin(t * 5 + arm.side) * 0.08;
+      if (action === 'talk') arm.shoulder.rotation.x += Math.sin(t * 5 + arm.side) * 0.08 * expressive;
       if (action === 'surprise') arm.shoulder.rotation.z = arm.side * -0.9;
       if (action === 'laugh') arm.shoulder.rotation.x = -0.35;
       if (action === 'cry') {
@@ -289,7 +289,11 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
       if (action === 'reassure') arm.hand.rotation.z = -0.08 + Math.sin(t * 2.4) * 0.06;
       arm.hand.rotation.z = action === 'greet' && arm.side > 0
         ? Math.sin(t * 7) * 0.16
-        : action === 'point' && arm.side > 0 ? -0.12 : Math.sin(t * 2.4 + arm.side) * 0.025;
+        : action === 'farewell' && arm.side > 0 ? Math.sin(t * 5.2) * 0.22
+          : action === 'point' && arm.side > 0 ? -0.12
+            : action === 'reassure' && arm.side > 0 ? Math.sin(t * 2.4) * 0.08
+              : action === 'cry' ? (arm.side > 0 ? -0.2 : 0.18)
+                : Math.sin(t * 2.4 + arm.side) * 0.025;
       arm.hand.rotation.x = action === 'phone' && arm.side > 0 ? -0.18 : 0;
       arm.fingers.forEach((finger, index) => {
         finger.rotation.x = action === 'phone' ? -0.38 : emotion === 'angry' ? -0.22 : action === 'greet' ? -0.12 : Math.sin(t * 3 + index) * 0.025;
@@ -323,7 +327,7 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
       body.position.y -= Math.abs(Math.sin(t * 8)) * 0.018;
     }
     if (action === 'recoil') body.position.z = -Math.min(0.22, Math.max(0, t * 0.035));
-    else if (action !== 'cry') body.position.z = 0;
+    else body.position.z = 0;
     const blink = (Math.sin(t * 1.37 + 0.4) > 0.985 || Math.sin(t * 0.91 + 2.1) > 0.992) ? 0.12 : 1;
     for (const eye of eyes) {
       eye.eye.scale.y = blink;
@@ -340,7 +344,7 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
             : brow.side * -0.04;
       brow.mesh.position.y = emotion === 'surprise' ? 0.072 : 0.055;
     }
-    if (emotion === 'sad') {
+    if (emotion === 'sad' && action !== 'cry') {
       body.rotation.z = Math.sin(t * 1.7) * 0.025;
       for (const arm of arms) arm.shoulder.rotation.z = arm.side * -0.16;
     } else if (emotion === 'angry') {
@@ -373,7 +377,7 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     const exitDirection = baseX === 0 ? 1 : Math.sign(baseX);
     const exitTravel = action === 'exit' ? exitDirection * Math.min(1.8, t * 0.22) : 0;
     root.position.x = baseX + walkTravel + embraceTravel + exitTravel;
-    root.position.z = Number(state.z) || 0;
+    root.position.z = (Number(state.z) || 0) + (action === 'recoil' ? -Math.min(0.22, Math.max(0, t * 0.035)) : 0);
   }
 
   root.scale.setScalar(1.12);
