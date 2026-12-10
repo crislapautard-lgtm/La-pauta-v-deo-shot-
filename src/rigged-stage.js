@@ -3,7 +3,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createProceduralCharacter } from './procedural-character.js';
 
 const ACTION_HINTS = {
-  walk: /walk|run|locomot|caminar|correr/i,
+  run: /run|sprint|jog|correr|huir/i,
+  kneel: /kneel|kneeling|arrodill|rodillas/i,
+  walk: /walk|locomot|caminar/i,
   exit: /walk|run|exit|leave|caminar|salir/i,
   greet: /wave|greet|hello|salud/i,
   point: /point|indicate|senal|señal/i,
