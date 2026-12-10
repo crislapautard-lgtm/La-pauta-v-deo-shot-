@@ -62,14 +62,6 @@ async function getSegmenter() {
 }
 
 async function foregroundImage(image, onProgress) {
-  progress(onProgress, 'Separando la persona del fondo en este dispositivo…');
-  const segmenter = await getSegmenter();
-  const result = segmenter.segment(image);
-  const mask = result.confidenceMasks?.[0];
-  if (!mask) throw new Error('El segmentador no devolvió una máscara de persona. Usa una foto donde se vea el cuerpo completo.');
-  const values = mask.getAsFloat32Array();
-  const mw = mask.width;
-  const mh = mask.height;
   const source = document.createElement('canvas');
   source.width = 512;
   source.height = 512;
@@ -79,17 +71,41 @@ async function foregroundImage(image, onProgress) {
   const h = image.height * scale;
   const x = (512 - w) / 2;
   const y = (512 - h) / 2;
+  ctx.clearRect(0, 0, 512, 512);
   ctx.drawImage(image, x, y, w, h);
   const pixels = ctx.getImageData(0, 0, 512, 512);
-  for (let py = 0; py < 512; py += 1) {
-    const my = Math.min(mh - 1, Math.floor(py / 512 * mh));
-    for (let px = 0; px < 512; px += 1) {
-      const mx = Math.min(mw - 1, Math.floor(px / 512 * mw));
-      const i = (py * 512 + px) * 4;
-      const a = Math.max(0, Math.min(1, values[my * mw + mx] || 0));
-      pixels.data[i + 3] = Math.round(a * 255);
-    }
+
+  // Si el usuario sube un PNG/WebP ya recortado, conserva su alfa.
+  // MediaPipe Selfie Segmenter solo está entrenado para personas y puede
+  // borrar cabezas de frutas, disfraces u otros personajes ilustrados.
+  let transparentPixels = 0;
+  for (let i = 3; i < pixels.data.length; i += 64) {
+    if (pixels.data[i] < 245) transparentPixels += 1;
   }
+  const hasAlpha = transparentPixels > 8;
+
+  if (!hasAlpha) {
+    progress(onProgress, 'Separando el fondo localmente…');
+    const segmenter = await getSegmenter();
+    const result = segmenter.segment(image);
+    const mask = result.confidenceMasks?.[0];
+    if (!mask) throw new Error('No se pudo separar el fondo. Para personajes de frutas o dibujos, sube un PNG con fondo transparente.');
+    const values = mask.getAsFloat32Array();
+    const mw = mask.width;
+    const mh = mask.height;
+    for (let py = 0; py < 512; py += 1) {
+      const my = Math.min(mh - 1, Math.floor(py / 512 * mh));
+      for (let px = 0; px < 512; px += 1) {
+        const mx = Math.min(mw - 1, Math.floor(px / 512 * mw));
+        const i = (py * 512 + px) * 4;
+        const a = Math.max(0, Math.min(1, values[my * mw + mx] || 0));
+        pixels.data[i + 3] = Math.round(a * 255);
+      }
+    }
+  } else {
+    progress(onProgress, 'Usando el recorte transparente de tu personaje…');
+  }
+
   ctx.putImageData(pixels, 0, 0);
   const rgba = ctx.getImageData(0, 0, 512, 512);
   let minX = 512, minY = 512, maxX = -1, maxY = -1;
@@ -99,16 +115,21 @@ async function foregroundImage(image, onProgress) {
       maxX = Math.max(maxX, px); maxY = Math.max(maxY, py);
     }
   }
-  if (maxX <= minX || maxY <= minY) throw new Error('No se detectó una persona completa en la fotografía.');
+  if (maxX <= minX || maxY <= minY) {
+    throw new Error('No se detectó el personaje. Usa una imagen completa o un PNG transparente.');
+  }
+
   const cropW = maxX - minX + 1;
   const cropH = maxY - minY + 1;
   const square = document.createElement('canvas');
-  square.width = 512; square.height = 512;
+  square.width = 512;
+  square.height = 512;
   const out = square.getContext('2d', { willReadFrequently: true });
-  const pad = 0.85;
-  const factor = Math.min(512 * pad / cropW, 512 * pad / cropH);
-  const dw = cropW * factor, dh = cropH * factor;
-  const dx = (512 - dw) / 2, dy = (512 - dh) / 2;
+  const factor = Math.min(512 * 0.85 / cropW, 512 * 0.85 / cropH);
+  const dw = cropW * factor;
+  const dh = cropH * factor;
+  const dx = (512 - dw) / 2;
+  const dy = (512 - dh) / 2;
   out.fillStyle = 'rgb(128,128,128)';
   out.fillRect(0, 0, 512, 512);
   out.drawImage(source, minX, minY, cropW, cropH, dx, dy, dw, dh);
