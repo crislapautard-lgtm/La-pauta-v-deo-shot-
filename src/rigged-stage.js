@@ -123,9 +123,9 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
       actors.set(name, actor);
       return { name, animations: clips.map((clip) => clip.name), hasAnimations: clips.length > 0 };
     },
-    addProceduralCharacter(name, seed = 0) {
+    addProceduralCharacter(name, seed = 0, referencePhoto = null) {
       if (disposed) throw new Error('El escenario 3D ya fue cerrado.');
-      const character = createProceduralCharacter(name, seed);
+      const character = createProceduralCharacter(name, seed, referencePhoto);
       scene.add(character.root);
       actors.set(name, { name, kind: 'procedural', root: character.root, character });
       return { name, generated: true, hasAnimations: true, animations: ['Idle', 'Walk', 'Talk', 'Wave', 'Point', 'Sit', 'Turn', 'Surprise', 'Laugh'] };
