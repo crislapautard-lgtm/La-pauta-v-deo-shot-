@@ -28,7 +28,7 @@ test('MediaPipe normalized landmarks produce independent arm and alternating wal
 });
 
 test('walk, greet, point, turn, sit and stand return finite independently controlled joints', () => {
-  for (const action of ['walk', 'greet', 'point', 'turn', 'sit', 'stand', 'phone', 'cry', 'laugh']) {
+  for (const action of ['walk', 'walk-cry', 'reach', 'greet', 'point', 'turn', 'sit', 'stand', 'phone', 'cry', 'laugh']) {
     const result = calculateRigPose(makePose(), action, 0.3);
     for (const key of ['leftUpperArm', 'rightUpperArm', 'leftKnee', 'rightKnee', 'torsoRotation', 'headRotation']) assert.ok(Number.isFinite(result[key]), `${action}.${key}`);
   }
@@ -38,6 +38,8 @@ test('walk, greet, point, turn, sit and stand return finite independently contro
   assert.notEqual(calculateRigPose(makePose(), 'phone', 0.2).rightUpperArm, calculateRigPose(makePose(), 'listen', 0.2).rightUpperArm);
   assert.notEqual(calculateRigPose(makePose(), 'cry', 0.2).headRotation, calculateRigPose(makePose(), 'listen', 0.2).headRotation);
   assert.notEqual(calculateRigPose(makePose(), 'laugh', 0.2).rootY, 0);
+  assert.ok(calculateRigPose(makePose(), 'walk-cry', 1).rootX < 0, 'Luisa should walk away toward the left');
+  assert.notEqual(calculateRigPose(makePose(), 'reach', 0.2).leftUpperArm, calculateRigPose(makePose(), 'listen', 0.2).leftUpperArm);
 });
 
 test('transitions interpolate angles without changing the bind skeleton or limb lengths', () => {
@@ -64,7 +66,7 @@ test('drawBodyRig composes the actual articulated sprites and carries action tra
     const rig = createBodyRig({ width: 320, height: 640 }, makePose()), calls = [];
     const ctx = { save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, transform() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, clip() {}, fillRect() {}, drawImage: (...args) => calls.push(args) };
     const box = { x: 0, y: 0, width: 320, height: 640 };
-    for (const [index, action] of ['walk', 'greet', 'point', 'turn', 'sit', 'stand', 'phone', 'cry', 'laugh'].entries()) assert.equal(drawBodyRig(ctx, rig, box, action, index * 0.5), true);
+    for (const [index, action] of ['walk', 'walk-cry', 'reach', 'greet', 'point', 'turn', 'sit', 'stand', 'phone', 'cry', 'laugh'].entries()) assert.equal(drawBodyRig(ctx, rig, box, action, index * 0.5), true);
     assert.ok(calls.length >= 400, `expected continuous mesh triangles to draw, got ${calls.length}`);
     assert.equal(rig.action, 'laugh'); assert.ok(Number.isFinite(rig.lastPose.leftKnee));
   } finally { globalThis.document = previous; }
