@@ -107,14 +107,14 @@ async function imageStats(page, framePath, shotIndex) {
     const step=2;
     for(let y=0;y<c.height;y+=step) for(let x=0;x<c.width;x+=step){
       const i=(y*c.width+x)*4,r=data[i],g=data[i+1],b=data[i+2];
-      if(r+g+b<150)dark++;
+      if(y<c.height*.68&&r+g+b<150)dark++;
       if(y<c.height*.1){topN++;if(b>r&&b>120)topBlue++;}
       if(y>c.height*.5){lowerN++;if(g>r*1.08&&g>b*1.03)grass++;}
       if((r>145&&r>g*1.35&&r>b*1.2)||(r>160&&g>75&&g<190&&b<100)||(r>170&&g>135&&b<90))fruit++;
       if(x>c.width*.08&&x<c.width*.92&&y>c.height*.18&&y<c.height*.72){centerN++;if(Math.max(Math.abs(r-bg[i]),Math.abs(g-bg[i+1]),Math.abs(b-bg[i+2]))>38)centerDiff++;}
       if(y>c.height*.68){if(r<65&&g<65&&b<75)subtitleDark++;if(r>185&&g>185&&b>185)subtitleLight++;if(r>220&&g>175&&g<235&&b<120)yellow++;}
     }
-    return {width:c.width,height:c.height,darkRatio:dark/((c.width/step)*(c.height/step)),skyBlueRatio:topBlue/topN,grassRatio:grass/lowerN,fruitPixels:fruit,centralDifferenceRatio:centerDiff/centerN,subtitleDarkPixels:subtitleDark,subtitleLightPixels:subtitleLight,karaokeYellowPixels:yellow};
+    return {width:c.width,height:c.height,darkRatio:dark/((c.width/step)*(c.height*.68/step)),skyBlueRatio:topBlue/topN,grassRatio:grass/lowerN,fruitPixels:fruit,centralDifferenceRatio:centerDiff/centerN,subtitleDarkPixels:subtitleDark,subtitleLightPixels:subtitleLight,karaokeYellowPixels:yellow};
   },{b64,backdropSource});
 }
 
@@ -250,7 +250,7 @@ test('Fase 1c: personaje sin foto muestra error claro y no se bloquea',async({pa
 });
 
 test('Fase 1c: foto que no es imagen muestra error claro y no se bloquea',async({page})=>{
-  await routeSyntheticPuter(page); await page.goto('/'); await setCharacterNames(page); await uploadTwoPhotos(page,true);
+  await routeSyntheticPuter(page); await page.goto('/'); await setCharacterNames(page); await uploadTwoPhotos(page,true);\n  await expect(page.getByText('Foto: foto-invalida.png')).toBeVisible();
   await page.locator('textarea').fill('TOMA 1\nRUBEN: Hola.\nTOMA 2\nLUISA: Adiós.');
   const button=page.getByRole('button',{name:'Generar video'}); await button.click();
   await expect(page.getByText('No se pudo abrir foto-invalida.png.')).toBeVisible({timeout:30000});
