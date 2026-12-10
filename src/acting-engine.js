@@ -127,3 +127,28 @@ export async function loadVision() {
 }
 export function transitionValue(from, to, elapsed, duration = 0.28) { return from + (to - from) * smooth(elapsed / duration); }
 export function actingForTurn(text, isSpeaking) { if (!isSpeaking) { const result = actingFor(text); return ['walk', 'point', 'greet'].includes(result) ? 'listen' : result; } return actingFor(text); }
+
+export async function loadPoseReferenceModel() {
+  const assetBase = `${import.meta.env.BASE_URL}models/`;
+  const wasmBase = `${import.meta.env.BASE_URL}mediapipe/wasm`;
+  const files = await vision.FilesetResolver.forVisionTasks(wasmBase);
+  const landmarker = await vision.PoseLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: `${assetBase}pose_landmarker_lite.task` },
+    runningMode: 'IMAGE',
+    numPoses: 1,
+    minPoseDetectionConfidence: 0.45,
+    minPosePresenceConfidence: 0.45,
+    minTrackingConfidence: 0.45,
+  });
+  return {
+    detect(image) {
+      try {
+        return landmarker.detect(image).landmarks?.[0] || null;
+      } catch (error) {
+        console.warn('No se pudo estimar la postura de referencia:', error);
+        return null;
+      }
+    },
+    close() { landmarker.close(); },
+  };
+}
