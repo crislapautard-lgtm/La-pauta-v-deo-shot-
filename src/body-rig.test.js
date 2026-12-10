@@ -50,8 +50,7 @@ test('createBodyRig extracts all required photo parts from the MediaPipe bind po
   const previous = globalThis.document; globalThis.document = { createElement: () => canvasFactory() };
   try {
     const rig = createBodyRig({ width: 320, height: 640 }, makePose());
-    assert.equal(rig.ready, true); assert.equal(rig.parts.length, 10);
-    for (const name of ['head', 'torso', 'leftUpperArm', 'leftForearm', 'rightUpperArm', 'rightForearm', 'leftThigh', 'leftShin', 'rightThigh', 'rightShin']) assert.ok(rig.parts.some((part) => part.name === name), `missing ${name}`);
+    assert.equal(rig.ready, true); assert.ok(rig.texture); assert.ok(rig.mesh.vertices.length > 100); assert.ok(rig.mesh.triangles.length > 200);
     assert.throws(() => createBodyRig({ width: 1, height: 1 }, makePose().slice(0, 10)), /landmarks/);
   } finally { globalThis.document = previous; }
 });
@@ -60,10 +59,10 @@ test('drawBodyRig composes the actual articulated sprites and carries action tra
   const previous = globalThis.document; globalThis.document = { createElement: () => canvasFactory() };
   try {
     const rig = createBodyRig({ width: 320, height: 640 }, makePose()), calls = [];
-    const ctx = { save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, drawImage: (...args) => calls.push(args) };
+    const ctx = { save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, transform() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, clip() {}, drawImage: (...args) => calls.push(args) };
     const box = { x: 0, y: 0, width: 320, height: 640 };
     for (const [index, action] of ['walk', 'greet', 'point', 'turn', 'sit', 'stand'].entries()) assert.equal(drawBodyRig(ctx, rig, box, action, index * 0.5), true);
-    assert.ok(calls.length >= 60, `expected extracted image layers to draw, got ${calls.length}`);
+    assert.ok(calls.length >= 400, `expected continuous mesh triangles to draw, got ${calls.length}`);
     assert.equal(rig.action, 'stand'); assert.ok(Number.isFinite(rig.lastPose.leftKnee));
   } finally { globalThis.document = previous; }
 });
