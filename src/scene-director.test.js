@@ -124,3 +124,14 @@ test('director distinguishes running from walking', () => {
 test('director recognizes kneeling as a separate physical action', () => {
   assert.equal(directScene({ text: 'Arrodíllate y mírame.', explicitAction: 'arrodillarse', isSpeaking: true }).action, 'kneel');
 });
+
+
+test('director recognizes falling as a distinct physical action', () => {
+  assert.equal(directScene({ text: '¡Me caí al suelo!', isSpeaking: true }).action, 'fall');
+  assert.equal(directScene({ text: 'Se cayó de rodillas.', explicitAction: 'caerse', isSpeaking: true }).action, 'fall');
+});
+
+test('director recognizes getting up from the floor without confusing it with standing', () => {
+  assert.equal(directScene({ text: 'Levántate del suelo.', isSpeaking: true }).action, 'getup');
+  assert.equal(directScene({ text: 'Ponte de pie.', isSpeaking: true }).action, 'getup');
+});
