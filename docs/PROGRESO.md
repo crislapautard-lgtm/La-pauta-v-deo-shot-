@@ -30,63 +30,59 @@
 ### Paso 1 — Preparar
 - [x] Se añadió `fix/escenario-fruti-novela` al trigger `push` de `.github/workflows/body-rig-validation.yml`.
 - [x] `npm install`, `npm test` y `npm run build` terminaron correctamente en GitHub Actions (run 48670851401).
-- [x] La instalación, las pruebas unitarias y el build volvieron a pasar en el run visual 48671396252.
+- [x] Instalación, pruebas unitarias y build también pasaron en el run visual 48671733066.
 
 ### Paso 2 — Chromium y WebGL real
-- [x] Se extrajo el fondo existente de `App.jsx` a `src/fruti-backdrop.js`; App.jsx importa el mismo módulo.
+- [x] El fondo existente se extrajo de `App.jsx` a `src/fruti-backdrop.js`; App.jsx importa el mismo módulo.
 - [x] `tests/visual/render-personaje.spec.mjs` crea un renderer Three.js real a 540×960, dos personajes procedurales con semillas 11 y 29, fondo Canvas 2D y composición con `drawImage`.
 - [x] Chromium headless ejecutó WebGL por software (SwiftShader); no se usaron mocks del renderizador.
-- [x] La prueba pasó las comprobaciones de oscuridad, cielo azul, diferencia frente al fondo puro, saturación y cambio de acción.
-- [x] Se guardaron dos fotogramas de vista previa.
+- [x] Las comprobaciones de oscuridad, cielo azul, diferencia frente al fondo puro, saturación, cambio de acción y recorte en los bordes pasaron.
+- [x] Se guardaron capturas de vista previa y fotogramas del vídeo grabado.
 
-**Números medidos en el run 48671396252 (antes de corregir el encuadre):**
+**Números medidos en el run 48671733066:**
 
 | Métrica | Vista previa TALK | Vista previa WALK/POINT |
 |---|---:|---:|
-| Píxeles oscuros (r+g+b<150) | 7.224 / 518.400 (1,394 %) | 6.574 / 518.400 (1,268 %) |
+| Píxeles oscuros (r+g+b<150) | 7.082 / 518.400 (1,366 %) | 6.315 / 518.400 (1,218 %) |
 | Media de esquina superior (R,G,B) | (81,2; 187,0; 240,8) | (81,2; 187,0; 240,8) |
 | Azul dominante | Sí | Sí |
-| Diferencia central contra fondo | 34,642 % | 34,402 % |
-| Saturación HSV media de píxeles cambiados | 0,552 | 0,536 |
+| Diferencia central contra fondo | 34,398 % | 34,279 % |
+| Saturación HSV media de píxeles cambiados | 0,554 | 0,540 |
+| Píxeles de personaje en franjas de borde | 0 | 0 |
 
-- Diferencia entre fotograma TALK y WALK/POINT: 13,554 % de píxeles distintos.
+- Diferencia entre fotograma TALK y WALK/POINT: 12,478 % de píxeles distintos.
 
 ### Paso 3 — Grabación real
 - [x] Se grabaron 3,14 segundos con `canvas.captureStream(30)`, `MediaRecorder` y una pista de audio sintético de 440 Hz procedente de AudioContext.
-- [x] El archivo contiene una pista de vídeo y una pista de audio, confirmadas con ffprobe.
-- [x] Se decodificaron tres fotogramas del archivo grabado (inicio, medio y final) y pasaron las comprobaciones de píxeles.
+- [x] ffprobe confirmó una pista de vídeo y una pista de audio.
+- [x] Se decodificaron tres fotogramas del archivo grabado (inicio, medio y final); todos pasaron las comprobaciones de píxeles y el control de recorte.
 
-| Fotograma grabado | Oscuros | Diferencia central | Saturación HSV |
-|---|---:|---:|---:|
-| Inicio | 1,296 % | 34,311 % | 0,541 |
-| Medio | 1,408 % | 29,253 % | 0,538 |
-| Final | 1,321 % | 27,375 % | 0,541 |
+| Fotograma grabado | Oscuros | Diferencia central | Saturación HSV | Píxeles de borde |
+|---|---:|---:|---:|---:|
+| Inicio | 1,258 % | 34,218 % | 0,546 | 0 |
+| Medio | 1,114 % | 31,635 % | 0,549 | 0 |
+| Final | 1,096 % | 29,224 % | 0,559 | 0 |
 
-- Formato real: contenedor **MP4** (`video/mp4;codecs=vp9,opus`), vídeo VP9 y audio Opus; duración ffprobe 3,140458 s; tamaño 268.287 bytes. No es H.264/AAC.
-- El tono sintético prueba la pista de audio y la sincronización de captura básica; no valida Puter.js ni voces de diálogo.
+- Formato real: contenedor **MP4** (`video/mp4;codecs=vp9,opus`), vídeo VP9 y audio Opus; duración ffprobe 3,140458 s; tamaño 284.216 bytes. No es H.264/AAC.
+- El tono sintético prueba que el archivo contiene audio; no valida Puter.js ni voces de diálogo.
 
-### Revisión visual humana — problemas encontrados
-- El fondo sí aparece: cielo azul, sol, nubes, árboles, colinas y flores. La paleta es luminosa, aunque el paisaje es todavía sencillo y plano.
-- Los dos modelos sí son geometría 3D y se ven completos en la captura inicial de vista previa.
-- **Problema real:** al revisar los fotogramas grabados, el personaje de la derecha queda parcialmente cortado por el borde derecho. Las comprobaciones de píxeles iniciales no detectaban ese recorte.
-- Los cuerpos son humanoides genéricos de estilo cápsula: torsos ovalados grandes, manos y pies toscos. No son personajes frutales ni una reconstrucción fiel de las fotos.
+### Revisión visual humana
+- El fondo sí aparece: cielo azul, sol, nubes, árboles, colinas y flores. Es luminoso, pero todavía sencillo y plano; no tiene acabado cinematográfico complejo.
+- Los dos modelos sí son geometría 3D procedural, con cuerpo completo visible en vista previa y en los tres fotogramas grabados.
+- La primera prueba visual (run 48671396252) reveló que el personaje derecho se cortaba en el borde. Se corrigió el encuadre de planos dobles en `src/rigged-stage.js`: ahora centra el conjunto y ajusta la distancia de cámara según la separación. La nueva prueba confirmó cero píxeles de personaje en las franjas de borde.
+- La forma de los personajes sigue siendo muy simplificada: humanoides genéricos con torsos ovalados/capsulares grandes, manos y pies toscos. No son personajes frutales ni reconstrucciones fieles de fotografías.
 - Esta prueba no comprueba subtítulos karaoke ni voces reales de Puter.js.
-
-### Corrección posterior al hallazgo de recorte
-- [x] En `src/rigged-stage.js`, el encuadre de planos con varios actores ahora centra el conjunto y aumenta la distancia de cámara según la separación entre ellos.
-- [x] La prueba añade un conteo de píxeles de personaje en los bordes para detectar recortes.
-- [ ] Pendiente volver a ejecutar Chromium y revisar los nuevos fotogramas con esta corrección.
 
 ### Paso 4 — GitHub Actions
 - [x] El workflow instala Chromium con `npx playwright install --with-deps chromium` y ffmpeg.
 - [x] Ejecuta `npm run test:visual`; las aserciones hacen fallar el job si no se cumplen los umbrales.
 - [x] Sube capturas, vídeo y JSON de métricas como artefacto.
 
-Artefactos del run 48671396252:
-- [Pruebas visuales, tres fotogramas grabados, capturas de vista previa, vídeo MP4 y reporte JSON](https://github.com/crislapautard-lgtm/La-pauta-v-deo-shot-/actions/runs/48671396252/artifacts/16466023913)
-- [Build de Vite](https://github.com/crislapautard-lgtm/La-pauta-v-deo-shot-/actions/runs/48671396252/artifacts/16467800942)
+Artefactos del run 48671733066:
+- [Pruebas visuales, tres fotogramas grabados, capturas de vista previa, vídeo MP4 y reporte JSON](https://github.com/crislapautard-lgtm/La-pauta-v-deo-shot-/actions/runs/48671733066/artifacts/16468280410)
+- [Build de Vite](https://github.com/crislapautard-lgtm/La-pauta-v-deo-shot-/actions/runs/48671733066/artifacts/16467424506)
 
-**Estado de Fase 1b: parcialmente verificada; todavía NO aprobada.** La prueba WebGL/MediaRecorder pasó, pero el recorte descubierto exige una nueva ejecución y revisión visual.
+**Estado de Fase 1b: prueba visual técnica aprobada en el montaje de prueba.** No se declara arreglado el vídeo final de la aplicación: falta comprobar el flujo completo con un guion real, subtítulos karaoke y voces Puter.js. La Fase 2 sigue sin empezar.
 ## Fase 1 — Verificación
 **Estado: en curso; no aprobada.**
 
