@@ -305,8 +305,10 @@ test('render 3D real de dos personajes y grabación con audio', async ({ page })
   expect(ffprobeDuration).toBeGreaterThan(2.5);
   expect(ffprobeDuration).toBeLessThan(4.5);
 
+  const { talkPng, walkPointPng, ...previewMetrics } = result.report.preview;
   const fullReport = {
     ...result.report,
+    preview: previewMetrics,
     ffprobe: {
       format: ffprobe.format,
       streams: ffprobe.streams
