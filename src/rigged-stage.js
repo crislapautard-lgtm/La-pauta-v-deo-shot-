@@ -21,6 +21,7 @@ const ACTION_HINTS = {
   talk: /talk|speak|speech|hablar/i,
   surprise: /surpris|shock|sorprend/i,
   laugh: /laugh|smile|reir|reír/i,
+  happy: /happy|joy|feliz|alegr|amor/i,
   phone: /phone|mobile|cell|telefono|teléfono/i,
   cry: /cry|llor|sob/i,
   embrace: /hug|embrac|abraz/i,
