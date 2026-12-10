@@ -20,7 +20,7 @@ El render web conserva cada fotografía como una sola imagen; no separa cara, ma
 
 El modo **Crear cuerpos 3D automáticos** genera dentro del navegador personajes humanoides estilizados con cabeza, torso, brazos, antebrazos, manos, piernas y pies unidos por pivotes articulados. El motor anima caminar, hablar, escuchar, saludar, señalar, sentarse, girar, sorprenderse y reír. La boca responde al nivel de voz y el render 3D se mezcla en el mismo canvas que se exporta con audio y subtítulos.
 
-Este modo funciona sin subir un modelo 3D, pero crea personajes genéricos: no reconstruye la cara, el peinado ni la ropa exacta de la fotografía. Para mantener la identidad visual de un personaje, se debe cargar un GLB personalizado riggeado. El render utiliza Three.js en WebGL; el navegador y el dispositivo necesitan soporte WebGL.
+Este modo funciona sin subir un modelo 3D. Si se proporciona una fotografía, analiza zonas aproximadas para adaptar al personaje el tono de piel y los colores de cabello, camisa y pantalón. La foto se usa como referencia de apariencia: no se recortan ni pegan partes de ella sobre el cuerpo. El rostro y los detalles pueden ser diferentes. Esta adaptación cromática no es una reconstrucción facial ni una conversión automática de foto a malla 3D. Para mantener la identidad visual de un personaje, se debe cargar un GLB personalizado riggeado. El render utiliza Three.js en WebGL; el navegador y el dispositivo necesitan soporte WebGL.
 
 ## Usar modelos 3D propios
 
