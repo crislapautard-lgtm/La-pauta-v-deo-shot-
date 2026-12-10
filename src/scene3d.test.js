@@ -81,3 +81,13 @@ test('photo pose landmarks adapt body proportions within safe anatomical limits'
   assert.ok(proportions.shoulders > 1, 'wide reference shoulders should affect the generated body');
   actor.dispose();
 });
+
+test('Spanish dialogue timing produces distinct mouth visemes and rests outside speech', async () => {
+  const { visemeAt } = await import('./acting-engine.js');
+  const text = 'Mamá, mira eso';
+  const shapes = Array.from({ length: 12 }, (_, index) => visemeAt(text, index * 0.08, 1));
+  assert.ok(shapes.includes('A'), 'open A vowel should be represented');
+  assert.ok(shapes.includes('I'), 'narrow I vowel should be represented');
+  assert.equal(visemeAt(text, 1.1, 1), 'rest');
+  assert.equal(visemeAt('', 0.2, 1), 'rest');
+});
