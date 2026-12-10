@@ -99,6 +99,7 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
   let cameraAngle = 0;
   let cameraHeight = 2.12;
   let cameraTargetY = 1.02;
+  let cameraInitialized = false;
 
   return {
     canvas,
@@ -156,11 +157,22 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
       const targetAngle = Number.isFinite(firstState.cameraAngle) ? firstState.cameraAngle : 0;
       const targetHeight = Number.isFinite(firstState.cameraHeight) ? firstState.cameraHeight : 2.12;
       const targetY = Number.isFinite(firstState.cameraTargetY) ? firstState.cameraTargetY : 1.02;
-      cameraFocusX += (targetX - cameraFocusX) * 0.045;
-      cameraDistance += (targetDistance - cameraDistance) * 0.035;
-      cameraAngle += (targetAngle - cameraAngle) * 0.035;
-      cameraHeight += (targetHeight - cameraHeight) * 0.035;
-      cameraTargetY += (targetY - cameraTargetY) * 0.035;
+      if (!cameraInitialized) {
+        // El primer fotograma ya debe usar el encuadre correcto; interpolar
+        // desde la cámara genérica recortaba personajes en formato vertical.
+        cameraFocusX = targetX;
+        cameraDistance = targetDistance;
+        cameraAngle = targetAngle;
+        cameraHeight = targetHeight;
+        cameraTargetY = targetY;
+        cameraInitialized = true;
+      } else {
+        cameraFocusX += (targetX - cameraFocusX) * 0.045;
+        cameraDistance += (targetDistance - cameraDistance) * 0.08;
+        cameraAngle += (targetAngle - cameraAngle) * 0.055;
+        cameraHeight += (targetHeight - cameraHeight) * 0.055;
+        cameraTargetY += (targetY - cameraTargetY) * 0.055;
+      }
       camera.position.x = cameraFocusX + Math.sin(cameraAngle) * cameraDistance + Math.sin(sceneTime * 0.22) * 0.018;
       camera.position.y = cameraHeight;
       camera.position.z = Math.cos(cameraAngle) * cameraDistance + Math.sin(sceneTime * 0.16) * 0.018;
