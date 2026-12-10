@@ -169,9 +169,19 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null)
     const shin = capsule(0.095, 0.34, pants);
     shin.position.y = -0.20;
     knee.add(shin);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.105, 0.32), shoes);
-    foot.position.set(0, -0.41, 0.075);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.198, 0.035, 0.34), mat('#0d0e13'));
+    sole.position.set(0, -0.455, 0.078);
+    knee.add(sole);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.185, 0.09, 0.29), shoes);
+    foot.position.set(0, -0.405, 0.065);
     knee.add(foot);
+    const toe = new THREE.Mesh(new THREE.SphereGeometry(0.092, 12, 10), shoes);
+    toe.scale.set(1, 0.72, 1.28);
+    toe.position.set(0, -0.405, 0.19);
+    knee.add(toe);
+    const heel = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.075, 0.09), shoes);
+    heel.position.set(0, -0.405, -0.085);
+    knee.add(heel);
     legs.push({ hip, knee, side });
   }
 
