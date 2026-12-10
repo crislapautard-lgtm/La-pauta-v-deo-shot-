@@ -60,18 +60,16 @@ En móviles Android con memoria estimada de hasta 4 GB (o cuando el navegador no
 La estimación usa `navigator.deviceMemory` y `navigator.hardwareConcurrency` cuando el navegador los expone; son indicadores aproximados, no una lectura de la RAM física. El perfil reducido baja el consumo, pero no garantiza que la reconstrucción de una fotografía en un modelo 3D riggeado pueda ejecutarse en el teléfono: esa conversión IA completa todavía no está implementada en esta versión. La aplicación sigue usando Puter.js en línea para las voces.
 
 
-## Estado real de conversión de fotografía a personaje 3D
+## Conversión local de fotografía a personaje 3D
 
-La conversión completa de una fotografía a un personaje humano 3D riggeado **no está implementada en esta aplicación**. El personaje automático actual es procedural y genérico; la foto no se reconstruye como geometría, no genera un esqueleto ni produce pesos de piel. Para usar una identidad 3D personalizada actualmente se necesita importar un GLB que ya contenga malla skinned, huesos y clips de animación.
+La página incluye un pipeline experimental de TripoSR exportado a ONNX y ejecutado con ONNX Runtime WebGPU. La foto se segmenta en el navegador, se reconstruye una malla 3D y se genera un esqueleto heurístico de 20 huesos con pesos de piel calculados por proximidad entre vértices y segmentos óseos. Se añade un hueso de mandíbula para que la apertura responda a la envolvente de audio. La foto no se envía a un servidor de generación.
 
-### Evaluación para Android de entrada
+- El encoder cuantizado requiere descargar aproximadamente 485 MB de pesos la primera vez; el navegador puede conservarlos en caché.
+- Requiere un navegador y una GPU compatibles con WebGPU. La página comprueba la disponibilidad del adaptador antes de iniciar.
+- En móviles con memoria estimada de hasta 4 GB se reduce la resolución de la malla. En dispositivos con 2 GB estimados o menos se detiene antes de descargar el modelo.
+- El esqueleto de 20 huesos y los pesos son una aproximación geométrica; no equivalen al auto-rigging neuronal completo de UniRig. La calidad depende de la foto y de la forma reconstruida.
+- Una sola imagen no contiene la parte trasera ni los detalles ocultos del personaje. No se garantiza anatomía perfecta, identidad facial ni deformación natural en todos los movimientos.
+- La mandíbula sigue la intensidad general de la voz; no hay sincronización fonética exacta ni generación de morph targets faciales.
+- La voz de la página todavía usa Puter.js y requiere internet. La conversión 3D se ejecuta localmente.
 
-Se investigó una exportación ONNX comunitaria de TripoSR para Android que declara un archivo `image_to_triplanes.onnx` de aproximadamente 1.6 GB, más un decodificador. Ese tamaño por sí solo es una señal de que no es una descarga ni una carga segura para el perfil conservador de 3–4 GB de RAM; además, el proyecto descrito ejecuta el postprocesado de malla en Kotlin/Android, no en esta página React. No se debe confundir con un paquete web ya integrable.
-
-- TripoSR oficial reconstruye una malla desde una imagen; su README indica alrededor de 6 GB de VRAM para la configuración GPU por defecto y no genera por sí solo un personaje humano completamente riggeado: https://github.com/VAST-AI-Research/TripoSR
-- La exportación ONNX móvil comunitaria documenta el encoder de aproximadamente 1.6 GB y un pipeline Kotlin para Android: https://huggingface.co/yapaymizeka/image-to-3d
-- UniRig documenta como requisito de generación una GPU CUDA con al menos 8 GB de VRAM: https://github.com/VAST-AI-Research/UniRig
-
-### Decisión técnica
-
-No se incorpora un descargador automático de esos pesos a GitHub Pages: obligaría a bajar un modelo enorme al teléfono, no resolvería el rigging y podría dejar la página sin memoria. Tampoco se envían fotografías a una API remota. El siguiente paso real para conseguir conversión local completa sería desarrollar una aplicación Android nativa que integre el pipeline ONNX y un método de rigging que sí pueda ejecutarse en el hardware objetivo, después de medir memoria y rendimiento en el dispositivo real. La página web actual no puede ejecutar por sí sola un proceso Kotlin nativo ni garantizar ese rigging.
+La validación de GitHub Actions comprueba dependencias, pruebas unitarias, compilación y empaquetado de los recursos web. No sustituye una prueba de inferencia con una fotografía real en cada modelo de teléfono.
