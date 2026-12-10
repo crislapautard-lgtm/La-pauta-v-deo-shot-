@@ -72,7 +72,7 @@ test('render 3D real de dos personajes y grabación con audio', async ({ page })
       let dark = 0;
       let cornerR = 0, cornerG = 0, cornerB = 0, cornerCount = 0;
       let changed = 0, changedSaturation = 0, regionSamples = 0;
-      let motionPixels = 0, motionSamples = 0;
+      let motionPixels = 0, motionSamples = 0, edgeChangedPixels = 0;
       const region = { left: 55, right: 485, top: 230, bottom: 900 };
       for (let y = 0; y < height; y += 1) {
         for (let x = 0; x < width; x += 1) {
@@ -93,6 +93,7 @@ test('render 3D real de dos personajes y grabación con audio', async ({ page })
               const min = Math.min(r, g, b) / 255;
               const delta = max - min;
               changedSaturation += max === 0 ? 0 : delta / max;
+              if ((x < 12 || x >= width - 12) && y >= 200 && y < 860) edgeChangedPixels += 1;
             }
           }
           if (compareMovement) {
@@ -119,6 +120,7 @@ test('render 3D real de dos personajes y grabación con audio', async ({ page })
         centralRegionPixels: regionSamples,
         changedRatio: changed / regionSamples,
         meanChangedSaturation: changed ? changedSaturation / changed : 0,
+        edgeChangedPixels,
         movementDifferenceRatio: motionSamples ? motionPixels / motionSamples : null
       };
     };
@@ -266,6 +268,7 @@ test('render 3D real de dos personajes y grabación con audio', async ({ page })
     expect(metrics.blueDominant, label + ': esquina del cielo azul').toBe(true);
     expect(metrics.changedRatio, label + ': personaje distinto del fondo').toBeGreaterThan(minimumChanged);
     expect(metrics.meanChangedSaturation, label + ': saturación HSV media').toBeGreaterThan(0.25);
+    expect(metrics.edgeChangedPixels, label + ': no recortar cuerpos en los bordes').toBeLessThan(500);
   };
 
   assertFrame(result.report.preview.talk, 'preview talk');
