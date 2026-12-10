@@ -243,14 +243,15 @@ test('Fase 1c: guion vacío muestra error claro y no se bloquea',async({page})=>
 test('Fase 1c: personaje sin foto muestra error claro y no se bloquea',async({page})=>{
   await page.goto('/');
   await setCharacterNames(page);
-  await page.locator('textarea').fill('TOMA 1\\nRUBEN: Hola.\\nTOMA 2\\nLUISA: Adiós.');
+  await page.locator('textarea').fill('TOMA 1\nRUBEN: Hola.\nTOMA 2\nLUISA: Adiós.');
   const button=page.getByRole('button',{name:'Generar video'}); await button.click();
   await expect(page.getByText(/Falta la fotografía de RUBEN/)).toBeVisible();
   await expect(button).toBeEnabled();
 });
 
 test('Fase 1c: foto que no es imagen muestra error claro y no se bloquea',async({page})=>{
-  await routeSyntheticPuter(page); await page.goto('/'); await setCharacterNames(page); await uploadTwoPhotos(page,true);\n  await expect(page.getByText('Foto: foto-invalida.png')).toBeVisible();
+  await routeSyntheticPuter(page); await page.goto('/'); await setCharacterNames(page); await uploadTwoPhotos(page,true);
+  await expect(page.getByText('Foto: foto-invalida.png')).toBeVisible();
   await page.locator('textarea').fill('TOMA 1\nRUBEN: Hola.\nTOMA 2\nLUISA: Adiós.');
   const button=page.getByRole('button',{name:'Generar video'}); await button.click();
   await expect(page.getByText('No se pudo abrir foto-invalida.png.')).toBeVisible({timeout:30000});
