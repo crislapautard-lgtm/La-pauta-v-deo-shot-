@@ -254,6 +254,7 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     const action = state.action || 'talk';
     const emotion = state.emotion || 'neutral';
     const walking = action === 'walk' || action === 'exit';
+    const expressive = Math.max(0.25, Math.min(1.35, Number(state.intensity) || 0.65));
     const phase = t * (walking ? 8.2 : 2.2);
     const swing = walking ? Math.sin(phase) * 0.48 : 0;
     body.position.y = walking ? Math.abs(Math.sin(phase * 2)) * 0.055 : Math.sin(phase) * 0.012;
@@ -264,11 +265,28 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
       arm.shoulder.rotation.x = walking ? swing * arm.side : 0;
       arm.shoulder.rotation.z = action === 'greet' && arm.side > 0
         ? -1.65 + Math.sin(t * 7) * 0.18
-        : action === 'point' && arm.side > 0 ? -1.05 : Math.sin(t * 1.8 + arm.side) * 0.035;
-      arm.elbow.rotation.z = action === 'greet' && arm.side > 0 ? -0.28 : action === 'point' && arm.side > 0 ? -0.55 : 0;
+        : action === 'farewell' && arm.side > 0 ? -1.48 + Math.sin(t * 5.2) * 0.22
+          : action === 'point' && arm.side > 0 ? -1.05
+            : action === 'reassure' && arm.side > 0 ? -0.72
+              : action === 'embrace' ? arm.side * -0.95
+                : action === 'recoil' ? arm.side * -1.0
+                  : Math.sin(t * 1.8 + arm.side) * 0.035;
+      arm.elbow.rotation.z = action === 'greet' && arm.side > 0 ? -0.28
+        : action === 'farewell' && arm.side > 0 ? -0.32
+          : action === 'point' && arm.side > 0 ? -0.55
+            : action === 'reassure' && arm.side > 0 ? -0.48
+              : action === 'embrace' ? arm.side * -0.72
+                : action === 'recoil' ? arm.side * -0.35 : 0;
       if (action === 'talk') arm.shoulder.rotation.x += Math.sin(t * 5 + arm.side) * 0.08;
       if (action === 'surprise') arm.shoulder.rotation.z = arm.side * -0.9;
       if (action === 'laugh') arm.shoulder.rotation.x = -0.35;
+      if (action === 'cry') {
+        arm.shoulder.rotation.x = -0.32 + Math.sin(t * 8 + arm.side) * 0.045;
+        arm.shoulder.rotation.z = arm.side > 0 ? -0.88 : 0.62;
+        arm.elbow.rotation.z = arm.side > 0 ? -1.12 : 0.78;
+        arm.hand.rotation.x = -0.35;
+      }
+      if (action === 'reassure') arm.hand.rotation.z = -0.08 + Math.sin(t * 2.4) * 0.06;
       arm.hand.rotation.z = action === 'greet' && arm.side > 0
         ? Math.sin(t * 7) * 0.16
         : action === 'point' && arm.side > 0 ? -0.12 : Math.sin(t * 2.4 + arm.side) * 0.025;
@@ -297,7 +315,15 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     const gazeOffset = Number.isFinite(state.lookAtX) ? state.lookAtX - root.position.x : 0;
     head.rotation.y = THREE.MathUtils.clamp(gazeOffset * 0.16, -0.32, 0.32)
       + (action === 'listen' ? Math.sin(t * 1.4) * 0.06 : Math.sin(t * 1.8) * 0.025);
-    head.rotation.x = action === 'surprise' || emotion === 'surprise' ? -0.12 : emotion === 'sad' ? 0.10 : Math.sin(t * 2) * 0.018;
+    head.rotation.x = action === 'surprise' || emotion === 'surprise' ? -0.12
+      : action === 'cry' || emotion === 'sad' ? 0.16
+        : action === 'reassure' ? -0.035 : Math.sin(t * 2) * 0.018;
+    if (action === 'cry') {
+      body.rotation.x = Math.sin(t * 8) * 0.018;
+      body.position.y -= Math.abs(Math.sin(t * 8)) * 0.018;
+    }
+    if (action === 'recoil') body.position.z = -Math.min(0.22, Math.max(0, t * 0.035));
+    else if (action !== 'cry') body.position.z = 0;
     const blink = (Math.sin(t * 1.37 + 0.4) > 0.985 || Math.sin(t * 0.91 + 2.1) > 0.992) ? 0.12 : 1;
     for (const eye of eyes) {
       eye.eye.scale.y = blink;
@@ -343,9 +369,10 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     const baseX = Number(state.x) || 0;
     const towardPartner = Number.isFinite(state.lookAtX) ? Math.sign(state.lookAtX - baseX) : 1;
     const walkTravel = action === 'walk' ? towardPartner * Math.min(0.42, t * 0.12) : 0;
+    const embraceTravel = action === 'embrace' ? towardPartner * Math.min(0.28, t * 0.07) : 0;
     const exitDirection = baseX === 0 ? 1 : Math.sign(baseX);
     const exitTravel = action === 'exit' ? exitDirection * Math.min(1.8, t * 0.22) : 0;
-    root.position.x = baseX + walkTravel + exitTravel;
+    root.position.x = baseX + walkTravel + embraceTravel + exitTravel;
     root.position.z = Number(state.z) || 0;
   }
 
