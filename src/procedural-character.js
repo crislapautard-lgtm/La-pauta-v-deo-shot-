@@ -101,6 +101,11 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null)
     const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 6), iris);
     pupil.position.set(side * 0.078, -0.014, 0.216);
     head.add(pupil);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.018, 0.026), dark);
+    brow.position.set(side * 0.078, 0.055, 0.196);
+    brow.rotation.z = side * -0.04;
+    head.add(brow);
+    brows.push({ mesh: brow, side });
   }
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.027, 8, 6), skin);
   nose.position.set(0, -0.065, 0.211);
@@ -153,6 +158,7 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null)
   function update(state = {}) {
     const t = Math.max(0, Number(state.time) || 0);
     const action = state.action || 'talk';
+    const emotion = state.emotion || 'neutral';
     const walking = action === 'walk' || action === 'exit';
     const phase = t * (walking ? 8.2 : 2.2);
     const swing = walking ? Math.sin(phase) * 0.48 : 0;
@@ -179,8 +185,32 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null)
       }
     }
     head.rotation.y = action === 'listen' ? Math.sin(t * 1.4) * 0.12 : Math.sin(t * 1.8) * 0.035;
-    head.rotation.x = action === 'surprise' ? -0.12 : Math.sin(t * 2) * 0.018;
+    head.rotation.x = action === 'surprise' || emotion === 'surprise' ? -0.12 : emotion === 'sad' ? 0.10 : Math.sin(t * 2) * 0.018;
+    for (const brow of brows) {
+      brow.mesh.rotation.z = emotion === 'angry'
+        ? brow.side * 0.24
+        : emotion === 'sad'
+          ? -brow.side * 0.20
+          : emotion === 'surprise'
+            ? -brow.side * 0.10
+            : brow.side * -0.04;
+      brow.mesh.position.y = emotion === 'surprise' ? 0.072 : 0.055;
+    }
+    if (emotion === 'sad') {
+      body.rotation.z = Math.sin(t * 1.7) * 0.025;
+      for (const arm of arms) arm.shoulder.rotation.z = arm.side * -0.16;
+    } else if (emotion === 'angry') {
+      body.rotation.z = Math.sin(t * 7) * 0.012;
+      for (const arm of arms) {
+        arm.shoulder.rotation.x += Math.sin(t * 8 + arm.side) * 0.12;
+        arm.elbow.rotation.z = -0.18;
+      }
+    } else if (emotion === 'emphatic') {
+      for (const arm of arms) arm.shoulder.rotation.z = arm.side * -0.34;
+    }
     mouth.scale.y = 0.28 + Math.max(0, Math.min(1, state.speechLevel || 0)) * 2.5;
+    if (emotion === 'surprise') mouth.scale.y = Math.max(mouth.scale.y, 1.2);
+    if (emotion === 'sad') mouth.scale.y = Math.min(mouth.scale.y, 0.22);
     root.position.x = (Number(state.x) || 0) + (action === 'exit' ? Math.min(1.8, t * 0.22) : 0);
     root.position.z = Number(state.z) || 0;
   }
