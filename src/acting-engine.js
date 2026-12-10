@@ -1,5 +1,3 @@
-import * as vision from '@mediapipe/tasks-vision';
-
 export function makeEnvelope(buffer, samplesPerSecond = 60) {
   const channel = buffer.getChannelData(0), size = Math.max(1, Math.floor(buffer.sampleRate / samplesPerSecond));
   const result = new Float32Array(Math.ceil(channel.length / size)); let peak = 0;
@@ -30,32 +28,6 @@ export function visemeAt(text = '', seconds = 0, duration = 1) {
   for (const item of weighted) { cursor -= item.weight; if (cursor <= 0) return item.shape; }
   return weighted[weighted.length - 1].shape;
 }
-
-export async function loadPoseReferenceModel() {
-  const assetBase = `${import.meta.env.BASE_URL}models/`;
-  const wasmBase = `${import.meta.env.BASE_URL}mediapipe/wasm`;
-  const files = await vision.FilesetResolver.forVisionTasks(wasmBase);
-  const landmarker = await vision.PoseLandmarker.createFromOptions(files, {
-    baseOptions: { modelAssetPath: `${assetBase}pose_landmarker_lite.task` },
-    runningMode: 'IMAGE',
-    numPoses: 1,
-    minPoseDetectionConfidence: 0.45,
-    minPosePresenceConfidence: 0.45,
-    minTrackingConfidence: 0.45,
-  });
-  return {
-    detect(image) {
-      try {
-        return landmarker.detect(image).landmarks?.[0] || null;
-      } catch (error) {
-        console.warn('No se pudo estimar la postura de referencia:', error);
-        return null;
-      }
-    },
-    close() { landmarker.close(); },
-  };
-}
-
 
 /** Plan de encuadre por toma: alterna eje, profundidad y distribución sin cortar cuerpos. */
 
