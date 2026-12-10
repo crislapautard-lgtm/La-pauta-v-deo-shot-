@@ -312,7 +312,8 @@ export default function App() {
         const activeName = current?.voice;
         const bg = shotImages[index];
         drawSceneBackdrop(stage, width, height, index, bg);
-        const people = [...new Set([activeName, previous?.voice, ...plan.items.map((item) => item.voice)].filter(Boolean))].slice(0, 2);
+        const shotPeople = [...new Set(plan.items.map((item) => item.voice).filter(Boolean))].slice(0, 2);
+        const people = activeName && !shotPeople.includes(activeName) ? [activeName, ...shotPeople].slice(0, 2) : shotPeople;
         if (riggedStage) {
           const modelStates = {};
           const composition = shotComposition(index, people.length);
