@@ -37,3 +37,41 @@ test('director assigns surprise and laughter reactions to listeners', () => {
   assert.equal(directScene({ text: '¡No puede ser!', isSpeaking: false }).action, 'surprise');
   assert.equal(directScene({ text: 'Jajaja, qué gracioso.', isSpeaking: false }).action, 'laugh');
 });
+
+
+test('director carries emotional continuity from earlier dialogue in the same take', () => {
+  const result = directScene({
+    text: 'No quiero hablar más.',
+    contextBefore: 'Me mentiste y rompiste mi confianza.',
+    isSpeaking: true,
+  });
+  assert.equal(result.emotion, 'angry');
+  assert.equal(result.intent, 'conflict');
+});
+
+test('director gives a sad listener reaction when the breakup develops over several lines', () => {
+  const result = directScene({
+    text: 'Entonces, ¿de verdad te vas?',
+    contextBefore: 'Se acabó. No quiero seguir contigo. Me voy.',
+    isSpeaking: false,
+  });
+  assert.equal(result.action, 'sad');
+  assert.equal(result.emotion, 'sad');
+  assert.equal(result.intent, 'breakup');
+});
+
+test('director does not anticipate a future line before it is spoken', () => {
+  const result = directScene({
+    text: 'Hola, ¿cómo estás?',
+    contextAfter: 'Me voy para siempre. Adiós.',
+    isSpeaking: true,
+  });
+  assert.equal(result.intent, 'greeting');
+  assert.equal(result.action, 'greet');
+});
+
+test('director returns a narrative intent and acting intensity', () => {
+  const result = directScene({ text: '¡No puede ser!', isSpeaking: true });
+  assert.equal(result.intent, 'conversation');
+  assert.equal(result.intensity, 1);
+});
