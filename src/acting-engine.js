@@ -173,3 +173,25 @@ export async function loadPoseReferenceModel() {
     close() { landmarker.close(); },
   };
 }
+
+
+/** Plan de encuadre por toma: alterna eje, profundidad y distribución sin cortar cuerpos. */
+export function shotComposition(index = 0, peopleCount = 2) {
+  const layouts = [
+    { positions: [-1.12, 1.12], depths: [0.08, 0.08], angle: 0, height: 2.12, distance: 9.15, targetY: 1.02 },
+    { positions: [1.22, -1.22], depths: [-0.12, 0.16], angle: -0.22, height: 2.30, distance: 9.45, targetY: 1.06 },
+    { positions: [-1.38, 0.86], depths: [0.20, -0.18], angle: 0.24, height: 2.04, distance: 9.05, targetY: 1.00 },
+    { positions: [0.92, -1.38], depths: [-0.18, 0.22], angle: -0.14, height: 2.24, distance: 9.35, targetY: 1.08 },
+    { positions: [-0.82, 1.42], depths: [0.24, -0.20], angle: 0.18, height: 2.16, distance: 9.25, targetY: 1.04 },
+    { positions: [1.42, -0.82], depths: [-0.20, 0.24], angle: -0.26, height: 2.32, distance: 9.50, targetY: 1.10 },
+  ];
+  const layout = layouts[Math.abs(Math.trunc(index)) % layouts.length];
+  return {
+    positions: peopleCount > 1 ? [...layout.positions] : [layout.positions[0] * 0.42],
+    depths: peopleCount > 1 ? [...layout.depths] : [0],
+    cameraAngle: layout.angle,
+    cameraHeight: layout.height,
+    cameraDistance: layout.distance,
+    cameraTargetY: layout.targetY,
+  };
+}
