@@ -1,0 +1,153 @@
+import * as THREE from 'three';
+
+const SKIN = ['#b97952', '#d39a72', '#8d5a42', '#e0b18b'];
+const SHIRTS = ['#202a45', '#8c2635', '#176b63', '#49336e', '#b36b24'];
+const PANTS = ['#20212a', '#343a46', '#262d27', '#493b35'];
+
+function capsule(radius, length, mat) {
+  return new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 5, 10), mat);
+}
+function mat(color) {
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0.02 });
+}
+function pivot(parent, x, y, z) {
+  const group = new THREE.Group();
+  group.position.set(x, y, z);
+  parent.add(group);
+  return group;
+}
+
+/* Humanoide 3D procedural articulado. Es un personaje estilizado genérico,
+   no una reconstrucción de la identidad de una fotografía. */
+export function createProceduralCharacter(name, seed = 0) {
+  const skin = mat(SKIN[seed % SKIN.length]);
+  const shirt = mat(SHIRTS[seed % SHIRTS.length]);
+  const pants = mat(PANTS[seed % PANTS.length]);
+  const shoes = mat('#171820');
+  const dark = mat('#17131a');
+  const white = mat('#fff4e9');
+  const iris = mat('#211a19');
+  const root = new THREE.Group();
+  root.name = name;
+  const body = pivot(root, 0, 0, 0);
+
+  const torso = capsule(0.31, 0.48, shirt);
+  torso.position.y = 1.22;
+  body.add(torso);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.11, 0.16, 12), skin);
+  neck.position.y = 1.58;
+  body.add(neck);
+
+  const head = pivot(body, 0, 1.83, 0);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.235, 20, 16), skin);
+  skull.scale.set(0.86, 1.12, 0.9);
+  head.add(skull);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.238, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.48), dark);
+  hair.position.y = 0.075;
+  hair.scale.set(0.9, 0.88, 0.94);
+  head.add(hair);
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.027, 10, 8), white);
+    eye.position.set(side * 0.078, -0.012, 0.193);
+    head.add(eye);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 6), iris);
+    pupil.position.set(side * 0.078, -0.014, 0.216);
+    head.add(pupil);
+  }
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.027, 8, 6), skin);
+  nose.position.set(0, -0.065, 0.211);
+  head.add(nose);
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 8), dark);
+  mouth.position.set(0, -0.125, 0.201);
+  mouth.scale.set(1.25, 0.28, 0.35);
+  head.add(mouth);
+
+  const arms = [];
+  for (const side of [-1, 1]) {
+    const shoulder = pivot(body, side * 0.34, 1.43, 0);
+    const upper = capsule(0.105, 0.30, shirt);
+    upper.position.y = -0.20;
+    shoulder.add(upper);
+    const elbow = pivot(shoulder, 0, -0.39, 0);
+    const forearm = capsule(0.082, 0.29, skin);
+    forearm.position.y = -0.18;
+    elbow.add(forearm);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), skin);
+    hand.position.y = -0.39;
+    elbow.add(hand);
+    arms.push({ shoulder, elbow, side });
+  }
+
+  const legs = [];
+  for (const side of [-1, 1]) {
+    const hip = pivot(body, side * 0.16, 0.96, 0);
+    const thigh = capsule(0.135, 0.34, pants);
+    thigh.position.y = -0.22;
+    hip.add(thigh);
+    const knee = pivot(hip, 0, -0.43, 0);
+    const shin = capsule(0.095, 0.34, pants);
+    shin.position.y = -0.20;
+    knee.add(shin);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.105, 0.32), shoes);
+    foot.position.set(0, -0.41, 0.075);
+    knee.add(foot);
+    legs.push({ hip, knee, side });
+  }
+
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.48, 24),
+    new THREE.MeshBasicMaterial({ color: '#090a10', transparent: true, opacity: 0.24, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.025;
+  root.add(shadow);
+
+  function update(state = {}) {
+    const t = Math.max(0, Number(state.time) || 0);
+    const action = state.action || 'talk';
+    const walking = action === 'walk' || action === 'exit';
+    const phase = t * (walking ? 8.2 : 2.2);
+    const swing = walking ? Math.sin(phase) * 0.48 : 0;
+    body.position.y = walking ? Math.abs(Math.sin(phase * 2)) * 0.055 : Math.sin(phase) * 0.012;
+    body.rotation.y = action === 'turn' ? Math.sin(t * 2.2) * 0.72 : Math.sin(t * 0.8) * 0.035;
+    body.rotation.z = action === 'listen' ? Math.sin(t * 1.5) * 0.018 : 0;
+
+    for (const arm of arms) {
+      arm.shoulder.rotation.x = walking ? swing * arm.side : 0;
+      arm.shoulder.rotation.z = action === 'greet' && arm.side > 0
+        ? -1.65 + Math.sin(t * 7) * 0.18
+        : action === 'point' && arm.side > 0 ? -1.05 : Math.sin(t * 1.8 + arm.side) * 0.035;
+      arm.elbow.rotation.z = action === 'greet' && arm.side > 0 ? -0.28 : action === 'point' && arm.side > 0 ? -0.55 : 0;
+      if (action === 'talk') arm.shoulder.rotation.x += Math.sin(t * 5 + arm.side) * 0.08;
+      if (action === 'surprise') arm.shoulder.rotation.z = arm.side * -0.9;
+      if (action === 'laugh') arm.shoulder.rotation.x = -0.35;
+    }
+    for (const leg of legs) {
+      leg.hip.rotation.x = swing * leg.side;
+      leg.knee.rotation.x = walking ? Math.max(0, -swing * leg.side) * 0.75 : 0;
+      if (action === 'sit') {
+        leg.hip.rotation.x = -1.15;
+        leg.knee.rotation.x = 1.25;
+      }
+    }
+    head.rotation.y = action === 'listen' ? Math.sin(t * 1.4) * 0.12 : Math.sin(t * 1.8) * 0.035;
+    head.rotation.x = action === 'surprise' ? -0.12 : Math.sin(t * 2) * 0.018;
+    mouth.scale.y = 0.28 + Math.max(0, Math.min(1, state.speechLevel || 0)) * 2.5;
+    root.position.x = (Number(state.x) || 0) + (action === 'exit' ? Math.min(1.8, t * 0.22) : 0);
+    root.position.z = Number(state.z) || 0;
+  }
+
+  root.scale.setScalar(1.12);
+  return {
+    root,
+    update,
+    dispose() {
+      root.traverse((object) => {
+        if (!object.isMesh) return;
+        object.geometry && object.geometry.dispose();
+        if (Array.isArray(object.material)) object.material.forEach((m) => m.dispose());
+        else object.material && object.material.dispose();
+      });
+    }
+  };
+}
