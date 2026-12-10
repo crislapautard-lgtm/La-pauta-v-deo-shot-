@@ -326,7 +326,18 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     } else if (emotion === 'emphatic') {
       for (const arm of arms) arm.shoulder.rotation.z = arm.side * -0.34;
     }
-    mouth.scale.y = 0.28 + Math.max(0, Math.min(1, state.speechLevel || 0)) * 2.5;
+    const speech = Math.max(0, Math.min(1, state.speechLevel || 0));
+    const viseme = state.viseme || (speech > 0.08 ? 'A' : 'rest');
+    const mouthShapes = {
+      rest: [1.15, 0.24], neutral: [1.1, 0.32], closed: [1.05, 0.10],
+      teeth: [1.28, 0.48], A: [1.25, 1.85], E: [1.48, 0.82],
+      I: [0.88, 0.42], O: [0.88, 1.42], U: [0.72, 0.95],
+    };
+    const shape = mouthShapes[viseme] || mouthShapes.rest;
+    mouth.scale.x = shape[0];
+    mouth.scale.y = shape[1] * (0.72 + speech * 0.28);
+    mouth.position.y = -0.125 - mouth.scale.y * 0.006;
+    lowerLip.position.y = -0.145 - mouth.scale.y * 0.004;
     if (emotion === 'surprise') mouth.scale.y = Math.max(mouth.scale.y, 1.2);
     if (emotion === 'sad') mouth.scale.y = Math.min(mouth.scale.y, 0.22);
     const baseX = Number(state.x) || 0;
