@@ -1,6 +1,5 @@
 import { createContinuousMesh, deformContinuousMesh, drawContinuousMesh } from './continuous-mesh.js';
 
-const TAU = Math.PI * 2;
 const JOINTS = {
   leftShoulder: 11, rightShoulder: 12, leftElbow: 13, rightElbow: 14,
   leftWrist: 15, rightWrist: 16, leftHip: 23, rightHip: 24,
@@ -8,8 +7,6 @@ const JOINTS = {
 };
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const smooth = (value) => { const x = clamp(value, 0, 1); return x * x * (3 - 2 * x); };
-const distance = (a, b) => Math.hypot((b.x - a.x), (b.y - a.y));
-const angle = (a, b, image) => Math.atan2((b.y - a.y) * image.height, (b.x - a.x) * image.width);
 const clonePoint = (p) => ({ x: p.x, y: p.y });
 
 function pointFor(pose, index) {
@@ -58,54 +55,10 @@ export function blendRigPose(from, to, progress) {
   return blended;
 }
 
-function makeSprite(image, mask, points, shape) {
-  const xs = points.map((p) => p.x * image.width), ys = points.map((p) => p.y * image.height);
-  const pad = shape === 'limb' ? Math.max(8, image.width * 0.025) : Math.max(8, image.width * 0.018);
-  const x = clamp(Math.floor(Math.min(...xs) - pad), 0, image.width - 1), y = clamp(Math.floor(Math.min(...ys) - pad), 0, image.height - 1);
-  const right = clamp(Math.ceil(Math.max(...xs) + pad), x + 1, image.width), bottom = clamp(Math.ceil(Math.max(...ys) + pad), y + 1, image.height);
-  const canvas = document.createElement('canvas'); canvas.width = right - x; canvas.height = bottom - y;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) throw new Error('El navegador no pudo crear una capa Canvas para el rig.');
-  ctx.drawImage(image, x, y, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
-  ctx.globalCompositeOperation = 'destination-in'; ctx.beginPath();
-  if (shape === 'limb') {
-    const [a, b] = points.map((p) => ({ x: p.x * image.width - x, y: p.y * image.height - y }));
-    const radius = Math.max(3, pad * 0.66);
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#fff'; ctx.lineWidth = radius * 2; ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-    ctx.fillStyle = '#fff'; for (const p of [a, b]) { ctx.beginPath(); ctx.arc(p.x, p.y, radius, 0, TAU); ctx.fill(); }
-  } else if (shape === 'head') {
-    const [a, b] = points; const cx = (a.x + b.x) * image.width / 2 - x, cy = (a.y + b.y) * image.height / 2 - y;
-    ctx.ellipse(cx, cy, Math.max(8, Math.abs(a.x - b.x) * image.width * 0.68), Math.max(8, Math.abs(a.y - b.y) * image.height * 0.72), 0, 0, TAU); ctx.fill();
-  } else {
-    const [ls, rs, rh, lh] = points;
-    ctx.moveTo(ls.x * image.width - x, ls.y * image.height - y); ctx.lineTo(rs.x * image.width - x, rs.y * image.height - y);
-    ctx.lineTo(rh.x * image.width - x, rh.y * image.height - y); ctx.lineTo(lh.x * image.width - x, lh.y * image.height - y); ctx.closePath(); ctx.fill();
-  }
-  if (mask?.data && mask.width && mask.height) {
-    const alphaCanvas = document.createElement('canvas'); alphaCanvas.width = canvas.width; alphaCanvas.height = canvas.height;
-    const alphaCtx = alphaCanvas.getContext('2d'), alpha = alphaCtx.createImageData(canvas.width, canvas.height);
-    for (let sy = 0; sy < canvas.height; sy += 1) {
-      const my = clamp(Math.floor((y + sy) * mask.height / image.height), 0, mask.height - 1);
-      for (let sx = 0; sx < canvas.width; sx += 1) {
-        const mx = clamp(Math.floor((x + sx) * mask.width / image.width), 0, mask.width - 1), k = (sy * canvas.width + sx) * 4;
-        alpha.data[k] = alpha.data[k + 1] = alpha.data[k + 2] = 255;
-        alpha.data[k + 3] = clamp(Math.round(mask.data[my * mask.width + mx] * 255), 0, 255);
-      }
-    }
-    alphaCtx.putImageData(alpha, 0, 0); ctx.drawImage(alphaCanvas, 0, 0);
-  }
-  return { canvas, x, y };
-}
-
 function rotateAround(p, center, radians, image) {
   const dx = (p.x - center.x) * image.width, dy = (p.y - center.y) * image.height, c = Math.cos(radians), s = Math.sin(radians);
   return { x: center.x + (dx * c - dy * s) / image.width, y: center.y + (dx * s + dy * c) / image.height };
 }
-function fitPoint(p, image, box) {
-  const scale = Math.min(box.width / image.width, box.height / image.height);
-  return { x: box.x + (box.width - image.width * scale) / 2 + p.x * image.width * scale, y: box.y + (box.height - image.height * scale) / 2 + p.y * image.height * scale, scale };
-}
-
 export function createBodyRig(image, pose, mask = null) {
   if (!image || !Number.isFinite(image.width) || !Number.isFinite(image.height) || !pose || pose.length < 29) throw new Error('El rig requiere una imagen y landmarks corporales MediaPipe (al menos 29 puntos).');
   const joints = Object.fromEntries(Object.entries(JOINTS).map(([name, index]) => [name, pointFor(pose, index)]));
@@ -143,22 +96,6 @@ export function createBodyRig(image, pose, mask = null) {
   };
 }
 
-function drawLimb(ctx, rig, name, start, end, box) {
-  const part = rig.parts.find((entry) => entry.name === name); if (!part || !start || !end) return;
-  const a = fitPoint(start, rig.image, box), b = fitPoint(end, rig.image, box), targetLength = Math.hypot(b.x - a.x, b.y - a.y);
-  const ratio = targetLength / Math.max(0.001, part.sourceLength * a.scale), rotation = Math.atan2(b.y - a.y, b.x - a.x) - part.sourceAngle;
-  ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(rotation); ctx.scale(a.scale * ratio, a.scale * ratio);
-  ctx.drawImage(part.sprite.canvas, part.sprite.x - part.anchors[0].x * rig.image.width, part.sprite.y - part.anchors[0].y * rig.image.height); ctx.restore();
-}
-function drawTorso(ctx, rig, box, rotation, sit) {
-  const torso = rig.parts.find((part) => part.name === 'torso'); if (!torso) return;
-  const center = { x: (rig.shoulderCenter.x + rig.hipCenter.x) / 2, y: (rig.shoulderCenter.y + rig.hipCenter.y) / 2 + sit * 0.025 };
-  const c = fitPoint(center, rig.image, box);
-  ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(rotation); ctx.scale(c.scale, c.scale);
-  ctx.drawImage(torso.sprite.canvas, torso.sprite.x - center.x * rig.image.width, torso.sprite.y - center.y * rig.image.height); ctx.restore();
-}
-
-/** Draws the segmented photo layers. Root travel is measured in the character box, so walk/exit move on screen. */
 export function drawBodyRig(ctx, rig, box, action = 'listen', time = 0) {
   if (!rig?.ready || !ctx || !box || !Number.isFinite(time) || !Number.isFinite(box.width) || !Number.isFinite(box.height)) return false;
   const target = calculateRigPose(rig.joints, action, time);
