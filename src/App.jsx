@@ -257,6 +257,7 @@ export default function App() {
               action: isSpeaking ? (item?.action ? actingForTurn(item.action, true) : 'talk') : 'listen',
               time: elapsedLine,
               speechLevel: isSpeaking && item ? sampleEnvelope(item.env, elapsedLine, item.rate) : 0,
+              emotion: isSpeaking && item ? emotionForTurn(item.text) : 'neutral',
             };
           });
           riggedStage.render(modelStates);
