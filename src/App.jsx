@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { loadPoseReferenceModel, makeEnvelope, sampleEnvelope, visemeAt, shotComposition } from './acting-engine.js';
+import { makeEnvelope, sampleEnvelope, visemeAt, shotComposition } from './acting-engine.js';
 import { createRiggedStage } from './rigged-stage.js';
 import { directScene } from './scene-director.js';
 import { getMobileRuntimeProfile } from './mobile-runtime.js';
@@ -221,7 +221,6 @@ export default function App() {
     setBusy(true);
     let audioContext;
     let riggedStage;
-    let poseReferenceModel;
     let stream;
     let raf;
     let recorder;
@@ -238,21 +237,6 @@ export default function App() {
         if (person.modelFile) models[name] = person.modelFile;
       }
       const shotImages = await Promise.all(shots.slice(0, count).map((file) => file ? imageFromFile(file) : Promise.resolve(null)));
-      const poseReferences = {};
-      if (auto3D && Object.keys(photos).length) {
-        setStatus('Analizando proporciones corporales de las fotografías…');
-        try {
-          poseReferenceModel = await loadPoseReferenceModel();
-          for (const [name, photo] of Object.entries(photos)) poseReferences[name] = poseReferenceModel.detect(photo);
-        } catch (visionError) {
-          // La estimación de pose es una mejora opcional: nunca debe bloquear
-          // el render 3D procedural ni la exportación si el modelo local falla.
-          console.warn('El análisis corporal no está disponible; se usará el cuerpo 3D base:', visionError);
-          poseReferenceModel?.close();
-          poseReferenceModel = null;
-          setStatus('No se pudo analizar la pose de la foto. Se continuará con el personaje 3D estilizado.');
-        }
-      }
       if (Object.keys(models).length || auto3D) {
         setStatus('Cargando modelos 3D y sus animaciones…');
         riggedStage = createRiggedStage({ width: dimensions[0], height: dimensions[1], pixelRatio: runtimeProfile.pixelRatio, maxModelBytes: runtimeProfile.maxModelBytes });
@@ -415,7 +399,7 @@ export default function App() {
       stream?.getTracks().forEach((track) => track.stop());
       if (audioContext && audioContext.state !== 'closed') await audioContext.close();
       setError(caught?.message || 'No se pudo crear el video.'); setStatus('');
-    } finally { poseReferenceModel?.close(); riggedStage?.dispose(); setBusy(false); }
+    } finally { riggedStage?.dispose(); setBusy(false); }
   }
 
   const panel = { background: 'linear-gradient(145deg,rgba(30,27,43,.96),rgba(18,17,27,.98))', border: '1px solid rgba(255,255,255,.1)', borderRadius: 22, padding: 20, marginBottom: 18 };
