@@ -285,27 +285,43 @@ export default function App() {
         } else {
           drawOrchardBackdrop(stage, width, height);
         }
-        const people = [...new Set(plan.items.map((item) => item.voice).filter(Boolean))].slice(0, 2);
+        // La escena usa el reparto completo una sola vez, no solo al personaje que habla.
+        // RUBÉN queda a la izquierda y LUISA a la derecha en el encuentro; al despedirse
+        // LUISA queda delante/izquierda y RUBÉN detrás/derecha. Cada foto se dibuja una vez.
+        const cast = ['RUBEN', 'LUISA'].filter((name) => photos[name] && faceData[name]);
+        const people = cast.length ? cast : [...new Set(plan.items.map((item) => item.voice).filter(Boolean))].slice(0, 2);
         const portraitHeight = height * 0.90;
+        const slots = people.length > 1
+          ? (index === 0
+            ? [{ x: 0.025, width: 0.465 }, { x: 0.51, width: 0.465 }]
+            : [{ x: 0.055, width: 0.43 }, { x: 0.535, width: 0.43 }])
+          : [{ x: 0.09, width: 0.82 }];
         people.forEach((name, personIndex) => {
           const photo = photos[name];
           if (!photo || !faceData[name]) return;
-          const boxWidth = width * (people.length > 1 ? 0.50 : 0.82);
-          const boxHeight = portraitHeight;
-          const box = { x: people.length > 1 ? personIndex * width * 0.50 : width * 0.09, y: height * 0.045, width: boxWidth, height: boxHeight };
+          const slot = slots[personIndex] || slots[0];
+          const box = { x: width * slot.x, y: height * 0.035, width: width * slot.width, height: portraitHeight };
           const isSpeaking = name === activeName;
           const item = isSpeaking ? current : previous;
           const elapsedLine = item ? Math.max(0, local - item.start) : 0;
           const level = isSpeaking && item ? sampleEnvelope(item.env, elapsedLine, item.rate) : 0;
-          const action = isSpeaking
+          let action = isSpeaking
             ? (item?.action ? actingForTurn(item.action, true) : 'talk')
             : 'listen';
-          const emotion = isSpeaking && item ? emotionForTurn(item.text) : 'neutral';
+          let emotion = isSpeaking && item ? emotionForTurn(item.text) : 'neutral';
+
+          // Dirección escénica fija para esta historia: encuentro y despedida.
+          if (people.includes('RUBEN') && people.includes('LUISA') && index === 0) {
+            action = isSpeaking ? 'talk' : 'listen';
+          } else if (people.includes('RUBEN') && people.includes('LUISA') && index === 1) {
+            action = name === 'LUISA' ? 'walk-cry' : 'reach';
+            emotion = 'sad';
+          }
           const actorRig = faceData[name]?.bodyRig;
           if (!actorRig) throw new Error(`No se pudo inicializar el rig corporal de ${name}.`);
           drawPortrait(stage, photo, faceData[name]?.face, box, {
             time: local,
-            actionTime: elapsedLine,
+            actionTime: local,
             speech: level,
             action,
             emotion,
