@@ -155,11 +155,11 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
   await expect(page.getByRole('heading',{name:'La Pauta VideoShot'})).toBeVisible();
   await uploadTwoPhotos(page);
   const scriptLines=[
-    'TOMA 1','RUBEN: ¡No puedo creerlo! [ACCIÓN: sorpresa]','LUISA: Vine a buscarte. [ACCIÓN: hablar]',
-    'TOMA 2','LUISA: Tenemos que hablar. [ACCIÓN: señalar]','RUBEN: Te escucho. [ACCIÓN: caminar]'
+    'TOMA 1','RUBEN: ¡Luisa! [ACCIÓN: sorpresa]','LUISA: Vine a buscarte porque tenemos que hablar de lo que pasó ayer. [ACCIÓN: hablar]',
+    'TOMA 2','LUISA: ¡Rubén! [ACCIÓN: señalar]','RUBEN: Te estuve buscando por todo el huerto y tenemos que hablar ahora mismo. [ACCIÓN: caminar]'
   ];
   await page.locator('textarea').fill(scriptLines.join('\n'));
-  const dialogues=['¡No puedo creerlo!','Vine a buscarte.','Tenemos que hablar.','Te escucho.'];
+  const dialogues=['¡Luisa!','Vine a buscarte porque tenemos que hablar de lo que pasó ayer.','¡Rubén!','Te estuve buscando por todo el huerto y tenemos que hablar ahora mismo.'];
   const shotDurations=[0,1].map(i=>Math.max(2.5,.25+dialogues.slice(i*2,i*2+2).reduce((sum,t)=>sum+Math.max(.25,t.length*.06)+.32,0)+.25));
   const expectedDuration=shotDurations.reduce((a,b)=>a+b,0);
   await page.getByRole('button',{name:'Generar video'}).click();
