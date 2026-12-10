@@ -42,7 +42,7 @@ function inferSceneIntent(text) {
   if (/\b(hola|buenos dias|buenas tardes|buenas noches|mucho gusto)\b/.test(value)) return 'greeting';
   if (/\b(adios|hasta luego|me despido|nos vemos)\b/.test(value)) return 'farewell';
   if (/\b(telefono|celular|movil|llamar|mensaje)\b/.test(value)) return 'phone';
-  if (/\b(basta|callate|odio|mentira|traicion|no te soporto)\b/.test(value)) return 'conflict';
+  if (/\b(basta|callate|odio|mentira|traicion|no te soporto|furioso|enojado|enfadado)\b/.test(value)) return 'conflict';
   if (/\b(te amo|te quiero|te extrane|te extrañe)\b/.test(value)) return 'affection';
   return 'conversation';
 }
