@@ -1,9 +1,8 @@
 import * as vision from '@mediapipe/tasks-vision';
-import { calculateRigPose, createBodyRig, drawBodyRig } from './body-rig.js';
+
 
 const TAU = Math.PI * 2;
 const maskCache = new WeakMap();
-const rigs = new WeakMap();
 
 export const ACTING = Object.freeze({
   surprise: /[¿¡]|\b(que|como|increible|sorpresa|no puede ser|en serio)\b/i,
@@ -68,31 +67,56 @@ function drawExpression(ctx, face, image, box, time, emotion) {
   if (['surprise', 'sad', 'angry', 'emphatic'].includes(emotion)) for (const [a, b] of [[70, 105], [300, 334]]) { const x = p(a), y = p(b); if (x && y) { ctx.strokeStyle = 'rgba(45,24,27,.8)'; ctx.lineWidth = Math.max(1.2, image.width * 0.003); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x.x, x.y); ctx.quadraticCurveTo((x.x + y.x) / 2, (x.y + y.y) / 2 + (emotion === 'surprise' ? -1 : 1) * image.height * 0.008, y.x, y.y); ctx.stroke(); } }
 }
 export function drawPortrait(ctx, image, face, box, options = {}) {
-  const { time = 0, actionTime = time, speech = 0, emotion = 'listen', action = null, isSpeaking = false, mask = null, rig = null } = options;
-  // Body action and facial expression are deliberately separate. Older callers may still pass an action as emotion.
+  const { time = 0, actionTime = time, speech = 0, emotion = 'listen', action = null, isSpeaking = false, mask = null } = options;
+  // Renderiza la fotografía completa como una sola pieza. No separa brazos,
+  // piernas, cabeza ni torso: así se evitan caras duplicadas y fragmentos flotantes.
   const bodyAction = action || 'listen';
-  const body = rig || rigs.get(image);
-  let faceBox = box;
-  if (body) {
-    drawBodyRig(ctx, body, box, bodyAction, actionTime);
-    // Keep the facial overlays attached to the character when the articulated rig travels.
-    const rootPose = calculateRigPose(body.joints, bodyAction, actionTime);
-    faceBox = {
-      ...box,
-      x: box.x + rootPose.rootX * box.width,
-      y: box.y + rootPose.rootY * box.height,
-    };
-  } else {
-    ctx.drawImage(makeCutout(image, mask), box.x, box.y, box.width, box.height);
-  }
+  const phase = Math.max(0, actionTime) * 2.2;
+  const bob = bodyAction === 'walk' || bodyAction === 'exit' ? Math.abs(Math.sin(phase * 2)) * box.height * 0.008 : 0;
+  const sway = bodyAction === 'turn' ? Math.sin(phase) * 0.045 : bodyAction === 'greet' || bodyAction === 'point' ? Math.sin(phase * 1.8) * 0.012 : Math.sin(phase) * 0.004;
+  const rotation = bodyAction === 'turn' ? Math.sin(phase) * 0.045 : 0;
+  const scale = 1 + (bodyAction === 'walk' || bodyAction === 'exit' ? Math.abs(Math.sin(phase)) * 0.006 : 0);
+  const centerX = box.x + box.width / 2;
+  const centerY = box.y + box.height / 2 + bob;
+  ctx.save();
+  ctx.translate(centerX + sway * box.width, centerY);
+  ctx.rotate(rotation);
+  ctx.scale(scale, scale);
+  const fitted = Math.min(box.width / image.width, box.height / image.height);
+  const drawWidth = image.width * fitted;
+  const drawHeight = image.height * fitted;
+  const drawX = -drawWidth / 2;
+  const drawY = -drawHeight / 2;
+  ctx.drawImage(makeCutout(image, mask), drawX, drawY, drawWidth, drawHeight);
+  const faceBox = {
+    x: centerX - drawWidth / 2 + sway * box.width,
+    y: centerY - drawHeight / 2,
+    width: drawWidth,
+    height: drawHeight,
+  };
+  // Mantiene los labios y expresiones en la misma transformación que la foto.
+  ctx.translate(-centerX - sway * box.width, -centerY);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(centerX + sway * box.width, centerY);
+  ctx.rotate(rotation);
+  ctx.scale(scale, scale);
+  ctx.translate(-centerX - sway * box.width, -centerY);
   drawMouth(ctx, face, image, faceBox, speech, emotion, isSpeaking);
   drawExpression(ctx, face, image, faceBox, time, emotion);
+  ctx.restore();
 }
 export function detectFaceAndPose(visionTasks, image) {
-  const face = visionTasks.face.detect(image).faceLandmarks?.[0] || null, pose = visionTasks.pose.detect(image).landmarks?.[0] || null; let mask = null;
-  try { const result = visionTasks.segmenter.segment(image), item = result.confidenceMasks?.[0]; if (item) mask = { data: item.getAsFloat32Array(), width: item.width, height: item.height }; } catch (error) { console.warn('No se pudo separar el fondo del personaje:', error); }
-  let bodyRig = null; if (pose?.length >= 29) { try { bodyRig = createBodyRig(image, pose, mask); rigs.set(image, bodyRig); } catch (error) { console.warn('No se pudo preparar el rig articulado:', error); } }
-  return { face, pose, mask, bodyRig, bodyRigReady: !!bodyRig };
+  const face = visionTasks.face.detect(image).faceLandmarks?.[0] || null;
+  let mask = null;
+  try {
+    const result = visionTasks.segmenter.segment(image);
+    const item = result.confidenceMasks?.[0];
+    if (item) mask = { data: item.getAsFloat32Array(), width: item.width, height: item.height };
+  } catch (error) {
+    console.warn('No se pudo separar el fondo del personaje:', error);
+  }
+  return { face, mask };
 }
 export async function loadVision() {
   const assetBase = `${import.meta.env.BASE_URL}models/`, wasmBase = `${import.meta.env.BASE_URL}mediapipe/wasm`, files = await vision.FilesetResolver.forVisionTasks(wasmBase);
