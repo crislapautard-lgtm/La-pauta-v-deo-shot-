@@ -7,14 +7,14 @@ const normalize = (value = '') => String(value)
   .trim();
 
 const ACTION_RULES = [
-  [/\\b(arrodillate|arrodillarse|ponte de rodillas|de rodillas|se arrodilla)\\b/, 'kneel'],
-  [/\\b(corre|corriendo|correr|sal corriendo|huye|escapa)\\b/, 'run'],
+  [/\b(arrodillate|arrodillarse|ponte de rodillas|de rodillas|se arrodilla)\b/, 'kneel'],
+  [/\b(corre|corriendo|correr|sal corriendo|huye|escapa)\b/, 'run'],
   [/\b(llora|lloro|llorar|llorando|llore|estoy llorando)\b/, 'cry'],
   [/\b(abrazame|abrazar|abraza|dame un abrazo)\b/, 'embrace'],
   [/\b(calmate|tranquilo|tranquila|estoy aqui|te voy a ayudar)\b/, 'reassure'],
   [/\b(retrocede|hacia atras|no te acerques|aparta)\b/, 'recoil'],
   [/\b(alejate|vete|sal de aqui|largate|me voy|irse|salir|sale de aqui)\b/, 'exit'],
-  [/\b(caminar|camina|caminando|acercate|ven aqui|ven conmigo|corre|sigueme)\b/, 'walk'],
+  [/\b(caminar|camina|caminando|acercate|ven aqui|ven conmigo|sigueme)\b/, 'walk'],
   [/\b(sentarse|sientate|sentado|tomar asiento)\b/, 'sit'],
   [/\b(levantate|ponte de pie|levantarse)\b/, 'stand'],
   [/\b(girate|volteate|date vuelta|girarse|voltearse)\b/, 'turn'],
