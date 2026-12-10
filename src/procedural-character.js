@@ -258,7 +258,11 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     const phase = t * (walking ? 8.2 : 2.2);
     const swing = walking ? Math.sin(phase) * 0.48 : 0;
     body.position.y = walking ? Math.abs(Math.sin(phase * 2)) * 0.055 : Math.sin(phase) * 0.012;
-    body.rotation.y = action === 'turn' ? Math.sin(t * 2.2) * 0.72 : Math.sin(t * 0.8) * 0.035;
+    const partnerOffset = Number.isFinite(state.lookAtX) ? state.lookAtX - (Number(state.x) || 0) : 0;
+    const partnerFacing = THREE.MathUtils.clamp(Math.atan2(partnerOffset, 3.8), -0.52, 0.52);
+    body.rotation.y = action === 'turn'
+      ? partnerFacing + Math.sin(t * 2.2) * 0.72
+      : partnerFacing * 0.72 + Math.sin(t * 0.8) * 0.025;
     body.rotation.z = action === 'listen' ? Math.sin(t * 1.5) * 0.018 : 0;
 
     for (const arm of arms) {
@@ -347,13 +351,13 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     if (emotion === 'sad' && action !== 'cry') {
       body.rotation.z = Math.sin(t * 1.7) * 0.025;
       for (const arm of arms) arm.shoulder.rotation.z = arm.side * -0.16;
-    } else if (emotion === 'angry') {
+    } else if (emotion === 'angry' && !['recoil', 'exit', 'point'].includes(action)) {
       body.rotation.z = Math.sin(t * 7) * 0.012;
       for (const arm of arms) {
         arm.shoulder.rotation.x += Math.sin(t * 8 + arm.side) * 0.12;
         arm.elbow.rotation.z = -0.18;
       }
-    } else if (emotion === 'emphatic') {
+    } else if (emotion === 'emphatic' && !['greet', 'farewell', 'embrace', 'reassure'].includes(action)) {
       for (const arm of arms) arm.shoulder.rotation.z = arm.side * -0.34;
     }
     const speech = Math.max(0, Math.min(1, state.speechLevel || 0));
