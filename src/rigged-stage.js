@@ -264,7 +264,10 @@ export function createRiggedStage({ width, height, pixelRatio = 1, maxModelBytes
         // fotograma reiniciaba la mezcla y anulaba el cross-fade entre clips.
         if (clip) {
           const previousTime = actor.lastStateTime;
-          const delta = previousTime === null ? 0 : THREE.MathUtils.clamp(actionTime - previousTime, 0, 0.1);
+          const rawDelta = previousTime === null ? 1 / 24 : actionTime - previousTime;
+          const delta = rawDelta > 0
+            ? THREE.MathUtils.clamp(rawDelta, 1 / 120, 0.1)
+            : 1 / 24;
           actor.mixer.update(delta);
         }
         actor.lastStateTime = actionTime;
