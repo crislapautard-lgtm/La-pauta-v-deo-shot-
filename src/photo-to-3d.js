@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import * as ort from 'onnxruntime-web';
+import * as ort from 'onnxruntime-web/webgpu';
 
 const MODEL_ROOT = 'https://huggingface.co/cgb/triposr-onnx-webgpu/resolve/main/';
 const MODEL_URL = MODEL_ROOT + 'triplane_q8.onnx';
@@ -16,6 +16,8 @@ function progress(onProgress, message) {
 }
 
 async function loadSession(url) {
+  const base = import.meta.env.BASE_URL || '/';
+  ort.env.wasm.wasmPaths = base + 'ort/';
   return ort.InferenceSession.create(url, {
     executionProviders: ['webgpu'],
     graphOptimizationLevel: 'all',
