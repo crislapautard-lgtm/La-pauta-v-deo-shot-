@@ -163,10 +163,13 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
         const hint = ACTION_HINTS[action] || ACTION_HINTS.listen;
         const clip = actor.clips.find((item) => hint.test(item.name)) || actor.clips.find((item) => /idle|stand|base/i.test(item.name)) || actor.clips[0] || null;
         if (clip !== actor.activeClip) {
-          actor.mixer.stopAllAction();
+          const previousAction = actor.activeActionObject;
+          const nextAction = clip ? actor.mixer.clipAction(clip) : null;
+          if (previousAction && previousAction !== nextAction) previousAction.crossFadeTo(nextAction, 0.24, false);
+          if (nextAction) nextAction.reset().fadeIn(0.24).play();
+          actor.activeActionObject = nextAction;
           actor.activeClip = clip;
           actor.activeAction = action;
-          if (clip) actor.mixer.clipAction(clip).reset().play();
         }
         if (clip) actor.mixer.setTime(Math.max(0, state.time || 0));
         const level = Math.max(0, Math.min(1, state.speechLevel || 0));
