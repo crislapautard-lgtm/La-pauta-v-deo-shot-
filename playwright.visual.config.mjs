@@ -24,7 +24,7 @@ export default defineConfig({
   },
   webServer: {
     command: 'npm run dev -- --host 127.0.0.1 --port 4173',
-    url: 'http://127.0.0.1:4173/',
+    url: 'http://127.0.0.1:4173/La-pauta-v-deo-shot-/',
     reuseExistingServer: !process.env.CI,
     timeout: 60000
   }
