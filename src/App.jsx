@@ -317,7 +317,7 @@ export default function App() {
         const people = activeName && !shotPeople.includes(activeName) ? [activeName, ...shotPeople].slice(0, 2) : shotPeople;
         if (riggedStage) {
           const modelStates = {};
-          const composition = shotComposition(index, people.length);
+          const composition = shotComposition(index, people.length, width / height);
           people.forEach((name, personIndex) => {
             if (!models[name] && !auto3D) return;
             const isSpeaking = name === activeName;
