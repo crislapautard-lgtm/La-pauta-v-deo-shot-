@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { actingForTurn, emotionForTurn, detectFaceAndPose, drawPortrait, loadVision, loadPoseReferenceModel, makeEnvelope, sampleEnvelope, visemeAt, shotComposition } from './acting-engine.js';
+import { loadPoseReferenceModel, makeEnvelope, sampleEnvelope, visemeAt, shotComposition } from './acting-engine.js';
 import { createRiggedStage } from './rigged-stage.js';
 import { directScene } from './scene-director.js';
 
@@ -187,7 +187,7 @@ export default function App() {
   const [characters, setCharacters] = useState([{ name: 'CARLOS', file: null, modelFile: null }, { name: 'MARÍA', file: null, modelFile: null }]);
   const [shots, setShots] = useState([null, null]);
   const [script, setScript] = useState('TOMA 1\nCARLOS: ¿Qué tú haces aquí?\nMARÍA: Vine a buscarte.\nCARLOS: ¡No puedo creerlo!\n\nTOMA 2\nMARÍA: Tenemos que hablar.\nCARLOS: Te escucho.');
-  const [auto3D, setAuto3D] = useState(true);
+  const auto3D = true;
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -212,12 +212,6 @@ export default function App() {
     const names = characters.map((person) => normalize(person.name.trim()));
     const missingName = speakers.find((name) => !names.includes(name));
     if (missingName) { setError(`Agrega el personaje ${missingName} en la lista.`); return; }
-    const missingPhoto = parsed.shots.findIndex((shot) => shot.some((line) => { const person = characters[names.indexOf(line.voice)]; return !person?.file && !person?.modelFile && !auto3D; }));
-    if (missingPhoto >= 0) {
-      const missingSpeaker = parsed.shots[missingPhoto].find((line) => { const person = characters[names.indexOf(line.voice)]; return !person?.file && !person?.modelFile && !auto3D; })?.voice;
-      setError(`Falta un recurso visual para ${missingSpeaker} en la toma ${missingPhoto + 1}.`);
-      return;
-    }
     if (!window.MediaRecorder || !canvasRef.current?.captureStream) { setError('Este navegador no permite grabar video. Prueba Chrome, Edge o Safari actualizado.'); return; }
 
     setBusy(true);
@@ -279,25 +273,6 @@ export default function App() {
       let elapsed = 0;
       itemsByShot.forEach((shot) => { shot.start = elapsed; elapsed += shot.duration; });
       const total = elapsed;
-
-      setStatus('Analizando rostros para expresiones y sincronización…');
-      const faceData = {};
-      let vision = null;
-      try {
-        const namesNeedingPortrait = new Set();
-        parsed.shots.forEach((shot) => shot.forEach((line) => { if (!models[line.voice] && !auto3D) namesNeedingPortrait.add(line.voice); }));
-        if (namesNeedingPortrait.size) vision = await loadVision();
-        for (const name of namesNeedingPortrait) {
-          const image = photos[name];
-          const detected = detectFaceAndPose(vision, image);
-          if (!detected.face) throw new Error(`No pude detectar el rostro de ${name}. Usa una foto frontal y bien iluminada.`);
-          if (!detected.mask) throw new Error(`No pude separar a ${name} del fondo. Prueba una foto con contraste claro entre personaje y fondo.`);
-          faceData[name] = detected;
-        }
-      } catch (visionError) {
-        console.error('No se pudo preparar la animación del personaje:', visionError);
-        throw new Error(visionError?.message || 'No se pudo analizar el personaje. No se exportará una foto estática como si fuera una animación.');
-      }
 
       const canvas = canvasRef.current;
       const [width, height] = dimensions;
@@ -361,35 +336,7 @@ export default function App() {
           riggedStage.render(modelStates);
           stage.drawImage(riggedStage.canvas, 0, 0, width, height);
         }
-        const portraitHeight = height * (people.length > 1 ? 0.68 : 0.76);
-        people.forEach((name, personIndex) => {
-          const photo = photos[name];
-          if (models[name] || auto3D || !photo || !faceData[name]) return;
-          const boxWidth = width * (people.length > 1 ? 0.48 : 0.78);
-          const boxHeight = portraitHeight;
-          const box = { x: people.length > 1 ? (personIndex === 0 ? width * 0.02 : width * 0.50) : width * 0.11, y: height * 0.06, width: boxWidth, height: boxHeight };
-          const isSpeaking = name === activeName;
-          const item = isSpeaking ? current : previous;
-          const elapsedLine = item ? Math.max(0, local - item.start) : 0;
-          const level = isSpeaking && item ? sampleEnvelope(item.env, elapsedLine, item.rate) : 0;
-          const action = isSpeaking
-            ? (item?.action ? actingForTurn(item.action, true) : 'talk')
-            : 'listen';
-          const emotion = isSpeaking && item ? emotionForTurn(item.text) : 'neutral';
-          drawPortrait(stage, photo, faceData[name]?.face, box, {
-            time: local,
-            actionTime: elapsedLine,
-            speech: level,
-            action,
-            emotion,
-            isSpeaking,
-            pose: faceData[name]?.pose,
-            mask: faceData[name]?.mask
-          });
-          stage.fillStyle = COLORS[names.indexOf(name) % COLORS.length];
-          stage.font = `800 ${Math.round(width * 0.035)}px system-ui, sans-serif`;
-          stage.textAlign = 'center'; stage.fillText(name, box.x + box.width / 2, height * 0.83);
-        });
+
       };
       const render = (time) => {
         const index = Math.min(count - 1, Math.max(0, itemsByShot.findIndex((shot) => time < shot.start + shot.duration)));
@@ -462,7 +409,7 @@ export default function App() {
     <h1>La Pauta VideoShot</h1>
     <p style={{ color: '#b9b6c4' }}>Sube las fotos, escribe los diálogos y crea una historia con voz, expresiones faciales y vídeo sincronizado.</p>
     <section style={panel}><b>Formato y tomas</b><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>{Object.keys(FORMATS).map((key) => <button key={key} style={{ ...button, background: format === key ? '#ffd45c' : '#33313d', color: format === key ? '#111' : '#fff' }} onClick={() => { setFormat(key); setVideo(''); }}>{key} {key === '9:16' ? 'vertical' : 'horizontal'}</button>)}{[2, 3, 6].map((number) => <button key={number} style={{ ...button, background: count === number ? '#ffd45c' : '#33313d', color: count === number ? '#111' : '#fff' }} onClick={() => { setCount(number); setShots((old) => Array.from({ length: number }, (_, i) => old[i] || null)); setVideo(''); }}>{number} tomas</button>)}</div></section>
-    <section style={panel}><b>Personajes</b><label style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '10px 0', padding: 12, borderRadius: 10, background: '#26343a' }}><input type="checkbox" checked={auto3D} disabled={busy} onChange={(event) => { setAuto3D(event.target.checked); setVideo(''); }} /> Crear cuerpos 3D automáticos cuando no suba un GLB</label><p style={{ color: '#ffcf82', fontSize: 13 }}>El modo automático usa tu fotografía como referencia visual para adaptar tono de piel, cabello y colores de ropa al personaje 3D. El rostro puede cambiar para que el modelo quede completo y coherente. No se recortan ni pegan partes de la foto.</p><p style={{ color: '#b9b6c4' }}>Sube una fotografía de cada personaje: el motor la analiza como referencia de apariencia y crea un cuerpo 3D completo articulado. Si cargas un GLB riggeado, ese modelo tiene prioridad.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 }}>{characters.map((person, index) => <div key={index} style={{ padding: 12, background: '#211f2c', borderRadius: 14 }}><input value={person.name} disabled={busy} onChange={(event) => updateCharacter(index, { name: event.target.value })} placeholder="Nombre" style={{ width: '100%', boxSizing: 'border-box', padding: 9, background: '#111014', color: '#fff', border: '1px solid #494555', borderRadius: 8 }} /><button type="button" disabled={busy} onClick={() => setCharacters((old) => old.filter((_, i) => i !== index))} style={{ display: 'block', marginTop: 7, padding: '6px 9px', borderRadius: 7, border: '1px solid #69404a', background: '#2b1d25', color: '#ffb0bd', fontSize: 11 }}>Quitar personaje</button><label style={{ display: 'block', marginTop: 10, padding: 10, background: '#393247', borderRadius: 8, cursor: 'pointer' }}>📷 Elegir fotografía<input type="file" accept="image/*" disabled={busy} onChange={(event) => updateCharacter(index, { file: event.target.files?.[0] || null })} style={{ display: 'block', width: '100%', marginTop: 8 }} /></label>{person.file && <div style={{ color: '#83d67a', fontSize: 12, marginTop: 6 }}>Foto: {person.file.name}</div>}<label style={{ display: 'block', marginTop: 8, padding: 10, background: '#26343a', borderRadius: 8, cursor: 'pointer' }}>🧍 Modelo 3D animado (.glb)<input type="file" accept=".glb,model/gltf-binary" disabled={busy} onChange={(event) => updateCharacter(index, { modelFile: event.target.files?.[0] || null })} style={{ display: 'block', width: '100%', marginTop: 8 }} /></label>{person.modelFile && <div style={{ color: '#83d67a', fontSize: 12, marginTop: 6 }}>3D: {person.modelFile.name}</div>}</div>)}</div><button style={{ ...button, marginTop: 12 }} disabled={busy} onClick={() => setCharacters((old) => [...old, { name: '', file: null, modelFile: null }])}>+ Agregar personaje</button></section>
+    <section style={panel}><b>Personajes</b><p style={{ color: '#ffcf82', fontSize: 13 }}>El modo automático usa tu fotografía como referencia visual para adaptar tono de piel, cabello y colores de ropa al personaje 3D. El rostro puede cambiar para que el modelo quede completo y coherente. No se recortan ni pegan partes de la foto.</p><p style={{ color: '#b9b6c4' }}>Sube una fotografía de cada personaje: el motor la analiza como referencia de apariencia y crea un cuerpo 3D completo articulado. Si cargas un GLB riggeado, ese modelo tiene prioridad.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 }}>{characters.map((person, index) => <div key={index} style={{ padding: 12, background: '#211f2c', borderRadius: 14 }}><input value={person.name} disabled={busy} onChange={(event) => updateCharacter(index, { name: event.target.value })} placeholder="Nombre" style={{ width: '100%', boxSizing: 'border-box', padding: 9, background: '#111014', color: '#fff', border: '1px solid #494555', borderRadius: 8 }} /><button type="button" disabled={busy} onClick={() => setCharacters((old) => old.filter((_, i) => i !== index))} style={{ display: 'block', marginTop: 7, padding: '6px 9px', borderRadius: 7, border: '1px solid #69404a', background: '#2b1d25', color: '#ffb0bd', fontSize: 11 }}>Quitar personaje</button><label style={{ display: 'block', marginTop: 10, padding: 10, background: '#393247', borderRadius: 8, cursor: 'pointer' }}>📷 Elegir fotografía<input type="file" accept="image/*" disabled={busy} onChange={(event) => updateCharacter(index, { file: event.target.files?.[0] || null })} style={{ display: 'block', width: '100%', marginTop: 8 }} /></label>{person.file && <div style={{ color: '#83d67a', fontSize: 12, marginTop: 6 }}>Foto: {person.file.name}</div>}<label style={{ display: 'block', marginTop: 8, padding: 10, background: '#26343a', borderRadius: 8, cursor: 'pointer' }}>🧍 Modelo 3D animado (.glb)<input type="file" accept=".glb,model/gltf-binary" disabled={busy} onChange={(event) => updateCharacter(index, { modelFile: event.target.files?.[0] || null })} style={{ display: 'block', width: '100%', marginTop: 8 }} /></label>{person.modelFile && <div style={{ color: '#83d67a', fontSize: 12, marginTop: 6 }}>3D: {person.modelFile.name}</div>}</div>)}</div><button style={{ ...button, marginTop: 12 }} disabled={busy} onClick={() => setCharacters((old) => [...old, { name: '', file: null, modelFile: null }])}>+ Agregar personaje</button></section>
     <section style={panel}><b>Fotos de toma (opcionales)</b><p style={{ color: '#b9b6c4' }}>Si no cargas una imagen de escena, el motor crea un fondo nítido y cambia la composición del escenario entre tomas. La fotografía del personaje nunca se usa como fondo ni se pega detrás del cuerpo 3D.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 10 }}>{Array.from({ length: count }, (_, index) => <label key={index} style={{ padding: 10, background: '#211f2c', borderRadius: 12 }}>Toma {index + 1}<input type="file" accept="image/*" disabled={busy} onChange={(event) => setShots((old) => old.map((file, i) => i === index ? event.target.files?.[0] || null : file))} style={{ display: 'block', width: '100%', marginTop: 8 }} /></label>)}</div></section>
     <section style={panel}><b>Guion</b><p style={{ color: '#b9b6c4' }}>Usa TOMA 1, TOMA 2… y escribe PERSONAJE: diálogo. Los nombres se crean aquí y deben coincidir con los de las tarjetas.</p><textarea value={script} disabled={busy} onChange={(event) => { setScript(event.target.value); setVideo(''); const found = [...new Set([...event.target.value.matchAll(/^\s*([\p{L}][\p{L}0-9 _-]{0,29})\s*:/gimu)].map((match) => normalize(match[1].trim())))]; setCharacters((old) => { const known = new Set(old.map((item) => normalize(item.name.trim()))); return [...old, ...found.filter((name) => !known.has(name)).map((name) => ({ name, file: null, modelFile: null }))]; }); }} rows={9} style={{ width: '100%', boxSizing: 'border-box', padding: 14, color: '#fff', background: '#111014', border: '1px solid #33313d', borderRadius: 12, font: '15px system-ui' }} /><div style={{ color: parsed.error ? '#ff6f9c' : '#83d67a', marginTop: 8 }}>{parsed.error || `${parsed.shots.reduce((sum, shot) => sum + shot.length, 0)} líneas · ${speakers.join(', ')}`}</div></section>
     <section style={panel}><b>Animación y límites de esta versión</b><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>El motor 3D puede crear cuerpos articulados automáticamente o cargar modelos GLB con animaciones. Los cuerpos automáticos son estilizados y genéricos; los GLB permiten conservar modelos personalizados. Ambos se componen en el mismo video con diálogo, audio y subtítulos. Los nombres de clips recomendados incluyen Walk, Idle, Talk, Wave, Point, Sit y Turn. Una foto por sí sola no reconstruye geometría 3D.</p><p style={{ color: '#ffcf82' }}>La voz todavía usa Puter.js y requiere internet. La alternativa local existe como script de escritorio, pero aún no está conectada a esta página.</p></section>
