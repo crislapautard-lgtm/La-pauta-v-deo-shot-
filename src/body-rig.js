@@ -1,3 +1,5 @@
+import { createContinuousMesh, deformContinuousMesh, drawContinuousMesh } from './continuous-mesh.js';
+
 const TAU = Math.PI * 2;
 const JOINTS = {
   leftShoulder: 11, rightShoulder: 12, leftElbow: 13, rightElbow: 14,
@@ -107,20 +109,35 @@ export function createBodyRig(image, pose, mask = null) {
   if (Object.values(joints).some((joint) => !joint)) throw new Error('Faltan puntos visibles de hombros, codos, muñecas, caderas, rodillas o tobillos.');
   const nose = pointFor(pose, 0) || { x: (joints.leftShoulder.x + joints.rightShoulder.x) / 2, y: joints.leftShoulder.y - 0.12 };
   const headCenter = { x: nose.x, y: nose.y - 0.025 };
-  const faceRadius = Math.max(0.055, Math.abs(joints.leftShoulder.x - joints.rightShoulder.x) * 0.32);
-  const headBox = [{ x: headCenter.x - faceRadius, y: headCenter.y - faceRadius * 1.2 }, { x: headCenter.x + faceRadius, y: headCenter.y + faceRadius * 1.2 }];
   const shoulderCenter = { x: (joints.leftShoulder.x + joints.rightShoulder.x) / 2, y: (joints.leftShoulder.y + joints.rightShoulder.y) / 2 };
   const hipCenter = { x: (joints.leftHip.x + joints.rightHip.x) / 2, y: (joints.leftHip.y + joints.rightHip.y) / 2 };
-  const definitions = [
-    ['torso', [joints.leftShoulder, joints.rightShoulder, joints.rightHip, joints.leftHip], 'torso'], ['head', headBox, 'head'],
-    ['leftUpperArm', [joints.leftShoulder, joints.leftElbow], 'limb'], ['leftForearm', [joints.leftElbow, joints.leftWrist], 'limb'],
-    ['rightUpperArm', [joints.rightShoulder, joints.rightElbow], 'limb'], ['rightForearm', [joints.rightElbow, joints.rightWrist], 'limb'],
-    ['leftThigh', [joints.leftHip, joints.leftKnee], 'limb'], ['leftShin', [joints.leftKnee, joints.leftAnkle], 'limb'],
-    ['rightThigh', [joints.rightHip, joints.rightKnee], 'limb'], ['rightShin', [joints.rightKnee, joints.rightAnkle], 'limb'],
-  ];
-  const parts = definitions.map(([name, anchors, shape]) => ({ name, anchors, shape, sprite: makeSprite(image, mask, anchors, shape), sourceAngle: shape === 'limb' ? angle(anchors[0], anchors[1], image) : 0, sourceLength: shape === 'limb' ? distance(anchors[0], anchors[1]) : 0 }));
-  return { image, joints, parts, shoulderCenter, hipCenter, headCenter, ready: true, transition: null, action: null, drawTime: null, lastPose: null };
-}
+  const texture = document.createElement('canvas');
+  texture.width = image.width; texture.height = image.height;
+  const textureContext = texture.getContext('2d', { willReadFrequently: true });
+  if (!textureContext) throw new Error('El navegador no pudo crear la textura del personaje.');
+  textureContext.drawImage(image, 0, 0);
+  if (mask?.data && mask.width && mask.height) {
+    const alpha = document.createElement('canvas'); alpha.width = image.width; alpha.height = image.height;
+    const alphaContext = alpha.getContext('2d'), pixels = alphaContext.createImageData(image.width, image.height);
+    for (let y = 0; y < image.height; y += 1) {
+      const my = clamp(Math.floor(y * mask.height / image.height), 0, mask.height - 1);
+      for (let x = 0; x < image.width; x += 1) {
+        const mx = clamp(Math.floor(x * mask.width / image.width), 0, mask.width - 1);
+        const offset = (y * image.width + x) * 4;
+        pixels.data[offset] = pixels.data[offset + 1] = pixels.data[offset + 2] = 255;
+        pixels.data[offset + 3] = clamp(Math.round(mask.data[my * mask.width + mx] * 255), 0, 255);
+      }
+    }
+    alphaContext.putImageData(pixels, 0, 0);
+    textureContext.globalCompositeOperation = 'destination-in';
+    textureContext.drawImage(alpha, 0, 0);
+    textureContext.globalCompositeOperation = 'source-over';
+  }
+  return {
+    image, joints, texture, mesh: createContinuousMesh(image.width, image.height, 10, 20),
+    shoulderCenter, hipCenter, headCenter, ready: true, transition: null,
+    action: null, drawTime: null, lastPose: null,
+  };
 
 function drawLimb(ctx, rig, name, start, end, box) {
   const part = rig.parts.find((entry) => entry.name === name); if (!part || !start || !end) return;
@@ -142,14 +159,20 @@ export function drawBodyRig(ctx, rig, box, action = 'listen', time = 0) {
   if (!rig?.ready || !ctx || !box || !Number.isFinite(time) || !Number.isFinite(box.width) || !Number.isFinite(box.height)) return false;
   const target = calculateRigPose(rig.joints, action, time);
   let pose = target;
-  if (rig.action !== action) { rig.transition = { from: rig.lastPose || calculateRigPose(rig.joints, rig.action || 'listen', time), start: time }; rig.action = action; }
-  if (rig.transition) { pose = blendRigPose(rig.transition.from, target, (time - rig.transition.start) / 0.32); if (time - rig.transition.start >= 0.32) rig.transition = null; }
+  if (rig.action !== action) {
+    rig.transition = { from: rig.lastPose || calculateRigPose(rig.joints, rig.action || 'listen', time), start: time };
+    rig.action = action;
+  }
+  if (rig.transition) {
+    pose = blendRigPose(rig.transition.from, target, (time - rig.transition.start) / 0.32);
+    if (time - rig.transition.start >= 0.32) rig.transition = null;
+  }
   rig.lastPose = pose; rig.drawTime = time;
   const movedBox = { ...box, x: box.x + pose.rootX * box.width, y: box.y + pose.rootY * box.height };
   const torsoCenter = { x: (rig.shoulderCenter.x + rig.hipCenter.x) / 2, y: (rig.shoulderCenter.y + rig.hipCenter.y) / 2 };
-  const moveTorso = (p) => {
-    const rotated = rotateAround(p, torsoCenter, pose.torsoRotation, rig.image);
-    const weight = clamp((p.y - rig.shoulderCenter.y) / Math.max(0.01, rig.hipCenter.y - rig.shoulderCenter.y), 0, 1);
+  const moveTorso = (point) => {
+    const rotated = rotateAround(point, torsoCenter, pose.torsoRotation, rig.image);
+    const weight = clamp((point.y - rig.shoulderCenter.y) / Math.max(0.01, rig.hipCenter.y - rig.shoulderCenter.y), 0, 1);
     rotated.y += pose.sit * weight * 0.045;
     return rotated;
   };
@@ -163,20 +186,31 @@ export function drawBodyRig(ctx, rig, box, action = 'listen', time = 0) {
   const kneeR = rotateAround(moveTorso(rig.joints.rightKnee), hipR, pose.rightThigh, rig.image);
   const ankleL = rotateAround(rotateAround(moveTorso(rig.joints.leftAnkle), hipL, pose.leftThigh, rig.image), kneeL, pose.leftKnee, rig.image);
   const ankleR = rotateAround(rotateAround(moveTorso(rig.joints.rightAnkle), hipR, pose.rightThigh, rig.image), kneeR, pose.rightKnee, rig.image);
-  // Layering and overlapping round caps keep hinges connected while retaining separately moving limbs.
-  drawLimb(ctx, rig, 'rightThigh', hipR, kneeR, movedBox); drawLimb(ctx, rig, 'rightShin', kneeR, ankleR, movedBox);
-  drawLimb(ctx, rig, 'leftThigh', hipL, kneeL, movedBox); drawLimb(ctx, rig, 'leftShin', kneeL, ankleL, movedBox);
-  drawTorso(ctx, rig, movedBox, pose.torsoRotation, pose.sit);
-  drawLimb(ctx, rig, 'rightUpperArm', shoulderR, elbowR, movedBox); drawLimb(ctx, rig, 'rightForearm', elbowR, wristR, movedBox);
-  drawLimb(ctx, rig, 'leftUpperArm', shoulderL, elbowL, movedBox); drawLimb(ctx, rig, 'leftForearm', elbowL, wristL, movedBox);
-  const head = rig.parts.find((part) => part.name === 'head'), headCenter = moveTorso(rig.headCenter), targetCenter = fitPoint(headCenter, rig.image, movedBox);
-  if (head) {
-    const localX = (head.sprite.x + head.sprite.canvas.width / 2 - rig.headCenter.x * rig.image.width) * targetCenter.scale;
-    const localY = (head.sprite.y + head.sprite.canvas.height / 2 - rig.headCenter.y * rig.image.height) * targetCenter.scale;
-    ctx.save(); ctx.translate(targetCenter.x, targetCenter.y); ctx.rotate(pose.headRotation + pose.torsoRotation);
-    ctx.drawImage(head.sprite.canvas, -localX, -localY, head.sprite.canvas.width * targetCenter.scale, head.sprite.canvas.height * targetCenter.scale); ctx.restore();
-  }
-  return true;
+  const headTarget = rotateAround(moveTorso(rig.headCenter), rig.shoulderCenter, pose.headRotation, rig.image);
+  const controls = [
+    ['leftShoulder', shoulderL, 0.12], ['rightShoulder', shoulderR, 0.12],
+    ['leftElbow', elbowL, 0.085], ['rightElbow', elbowR, 0.085],
+    ['leftWrist', wristL, 0.065], ['rightWrist', wristR, 0.065],
+    ['leftHip', hipL, 0.13], ['rightHip', hipR, 0.13],
+    ['leftKnee', kneeL, 0.085], ['rightKnee', kneeR, 0.085],
+    ['leftAnkle', ankleL, 0.065], ['rightAnkle', ankleR, 0.065],
+  ].map(([name, destination, radius]) => {
+    const source = rig.joints[name];
+    return { x: source.x * rig.image.width, y: source.y * rig.image.height, dx: (destination.x - source.x) * rig.image.width, dy: (destination.y - source.y) * rig.image.height, radius };
+  });
+  controls.push({
+    x: rig.headCenter.x * rig.image.width, y: rig.headCenter.y * rig.image.height,
+    dx: (headTarget.x - rig.headCenter.x) * rig.image.width,
+    dy: (headTarget.y - rig.headCenter.y) * rig.image.height, radius: 0.095,
+  });
+  const torsoTarget = moveTorso(torsoCenter);
+  controls.push({
+    x: torsoCenter.x * rig.image.width, y: torsoCenter.y * rig.image.height,
+    dx: (torsoTarget.x - torsoCenter.x) * rig.image.width,
+    dy: (torsoTarget.y - torsoCenter.y) * rig.image.height, radius: 0.18,
+  });
+  const deformed = deformContinuousMesh(rig.mesh, controls);
+  return drawContinuousMesh(ctx, rig.texture, rig.mesh, deformed, movedBox);
 }
 
 export const rigMath = Object.freeze({ clamp, smooth, angle, distance });
