@@ -18,14 +18,53 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: ''
+
       - name: Install dependencies
         run: npm install
+
+      # MediaPipe runs in the browser from files packaged with this build.
+      # No model or WASM is fetched by the app at runtime.
+      - name: Bundle MediaPipe runtime and local models
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p public/mediapipe/wasm public/models
+          cp -R node_modules/@mediapipe/tasks-vision/wasm/. public/mediapipe/wasm/
+          curl --fail --location --retry 3 --retry-delay 2 "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task" --output public/models/face_landmarker.task
+          curl --fail --location --retry 3 --retry-delay 2 "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task" --output public/models/pose_landmarker_lite.task
+          curl --fail --location --retry 3 --retry-delay 2 "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite" --output public/models/selfie_segmenter.tflite
+          test -s public/models/face_landmarker.task
+          test -s public/models/pose_landmarker_lite.task
+          test -s public/models/selfie_segmenter.tflite
+          test -s public/mediapipe/wasm/vision_wasm_internal.wasm
+          test -s public/mediapipe/wasm/vision_wasm_internal.js
+
       - name: Run unit tests
         run: npm test
+
       - name: Build application
         run: npm run build
+
+      - name: Verify packaged vision assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s dist/models/face_landmarker.task
+          test -s dist/models/pose_landmarker_lite.task
+          test -s dist/models/selfie_segmenter.tflite
+          test -s dist/mediapipe/wasm/vision_wasm_internal.wasm
+          test -s dist/mediapipe/wasm/vision_wasm_internal.js
+
+      - name: Upload test build
+        uses: actions/upload-artifact@v4
+        with:
+          name: la-pauta-videoshot-build
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
