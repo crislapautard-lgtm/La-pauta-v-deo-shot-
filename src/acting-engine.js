@@ -8,7 +8,7 @@ const rigs = new WeakMap();
 export const ACTING = Object.freeze({
   surprise: /[¿¡]|\b(que|como|increible|sorpresa|no puede ser|en serio)\b/i,
   laugh: /\b(jaja|jeje|reir|riendo|carcajada)\b|😂|🤣/i,
-  sad: /\b(triste|llorar|perdon|lo siento|extrano|pena|me duele)\b/i,
+  sad: /\b(triste|llorar|llora|llorando|perdon|lo siento|extrano|pena|me duele)\b/i,
   angry: /\b(basta|vete|mentira|callate|jamas|enojado|enfadado|furioso)\b/i,
   walk: /\b(caminar|camina|caminando|corre|vamos|sigueme|ven conmigo)\b/i,
   greet: /\b(hola|buenos dias|buenas|bienvenido|adios|hasta luego|saluda)\b/i,
@@ -28,6 +28,7 @@ export function actingFor(text = '') {
   const normalized = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const command = normalized.replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ');
   const commands = [
+    [/\b(llorar|llora|llorando|cry|weeping)\b/, 'cry'],
     [/\b(caminar|camina|caminando|walk|andar|andate)\b/, 'walk'], [/\b(salir|sale|salte|alejarse|alejate|irse|vete|exit)\b/, 'exit'],
     [/\b(girarse|girar|voltearse|voltear|darse vuelta|date vuelta|turn)\b/, 'turn'], [/\b(usar telefono|usa telefono|mirar telefono|mira telefono|mostrar telefono|telefono|celular|movil|phone)\b/, 'phone'],
     [/\b(saludar|saluda|saludo|despedirse|hola|buenas|greet|wave)\b/, 'greet'], [/\b(senalar|senala|apuntar|apunta|mira|ahi|alli|point)\b/, 'point'],
@@ -62,6 +63,22 @@ function drawMouth(ctx, face, image, box, speech, emotion, speaking) {
   const ry = Math.max(1.2, rx * Math.min(0.45, open + 0.025)); ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.atan2(r.y - l.y, r.x - l.x)); ctx.fillStyle = '#321018'; ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, TAU); ctx.fill();
   if (ry > rx * 0.09) { ctx.fillStyle = '#d65370'; ctx.beginPath(); ctx.ellipse(0, ry * 0.42, rx * 0.65, ry * 0.3, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#fff2ed'; ctx.beginPath(); ctx.ellipse(0, -ry * 0.65, rx * 0.55, Math.max(0.8, ry * 0.15), 0, 0, TAU); ctx.fill(); } ctx.restore();
 }
+function drawTears(ctx, face, image, box, time) {
+  if (!face?.length) return;
+  const p = (index) => mapPoint(face[index], image, box);
+  const phase = (time * 2.4) % 1;
+  for (const index of [145, 374]) {
+    const eye = p(index);
+    if (!eye) continue;
+    const dropY = eye.y + image.height * (0.012 + phase * 0.025);
+    ctx.save();
+    ctx.fillStyle = 'rgba(125, 210, 245, 0.88)';
+    ctx.beginPath();
+    ctx.ellipse(eye.x, dropY, Math.max(1.5, image.width * 0.003), Math.max(3, image.height * 0.009), 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+}
 function drawExpression(ctx, face, image, box, time, emotion) {
   if (!face?.length) return; const p = (i) => mapPoint(face[i], image, box), blink = (time % 4.3) > 4.08 ? Math.sin(((time % 4.3) - 4.08) / 0.22 * Math.PI) : 0;
   if (blink > 0.04) for (const [a, b] of [[159, 145], [386, 374]]) { const x = p(a), y = p(b); if (x && y) { ctx.strokeStyle = '#382126'; ctx.lineWidth = Math.max(1, image.width * 0.002); ctx.beginPath(); ctx.moveTo(x.x, x.y); ctx.quadraticCurveTo((x.x + y.x) / 2, (x.y + y.y) / 2 + image.height * 0.012 * blink, y.x, y.y); ctx.stroke(); } }
@@ -85,8 +102,22 @@ export function drawPortrait(ctx, image, face, box, options = {}) {
   } else {
     ctx.drawImage(makeCutout(image, mask), box.x, box.y, box.width, box.height);
   }
-  drawMouth(ctx, face, image, faceBox, speech, emotion, isSpeaking);
-  drawExpression(ctx, face, image, faceBox, time, emotion);
+  if (body && face?.length) {
+    const center = mapPoint(body.headCenter, image, faceBox);
+    const facialRotation = (body.lastPose?.headRotation || 0) + (body.lastPose?.torsoRotation || 0);
+    ctx.save();
+    ctx.translate(center.x, center.y);
+    ctx.rotate(facialRotation);
+    ctx.translate(-center.x, -center.y);
+    drawMouth(ctx, face, image, faceBox, speech, emotion, isSpeaking);
+    drawExpression(ctx, face, image, faceBox, time, emotion);
+    if (emotion === 'sad') drawTears(ctx, face, image, faceBox, time);
+    ctx.restore();
+  } else {
+    drawMouth(ctx, face, image, faceBox, speech, emotion, isSpeaking);
+    drawExpression(ctx, face, image, faceBox, time, emotion);
+    if (emotion === 'sad') drawTears(ctx, face, image, faceBox, time);
+  }
 }
 export function detectFaceAndPose(visionTasks, image) {
   const face = visionTasks.face.detect(image).faceLandmarks?.[0] || null, pose = visionTasks.pose.detect(image).landmarks?.[0] || null; let mask = null;
