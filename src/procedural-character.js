@@ -94,6 +94,7 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null)
   hair.position.y = 0.075;
   hair.scale.set(0.9, 0.88, 0.94);
   head.add(hair);
+  const brows = [];
   for (const side of [-1, 1]) {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.027, 10, 8), white);
     eye.position.set(side * 0.078, -0.012, 0.193);
