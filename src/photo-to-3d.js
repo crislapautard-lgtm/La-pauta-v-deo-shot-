@@ -18,11 +18,21 @@ function progress(onProgress, message) {
 async function loadSession(url) {
   const base = import.meta.env.BASE_URL || '/';
   ort.env.wasm.wasmPaths = base + 'ort/';
-  return ort.InferenceSession.create(url, {
+  const options = {
     executionProviders: ['webgpu'],
     graphOptimizationLevel: 'all',
     enableCpuMemArena: false,
-  });
+  };
+  // El encoder guarda casi todos sus pesos fuera del grafo ONNX.
+  // ONNX Runtime Web no descarga ese archivo lateral automáticamente:
+  // hay que declarar la ruta exacta que está escrita dentro del modelo.
+  if (url === MODEL_URL) {
+    options.externalData = [{
+      path: 'triplane_q8.onnx.data',
+      data: MODEL_ROOT + 'triplane_q8.onnx.data',
+    }];
+  }
+  return ort.InferenceSession.create(url, options);
 }
 
 function getEncoder() {
