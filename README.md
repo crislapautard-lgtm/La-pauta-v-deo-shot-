@@ -51,3 +51,10 @@ La aplicación acepta un archivo `.glb` por personaje. Para que pueda actuar, el
 Al generar el vídeo, el motor valida el esqueleto y los clips. El director inteligente selecciona el movimiento que corresponda a cada toma y realiza transiciones suaves entre animaciones. Un GLB estático o sin clips se rechaza con un mensaje explicativo; no se presenta como un personaje animado.
 
 Los GLB se cargan directamente en el navegador. Para un rendimiento razonable en móviles, conviene usar modelos optimizados y mantenerlos por debajo de 100 MB.
+
+
+## Perfil para Android de gama de entrada
+
+En móviles Android con memoria estimada de hasta 4 GB (o cuando el navegador no informa ese dato), la página activa automáticamente un perfil prudente: salida de 480×854 en vertical o 854×480 en horizontal, 20 FPS, render WebGL a 0.75 de escala y límite de 20 MB por GLB. En equipos no clasificados como móviles de memoria limitada se conserva el perfil normal.
+
+La estimación usa `navigator.deviceMemory` y `navigator.hardwareConcurrency` cuando el navegador los expone; son indicadores aproximados, no una lectura de la RAM física. El perfil reducido baja el consumo, pero no garantiza que la reconstrucción de una fotografía en un modelo 3D riggeado pueda ejecutarse en el teléfono: esa conversión IA completa todavía no está implementada en esta versión. La aplicación sigue usando Puter.js en línea para las voces.
