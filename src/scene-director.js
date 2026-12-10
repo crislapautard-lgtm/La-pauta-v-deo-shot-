@@ -7,7 +7,7 @@ const normalize = (value = '') => String(value)
   .trim();
 
 const ACTION_RULES = [
-  [/\b(caete|caerse|me cai|se cayo|se cae|caer al suelo|tirate al suelo|se desploma|desplomarse|tropieza|tropezar|se resbala|resbalarse)\b/, 'fall'],
+  [/\b(caete|caerse|me cai|se cayo|se cae|cayo|cae|caer|caer al suelo|tirate al suelo|se desploma|desplomarse|tropieza|tropezar|se resbala|se resbalo|resbala|resbalo|resbalarse)\b/, 'fall'],
   [/\b(levantate del suelo|levantarse del suelo|se levanta del suelo|ponte de pie|se pone de pie|incorporate|incorporarse|se incorpora)\b/, 'getup'],
   [/\b(arrodillate|arrodillarse|ponte de rodillas|de rodillas|se arrodilla)\b/, 'kneel'],
   [/\b(corre|corriendo|correr|sal corriendo|huye|escapa)\b/, 'run'],
