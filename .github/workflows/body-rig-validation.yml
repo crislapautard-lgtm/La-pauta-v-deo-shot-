@@ -45,6 +45,9 @@ jobs:
       - name: Run real WebGL and MediaRecorder test
         run: npm run test:visual
 
+      - name: Run production app end-to-end test
+        run: npm run test:e2e
+
       - name: Upload visual frames, recording and report
         if: always()
         uses: actions/upload-artifact@v4
