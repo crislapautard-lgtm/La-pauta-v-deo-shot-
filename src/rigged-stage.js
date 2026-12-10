@@ -55,8 +55,8 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(32, (width || 720) / (height || 1280), 0.1, 100);
-  camera.position.set(0, 1.55, 8.7);
-  camera.lookAt(0, 1.35, 0);
+  camera.position.set(0, 2.15, 8.7);
+  camera.lookAt(0, 1.05, 0);
   scene.add(new THREE.HemisphereLight('#fff1df', '#4a4058', 2.1));
   const key = new THREE.DirectionalLight('#fff2df', 2.6);
   key.position.set(-3, 7, 5);
@@ -64,6 +64,26 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
   const fill = new THREE.PointLight('#9bafff', 12, 16);
   fill.position.set(3, 3, 3);
   scene.add(fill);
+
+  // Escenario tridimensional: suelo, pared de fondo y líneas de profundidad.
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(30, 30),
+    new THREE.MeshStandardMaterial({ color: '#252431', roughness: 0.94, metalness: 0.02 })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.035;
+  scene.add(floor);
+  const backWall = new THREE.Mesh(
+    new THREE.PlaneGeometry(24, 10),
+    new THREE.MeshStandardMaterial({ color: '#302638', roughness: 1, metalness: 0 })
+  );
+  backWall.position.set(0, 4.7, -3.8);
+  scene.add(backWall);
+  const grid = new THREE.GridHelper(24, 36, '#7b526e', '#514354');
+  grid.position.y = -0.018;
+  const gridMaterials = Array.isArray(grid.material) ? grid.material : [grid.material];
+  gridMaterials.forEach((entry) => { entry.transparent = true; entry.opacity = 0.2; });
+  scene.add(grid);
 
   const actors = new Map();
   const loader = new GLTFLoader();
@@ -112,6 +132,11 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
     },
     render(states = {}) {
       if (disposed) return;
+      const activeTimes = Object.values(states).map((state) => Number(state?.time) || 0);
+      const sceneTime = activeTimes.length ? Math.max(...activeTimes) : 0;
+      camera.position.x = Math.sin(sceneTime * 0.22) * 0.12;
+      camera.position.z = 8.7 + Math.sin(sceneTime * 0.16) * 0.10;
+      camera.lookAt(Math.sin(sceneTime * 0.18) * 0.06, 1.05, 0);
       for (const [name, actor] of actors) {
         const state = states[name];
         actor.root.visible = Boolean(state);
