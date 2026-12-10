@@ -89,6 +89,8 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
   const actors = new Map();
   const loader = new GLTFLoader();
   let disposed = false;
+  let cameraFocusX = 0;
+  let cameraDistance = 8.7;
 
   return {
     canvas,
@@ -135,9 +137,15 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
       if (disposed) return;
       const activeTimes = Object.values(states).map((state) => Number(state?.time) || 0);
       const sceneTime = activeTimes.length ? Math.max(...activeTimes) : 0;
-      camera.position.x = Math.sin(sceneTime * 0.22) * 0.12;
-      camera.position.z = 8.7 + Math.sin(sceneTime * 0.16) * 0.10;
-      camera.lookAt(Math.sin(sceneTime * 0.18) * 0.06, 1.05, 0);
+      const speakers = Object.values(states).filter((state) => Number(state?.speechLevel) > 0.035);
+      const focus = speakers.sort((a, b) => (Number(b.speechLevel) || 0) - (Number(a.speechLevel) || 0))[0];
+      const targetX = focus && Number.isFinite(focus.x) ? focus.x * 0.42 : 0;
+      const targetDistance = focus ? 7.95 : 8.7;
+      cameraFocusX += (targetX - cameraFocusX) * 0.045;
+      cameraDistance += (targetDistance - cameraDistance) * 0.035;
+      camera.position.x = cameraFocusX + Math.sin(sceneTime * 0.22) * 0.035;
+      camera.position.z = cameraDistance + Math.sin(sceneTime * 0.16) * 0.035;
+      camera.lookAt(cameraFocusX, 1.05, 0);
       for (const [name, actor] of actors) {
         const state = states[name];
         actor.root.visible = Boolean(state);
