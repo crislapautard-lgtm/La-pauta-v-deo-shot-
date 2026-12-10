@@ -66,3 +66,14 @@ test('drawBodyRig composes the actual articulated sprites and carries action tra
     assert.equal(rig.action, 'stand'); assert.ok(Number.isFinite(rig.lastPose.leftKnee));
   } finally { globalThis.document = previous; }
 });
+
+
+test('walking advances the character root and exit continues beyond the stage', () => {
+  const early = calculateRigPose(makePose(), 'walk', 0.5);
+  const late = calculateRigPose(makePose(), 'walk', 5);
+  const exit = calculateRigPose(makePose(), 'exit', 4);
+  assert.ok(early.rootX > 0, 'walk should move the root');
+  assert.ok(late.rootX > early.rootX, 'longer walk should advance farther');
+  assert.ok(late.rootX <= 0.42, 'walk travel must remain bounded');
+  assert.ok(exit.rootX > late.rootX, 'exit should travel farther than an in-scene walk');
+});
