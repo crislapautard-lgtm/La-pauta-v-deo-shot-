@@ -325,11 +325,21 @@ export default function App() {
             const elapsedLine = item ? Math.max(0, local - item.start) : 0;
             const actorX = composition.positions[personIndex] ?? 0;
             const partnerX = composition.positions.length > 1 ? composition.positions[personIndex === 0 ? 1 : 0] : 0;
+            const activeItem = current || item;
+            const activeItemIndex = activeItem ? plan.items.indexOf(activeItem) : -1;
+            const contextBefore = activeItemIndex > 0
+              ? plan.items.slice(Math.max(0, activeItemIndex - 3), activeItemIndex).map((entry) => entry.text).join(' ')
+              : '';
+            const contextAfter = activeItemIndex >= 0
+              ? plan.items.slice(activeItemIndex + 1, activeItemIndex + 3).map((entry) => entry.text).join(' ')
+              : '';
             const direction = directScene({
               text: current?.text || item?.text || '',
               explicitAction: current?.action || item?.action || '',
               isSpeaking,
               listenerText: current?.text || '',
+              contextBefore,
+              contextAfter,
             });
             modelStates[name] = {
               x: actorX,
