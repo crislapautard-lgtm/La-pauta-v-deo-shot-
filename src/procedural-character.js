@@ -51,6 +51,40 @@ function appearanceFromPhoto(photo) {
   }
 }
 
+function proportionsFromPose(pose, photo) {
+  if (!Array.isArray(pose) || pose.length < 29 || !photo?.width || !photo?.height) {
+    return { shoulders: 1, hips: 1, arms: 1, legs: 1 };
+  }
+  const point = (index) => {
+    const item = pose[index];
+    if (!item || !Number.isFinite(item.x) || !Number.isFinite(item.y) || (item.visibility ?? 1) < 0.35) return null;
+    return { x: item.x * photo.width, y: item.y * photo.height };
+  };
+  const distance = (a, b) => a && b ? Math.hypot(b.x - a.x, b.y - a.y) : 0;
+  const midpoint = (a, b) => a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null;
+  const shoulderL = point(11), shoulderR = point(12), hipL = point(23), hipR = point(24);
+  const shoulderCenter = midpoint(shoulderL, shoulderR), hipCenter = midpoint(hipL, hipR);
+  const shoulderWidth = distance(shoulderL, shoulderR);
+  const hipWidth = distance(hipL, hipR);
+  const torsoLength = distance(shoulderCenter, hipCenter);
+  const armLength = (
+    distance(shoulderL, point(13)) + distance(point(13), point(15)) +
+    distance(shoulderR, point(14)) + distance(point(14), point(16))
+  ) / 2;
+  const legLength = (
+    distance(hipL, point(25)) + distance(point(25), point(27)) +
+    distance(hipR, point(26)) + distance(point(26), point(28))
+  ) / 2;
+  if (shoulderWidth < 8 || torsoLength < 8) return { shoulders: 1, hips: 1, arms: 1, legs: 1 };
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  return {
+    shoulders: clamp((shoulderWidth / torsoLength) / 0.62, 0.84, 1.2),
+    hips: hipWidth > 0 ? clamp((hipWidth / shoulderWidth) / 0.47, 0.82, 1.2) : 1,
+    arms: armLength > 0 ? clamp((armLength / torsoLength) / 0.72, 0.8, 1.2) : 1,
+    legs: legLength > 0 ? clamp((legLength / torsoLength) / 1.35, 0.82, 1.2) : 1,
+  };
+}
+
 function capsule(radius, length, mat) {
   return new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 5, 10), mat);
 }
@@ -66,8 +100,9 @@ function pivot(parent, x, y, z) {
 
 /* Humanoide 3D procedural articulado. Es un personaje estilizado genérico,
    no una reconstrucción de la identidad de una fotografía. */
-export function createProceduralCharacter(name, seed = 0, referencePhoto = null) {
+export function createProceduralCharacter(name, seed = 0, referencePhoto = null, referencePose = null) {
   const appearance = appearanceFromPhoto(referencePhoto);
+  const proportions = proportionsFromPose(referencePose, referencePhoto);
   const skin = mat(appearance.skin || SKIN[seed % SKIN.length]);
   const shirt = mat(appearance.shirt || SHIRTS[seed % SHIRTS.length]);
   const pants = mat(appearance.pants || PANTS[seed % PANTS.length]);
@@ -81,6 +116,7 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null)
 
   const torso = capsule(0.31, 0.48, shirt);
   torso.position.y = 1.22;
+  torso.scale.set(proportions.shoulders, 1, 1);
   body.add(torso);
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.11, 0.16, 12), skin);
   neck.position.y = 1.58;
@@ -133,19 +169,21 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null)
 
   const arms = [];
   for (const side of [-1, 1]) {
-    const shoulder = pivot(body, side * 0.34, 1.43, 0);
+    const shoulder = pivot(body, side * 0.34 * proportions.shoulders, 1.43, 0);
     const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 12), shirt);
     deltoid.scale.set(1.02, 1.08, 0.94);
     deltoid.position.set(side * 0.015, -0.035, 0);
     shoulder.add(deltoid);
     const upper = capsule(0.105, 0.30, shirt);
-    upper.position.y = -0.20;
+    upper.position.y = -0.20 * proportions.arms;
+    upper.scale.y = proportions.arms;
     shoulder.add(upper);
-    const elbow = pivot(shoulder, 0, -0.39, 0);
+    const elbow = pivot(shoulder, 0, -0.39 * proportions.arms, 0);
     const forearm = capsule(0.082, 0.29, skin);
-    forearm.position.y = -0.18;
+    forearm.position.y = -0.18 * proportions.arms;
+    forearm.scale.y = proportions.arms;
     elbow.add(forearm);
-    const hand = pivot(elbow, 0, -0.385, 0.012);
+    const hand = pivot(elbow, 0, -0.385 * proportions.arms, 0.012);
     const palm = new THREE.Mesh(new THREE.SphereGeometry(0.073, 12, 10), skin);
     palm.scale.set(0.82, 1.08, 0.62);
     hand.add(palm);
@@ -176,13 +214,15 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null)
 
   const legs = [];
   for (const side of [-1, 1]) {
-    const hip = pivot(body, side * 0.16, 0.96, 0);
+    const hip = pivot(body, side * 0.16 * proportions.hips, 0.96, 0);
     const thigh = capsule(0.135, 0.34, pants);
-    thigh.position.y = -0.22;
+    thigh.position.y = -0.22 * proportions.legs;
+    thigh.scale.y = proportions.legs;
     hip.add(thigh);
-    const knee = pivot(hip, 0, -0.43, 0);
+    const knee = pivot(hip, 0, -0.43 * proportions.legs, 0);
     const shin = capsule(0.095, 0.34, pants);
-    shin.position.y = -0.20;
+    shin.position.y = -0.20 * proportions.legs;
+    shin.scale.y = proportions.legs;
     knee.add(shin);
     const sole = new THREE.Mesh(new THREE.BoxGeometry(0.198, 0.035, 0.34), mat('#0d0e13'));
     sole.position.set(0, -0.455, 0.078);
