@@ -7,8 +7,8 @@ const normalize = (value = '') => String(value)
   .trim();
 
 const ACTION_RULES = [
-  [/\b(caete|caerse|me cai|se cayo|se cae|caer al suelo|tirate al suelo)\b/, 'fall'],
-  [/\b(levantate del suelo|levantarse del suelo|se levanta del suelo|ponte de pie|incorporate|incorporarse)\b/, 'getup'],
+  [/\b(caete|caerse|me cai|se cayo|se cae|caer al suelo|tirate al suelo|se desploma|desplomarse|tropieza|tropezar|se resbala|resbalarse)\b/, 'fall'],
+  [/\b(levantate del suelo|levantarse del suelo|se levanta del suelo|ponte de pie|se pone de pie|incorporate|incorporarse|se incorpora)\b/, 'getup'],
   [/\b(arrodillate|arrodillarse|ponte de rodillas|de rodillas|se arrodilla)\b/, 'kneel'],
   [/\b(corre|corriendo|correr|sal corriendo|huye|escapa)\b/, 'run'],
   [/\b(llora|lloro|llorar|llorando|llore|estoy llorando)\b/, 'cry'],
@@ -81,9 +81,9 @@ export function directScene({
   if (explicit && speakerAction === 'talk') {
     const aliases = {
       alejarse: 'exit', alejate: 'exit', llorar: 'cry', llorando: 'cry',
-      caerse: 'fall', caer: 'fall', levantarse: 'getup', incorporarse: 'getup',
+      caerse: 'fall', caer: 'fall', 'levantarse del suelo': 'getup', 'ponerse de pie': 'getup', incorporarse: 'getup',
       caminar: 'walk', caminarse: 'walk', correr: 'run', arrodillarse: 'kneel', arrodillate: 'kneel', salir: 'exit', girar: 'turn',
-      sentarse: 'sit', levantarse: 'stand', saludar: 'greet', abrazar: 'embrace',
+      sentarse: 'sit', levantarse: 'getup', saludar: 'greet', abrazar: 'embrace',
       consolar: 'reassure', despedirse: 'farewell',
     };
     speakerAction = aliases[explicit] || 'talk';
