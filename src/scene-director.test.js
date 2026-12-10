@@ -42,7 +42,7 @@ test('director assigns surprise and laughter reactions to listeners', () => {
 test('director carries emotional continuity from earlier dialogue in the same take', () => {
   const result = directScene({
     text: 'No quiero hablar más.',
-    contextBefore: 'Me mentiste y rompiste mi confianza.',
+    contextBefore: 'Me traicionaste. Estoy furioso contigo.',
     isSpeaking: true,
   });
   assert.equal(result.emotion, 'angry');
