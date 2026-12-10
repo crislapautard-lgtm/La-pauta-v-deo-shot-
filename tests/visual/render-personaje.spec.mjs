@@ -126,7 +126,6 @@ test('render 3D real de dos personajes y grabación con audio', async ({ page })
     };
 
     // Referencia limpia: el mismo fondo sin ningún personaje dibujado.
-    stage.render({});
     ctx.drawImage(background, 0, 0);
     const talkPixels = compose(states(0.35, 'talk', 'listen'));
     const talkMetrics = analyse(talkPixels, backgroundPixels);
