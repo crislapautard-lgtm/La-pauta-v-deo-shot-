@@ -112,6 +112,28 @@ async function imageStats(page, framePath, shotIndex) {
   },{b64,backdropSource});
 }
 
+async function comparePngs(page, firstPath, secondPath) {
+  const first=(await readFile(firstPath)).toString('base64');
+  const second=(await readFile(secondPath)).toString('base64');
+  return page.evaluate(async ({first,second})=>{
+    const decode=async(value)=>{
+      const image=new Image(); image.src='data:image/png;base64,'+value; await image.decode();
+      const canvas=document.createElement('canvas'); canvas.width=image.width; canvas.height=image.height;
+      const ctx=canvas.getContext('2d'); ctx.drawImage(image,0,0);
+      return {width:canvas.width,height:canvas.height,data:ctx.getImageData(0,0,canvas.width,canvas.height).data};
+    };
+    const [a,b]=await Promise.all([decode(first),decode(second)]);
+    let whole=0,wholeN=0,center=0,centerN=0;
+    for(let y=0;y<a.height;y+=3) for(let x=0;x<a.width;x+=3){
+      const i=(y*a.width+x)*4;
+      const changed=Math.max(Math.abs(a.data[i]-b.data[i]),Math.abs(a.data[i+1]-b.data[i+1]),Math.abs(a.data[i+2]-b.data[i+2]))>32;
+      wholeN++; if(changed)whole++;
+      if(x>a.width*.08&&x<a.width*.92&&y>a.height*.18&&y<a.height*.75){centerN++;if(changed)center++;}
+    }
+    return {wholeDifference:whole/wholeN,centralDifference:center/centerN};
+  },{first,second});
+}
+
 function probeVideo(file) {
   return JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-show_format','-of','json',file],{encoding:'utf8'}));
 }
@@ -181,6 +203,12 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
   }
   const difference=execFileSync('ffmpeg',['-i',file,'-vf',`select='eq(n,30)',scale=96:96,tile=1x1`,'-frames:v','1','-f','md5','-'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
   expect(difference).toBeTruthy();
+  const shotOneMotion=await comparePngs(page,path.join(framesDir,'toma1_20.png'),path.join(framesDir,'toma1_85.png'));
+  const shotTwoMotion=await comparePngs(page,path.join(framesDir,'toma2_20.png'),path.join(framesDir,'toma2_85.png'));
+  const betweenShots=await comparePngs(page,path.join(framesDir,'toma1_50.png'),path.join(framesDir,'toma2_50.png'));
+  expect(shotOneMotion.centralDifference,'movimiento visible dentro de toma 1').toBeGreaterThan(.01);
+  expect(shotTwoMotion.centralDifference,'movimiento visible dentro de toma 2').toBeGreaterThan(.01);
+  expect(betweenShots.wholeDifference,'cambio de fondo/composición entre tomas').toBeGreaterThan(.12);
   expect(pageErrors,'errores JS inesperados').toEqual([]);
   expect(consoleErrors,'errores de consola inesperados').toEqual([]);
   const report={
@@ -191,7 +219,7 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
     imagesRemainLocal:true,characters:['RUBEN','LUISA'],scriptShots:2,
     extension:ext,container:probe.format.format_name,videoCodec:videoStream.codec_name,audioCodec:audioStream.codec_name,
     dimensions:[videoStream.width,videoStream.height],durationSeconds:duration,expectedDurationSeconds:expectedDuration,
-    durationDifferenceSeconds:Math.abs(duration-expectedDuration),frames:frameRows,
+    durationDifferenceSeconds:Math.abs(duration-expectedDuration),shotOneMotion,shotTwoMotion,betweenShots,frames:frameRows,
     pageErrors,consoleErrors
   };
   await writeFile(reportPath,JSON.stringify(report,null,2)+'\n');
