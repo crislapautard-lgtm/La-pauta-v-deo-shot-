@@ -151,7 +151,26 @@ export function drawBodyRig(ctx, rig, box, action = 'listen', time = 0) {
     dy: (torsoTarget.y - torsoCenter.y) * rig.image.height, radius: 0.18,
   });
   const deformed = deformContinuousMesh(rig.mesh, controls);
-  return drawContinuousMesh(ctx, rig.texture, rig.mesh, deformed, movedBox);
+  const drawn = drawContinuousMesh(ctx, rig.texture, rig.mesh, deformed, movedBox);
+  if (drawn && action === 'phone') {
+    const scale = Math.min(movedBox.width / rig.image.width, movedBox.height / rig.image.height);
+    const offsetX = movedBox.x + (movedBox.width - rig.image.width * scale) / 2;
+    const offsetY = movedBox.y + (movedBox.height - rig.image.height * scale) / 2;
+    const phoneX = offsetX + wristR.x * rig.image.width * scale;
+    const phoneY = offsetY + wristR.y * rig.image.height * scale;
+    const phoneAngle = Math.atan2((wristR.y - elbowR.y) * rig.image.height, (wristR.x - elbowR.x) * rig.image.width);
+    ctx.save();
+    ctx.translate(phoneX, phoneY);
+    ctx.rotate(phoneAngle);
+    ctx.fillStyle = '#15191f';
+    ctx.fillRect(-6, -21, 12, 23);
+    ctx.fillStyle = '#9bdcf1';
+    ctx.fillRect(-4, -18, 8, 16);
+    ctx.fillStyle = '#f4f7fa';
+    ctx.fillRect(-1.5, -2.5, 3, 1);
+    ctx.restore();
+  }
+  return drawn;
 }
 
 export const rigMath = Object.freeze({ clamp, smooth, angle, distance });
