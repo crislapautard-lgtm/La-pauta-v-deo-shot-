@@ -86,8 +86,20 @@ export function drawPortrait(ctx, image, face, box, options = {}) {
   } else {
     ctx.drawImage(makeCutout(image, mask), box.x, box.y, box.width, box.height);
   }
-  drawMouth(ctx, face, image, faceBox, speech, emotion, isSpeaking);
-  drawExpression(ctx, face, image, faceBox, time, emotion);
+  if (body && face?.length) {
+    const center = mapPoint(body.headCenter, image, faceBox);
+    const facialRotation = (body.lastPose?.headRotation || 0) + (body.lastPose?.torsoRotation || 0);
+    ctx.save();
+    ctx.translate(center.x, center.y);
+    ctx.rotate(facialRotation);
+    ctx.translate(-center.x, -center.y);
+    drawMouth(ctx, face, image, faceBox, speech, emotion, isSpeaking);
+    drawExpression(ctx, face, image, faceBox, time, emotion);
+    ctx.restore();
+  } else {
+    drawMouth(ctx, face, image, faceBox, speech, emotion, isSpeaking);
+    drawExpression(ctx, face, image, faceBox, time, emotion);
+  }
 }
 export function detectFaceAndPose(visionTasks, image) {
   const face = visionTasks.face.detect(image).faceLandmarks?.[0] || null, pose = visionTasks.pose.detect(image).landmarks?.[0] || null; let mask = null;
