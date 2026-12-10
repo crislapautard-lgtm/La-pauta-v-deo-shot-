@@ -10,7 +10,7 @@
     "voice:generate": "node scripts/generar-voz.mjs",
     "test": "node --test src/*.test.js",
     "test:visual": "playwright test --config=playwright.visual.config.mjs",
-    "test:e2e": "playwright test --config=playwright.e2e.config.mjs"
+    "test:e2e": "playwright test --config=playwright.config.mjs"
   },
   "dependencies": {
     "fflate": "^0.8.2",
