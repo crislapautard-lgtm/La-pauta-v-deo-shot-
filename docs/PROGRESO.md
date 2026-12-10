@@ -25,6 +25,30 @@
 - Tras corregir el workflow de Pages, el commit `075255f40ab6d0db221eae9a19c759c1873214d9` volvió a completar instalación, pruebas y build; el job `deploy` quedó correctamente omitido en el PR.
 - El workflow `3D character validation` del commit `2b499044d07c50b2ee1d10b5c8afd49fc5535543` terminó con éxito, incluido el artefacto de build.
 
+## Fase 1b — Verificación visual real (2026-12-10)
+
+### Paso 1 — Preparar
+- [x] Se añadió `fix/escenario-fruti-novela` al trigger `push` de `.github/workflows/body-rig-validation.yml`.
+- [x] `npm install`: correcto en GitHub Actions, ejecución 48670851401.
+- [x] `npm test`: correcto en GitHub Actions, ejecución 48670851401.
+- [x] `npm run build`: correcto en GitHub Actions, ejecución 48670851401.
+- Resultado del job `validate`: `success`; artefacto de build subido.
+
+### Paso 2 — Chromium con dos personajes
+- [ ] Pendiente implementar y ejecutar render WebGL real con dos personajes procedurales.
+
+### Paso 3 — Grabación
+- [ ] Pendiente grabar MediaRecorder con pista sintética y analizar el archivo real.
+
+### Paso 4 — Actions
+- [x] El workflow de validación incluye push en la rama de trabajo.
+- [ ] Pendiente añadir Playwright/Chromium y subir capturas/grabación como artefactos.
+
+### Paso 5 — Informe
+- [ ] Pendiente: no hay todavía números de píxeles ni formato real de vídeo.
+
+**Estado de Fase 1b: en curso; no aprobada.**
+
 ## Fase 1 — Verificación
 **Estado: en curso; no aprobada.**
 
@@ -38,4 +62,4 @@
 - [ ] Ejecutar `.github/workflows/body-rig-validation.yml` en esta rama.
 
 ## Siguiente paso
-Añadir la prueba de composición en navegador y conseguir fotogramas reales de una vista previa y un MP4 con voz antes de dar por aprobada la Fase 1.
+Completar render WebGL real en Chromium, comprobar píxeles y grabar/inspeccionar un archivo de vídeo con pista de audio.
