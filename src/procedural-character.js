@@ -255,6 +255,9 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     const emotion = state.emotion || 'neutral';
     const running = action === 'run';
     const kneeling = action === 'kneel';
+    const fallen = action === 'fall';
+    const gettingUp = action === 'getup';
+    const recovery = gettingUp ? THREE.MathUtils.clamp(t / 1.25, 0, 1) : 0;
     const walking = action === 'walk' || action === 'exit' || running;
     const expressive = Math.max(0.25, Math.min(1.35, Number(state.intensity) || 0.65));
     const phase = t * (running ? 12.5 : walking ? 8.2 : 2.2);
@@ -262,8 +265,9 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     // Restablecer la pose base en cada fotograma evita que una acción anterior
     // deje el torso o las manos deformados al cambiar de diálogo.
     body.rotation.set(0, 0, 0);
-    body.position.y = walking ? Math.abs(Math.sin(phase * 2)) * (running ? 0.105 : 0.055) : kneeling ? -0.38 : Math.sin(phase) * 0.012;
-    body.rotation.x = kneeling ? -0.16 : running ? Math.sin(phase) * 0.035 : 0;
+    body.position.y = walking ? Math.abs(Math.sin(phase * 2)) * (running ? 0.105 : 0.055) : kneeling ? -0.38 : fallen ? -0.48 : gettingUp ? -0.42 * (1 - recovery) : Math.sin(phase) * 0.012;
+    body.rotation.x = kneeling ? -0.16 : running ? Math.sin(phase) * 0.035 : gettingUp ? -0.04 * (1 - recovery) : 0;
+    body.rotation.z = fallen ? 1.18 : gettingUp ? 1.18 * (1 - recovery) : 0;
     const partnerOffset = Number.isFinite(state.lookAtX) ? state.lookAtX - (Number(state.x) || 0) : 0;
     const partnerFacing = THREE.MathUtils.clamp(Math.atan2(partnerOffset, 3.8), -0.52, 0.52);
     body.rotation.y = action === 'turn'
@@ -283,13 +287,17 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
             : action === 'reassure' && arm.side > 0 ? -0.72
               : action === 'embrace' ? arm.side * -0.95
                 : action === 'recoil' ? arm.side * -1.0
+                    : fallen ? arm.side * -1.35
+                      : gettingUp ? arm.side * (-0.75 * (1 - recovery))
                   : Math.sin(t * 1.8 + arm.side) * 0.035;
       arm.elbow.rotation.z = action === 'greet' && arm.side > 0 ? -0.28
         : action === 'farewell' && arm.side > 0 ? -0.32
           : action === 'point' && arm.side > 0 ? -0.55
             : action === 'reassure' && arm.side > 0 ? -0.48
               : action === 'embrace' ? arm.side * -0.72
-                : action === 'recoil' ? arm.side * -0.35 : 0;
+                : action === 'recoil' ? arm.side * -0.35
+            : fallen ? -0.9
+              : gettingUp ? -0.55 * (1 - recovery) : 0;
       if (action === 'talk') arm.shoulder.rotation.x += Math.sin(t * 5 + arm.side) * 0.08 * expressive;
       if (action === 'surprise') arm.shoulder.rotation.z = arm.side * -0.9;
       if (action === 'laugh') arm.shoulder.rotation.x = -0.35;
@@ -322,8 +330,8 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
       }
     }
     for (const leg of legs) {
-      leg.hip.rotation.x = swing * leg.side;
-      leg.knee.rotation.x = walking ? Math.max(0, -swing * leg.side) * (running ? 1.12 : 0.75) : kneeling ? 1.72 : 0;
+      leg.hip.rotation.x = walking ? swing * leg.side : fallen ? 0.9 : gettingUp ? 0.9 * (1 - recovery) : 0;
+      leg.knee.rotation.x = walking ? Math.max(0, -swing * leg.side) * (running ? 1.12 : 0.75) : kneeling ? 1.72 : fallen ? 1.35 : gettingUp ? 1.35 * (1 - recovery) : 0;
       if (kneeling) leg.hip.rotation.x = -1.28;
       if (action === 'sit') {
         leg.hip.rotation.x = -1.15;
@@ -358,10 +366,10 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
             : brow.side * -0.04;
       brow.mesh.position.y = emotion === 'surprise' ? 0.072 : 0.055;
     }
-    if (emotion === 'sad' && action !== 'cry') {
+    if (emotion === 'sad' && action !== 'cry' && !['fall', 'getup'].includes(action)) {
       body.rotation.z = Math.sin(t * 1.7) * 0.025;
       for (const arm of arms) arm.shoulder.rotation.z = arm.side * -0.16;
-    } else if (emotion === 'angry' && !['recoil', 'exit', 'point'].includes(action)) {
+    } else if (emotion === 'angry' && !['recoil', 'exit', 'point', 'fall', 'getup'].includes(action)) {
       body.rotation.z = Math.sin(t * 7) * 0.012;
       for (const arm of arms) {
         arm.shoulder.rotation.x += Math.sin(t * 8 + arm.side) * 0.12;
