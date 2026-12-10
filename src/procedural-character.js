@@ -257,6 +257,9 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     const expressive = Math.max(0.25, Math.min(1.35, Number(state.intensity) || 0.65));
     const phase = t * (walking ? 8.2 : 2.2);
     const swing = walking ? Math.sin(phase) * 0.48 : 0;
+    // Restablecer la pose base en cada fotograma evita que una acción anterior
+    // deje el torso o las manos deformados al cambiar de diálogo.
+    body.rotation.set(0, 0, 0);
     body.position.y = walking ? Math.abs(Math.sin(phase * 2)) * 0.055 : Math.sin(phase) * 0.012;
     const partnerOffset = Number.isFinite(state.lookAtX) ? state.lookAtX - (Number(state.x) || 0) : 0;
     const partnerFacing = THREE.MathUtils.clamp(Math.atan2(partnerOffset, 3.8), -0.52, 0.52);
@@ -266,6 +269,9 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     body.rotation.z = action === 'listen' ? Math.sin(t * 1.5) * 0.018 : 0;
 
     for (const arm of arms) {
+      arm.shoulder.rotation.set(0, 0, 0);
+      arm.elbow.rotation.set(0, 0, 0);
+      arm.hand.rotation.set(0, 0, 0);
       arm.shoulder.rotation.x = walking ? swing * arm.side : 0;
       arm.shoulder.rotation.z = action === 'greet' && arm.side > 0
         ? -1.65 + Math.sin(t * 7) * 0.18
@@ -376,8 +382,12 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     if (emotion === 'sad') mouth.scale.y = Math.min(mouth.scale.y, 0.22);
     const baseX = Number(state.x) || 0;
     const towardPartner = Number.isFinite(state.lookAtX) ? Math.sign(state.lookAtX - baseX) : 1;
-    const walkTravel = action === 'walk' ? towardPartner * Math.min(0.42, t * 0.12) : 0;
-    const embraceTravel = action === 'embrace' ? towardPartner * Math.min(0.28, t * 0.07) : 0;
+    // Mantener una distancia mínima entre cuerpos: caminar y abrazar se
+    // detienen antes de que los personajes atraviesen sus modelos.
+    const partnerGap = Number.isFinite(state.lookAtX) ? Math.abs(state.lookAtX - baseX) : 3.8;
+    const safeTravel = Math.max(0, partnerGap - 1.35);
+    const walkTravel = action === 'walk' ? towardPartner * Math.min(0.42, safeTravel, t * 0.12) : 0;
+    const embraceTravel = action === 'embrace' ? towardPartner * Math.min(0.28, safeTravel, t * 0.07) : 0;
     const exitDirection = baseX === 0 ? 1 : Math.sign(baseX);
     const exitTravel = action === 'exit' ? exitDirection * Math.min(1.8, t * 0.22) : 0;
     root.position.x = baseX + walkTravel + embraceTravel + exitTravel;
