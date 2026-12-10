@@ -7,7 +7,7 @@ const normalize = (value = '') => String(value)
   .trim();
 
 const ACTION_RULES = [
-  [/\b(llora|llorar|llorando|llore|estoy llorando)\b/, 'cry'],
+  [/\b(llora|lloro|llorar|llorando|llore|estoy llorando)\b/, 'cry'],
   [/\b(abrazame|abrazar|abraza|dame un abrazo)\b/, 'embrace'],
   [/\b(calmate|tranquilo|tranquila|estoy aqui|te voy a ayudar)\b/, 'reassure'],
   [/\b(retrocede|hacia atras|no te acerques|aparta)\b/, 'recoil'],
@@ -84,7 +84,7 @@ export function directScene({
     speakerAction = aliases[explicit] || 'talk';
   }
   if (speakerEmotion === 'sad' && speakerAction === 'talk') speakerAction = 'sad';
-  if (speakerEmotion === 'sad' && /\\b(lloro|llorar|llorando|llore)\\b/.test(normalize(text))) speakerAction = 'cry';
+
   if (speakerEmotion === 'angry' && speakerAction === 'talk') speakerAction = 'angry';
   if (speakerEmotion === 'laugh' && speakerAction === 'talk') speakerAction = 'laugh';
 
