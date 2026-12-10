@@ -257,7 +257,9 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     const kneeling = action === 'kneel';
     const fallen = action === 'fall';
     const gettingUp = action === 'getup';
-    const recovery = gettingUp ? THREE.MathUtils.clamp(t / 1.25, 0, 1) : 0;
+    const actionTime = Math.max(0, Number.isFinite(state.actionTime) ? state.actionTime : t);
+    const recovery = gettingUp ? THREE.MathUtils.clamp(actionTime / 1.45, 0, 1) : 0;
+    const fallSettle = fallen ? THREE.MathUtils.clamp(actionTime / 0.55, 0, 1) : 0;
     const walking = action === 'walk' || action === 'exit' || running;
     const expressive = Math.max(0.25, Math.min(1.35, Number(state.intensity) || 0.65));
     const phase = t * (running ? 12.5 : walking ? 8.2 : 2.2);
@@ -265,9 +267,9 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     // Restablecer la pose base en cada fotograma evita que una acción anterior
     // deje el torso o las manos deformados al cambiar de diálogo.
     body.rotation.set(0, 0, 0);
-    body.position.y = walking ? Math.abs(Math.sin(phase * 2)) * (running ? 0.105 : 0.055) : kneeling ? -0.38 : fallen ? -0.48 : gettingUp ? -0.42 * (1 - recovery) : Math.sin(phase) * 0.012;
+    body.position.y = walking ? Math.abs(Math.sin(phase * 2)) * (running ? 0.105 : 0.055) : kneeling ? -0.38 : fallen ? -0.46 * fallSettle : gettingUp ? -0.46 * (1 - recovery) : Math.sin(phase) * 0.012;
     body.rotation.x = kneeling ? -0.16 : running ? Math.sin(phase) * 0.035 : gettingUp ? -0.04 * (1 - recovery) : 0;
-    body.rotation.z = fallen ? 1.18 : gettingUp ? 1.18 * (1 - recovery) : 0;
+    body.rotation.z = fallen ? 1.18 * fallSettle : gettingUp ? 1.18 * (1 - recovery) : 0;
     const partnerOffset = Number.isFinite(state.lookAtX) ? state.lookAtX - (Number(state.x) || 0) : 0;
     const partnerFacing = THREE.MathUtils.clamp(Math.atan2(partnerOffset, 3.8), -0.52, 0.52);
     body.rotation.y = action === 'turn'
@@ -287,7 +289,7 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
             : action === 'reassure' && arm.side > 0 ? -0.72
               : action === 'embrace' ? arm.side * -0.95
                 : action === 'recoil' ? arm.side * -1.0
-                    : fallen ? arm.side * -1.35
+                    : fallen ? arm.side * (-1.35 + Math.sin(actionTime * 18 + arm.side) * 0.12 * (1 - fallSettle))
                       : gettingUp ? arm.side * (-0.75 * (1 - recovery))
                   : Math.sin(t * 1.8 + arm.side) * 0.035;
       arm.elbow.rotation.z = action === 'greet' && arm.side > 0 ? -0.28
@@ -398,11 +400,11 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     // detienen antes de que los personajes atraviesen sus modelos.
     const partnerGap = Number.isFinite(state.lookAtX) ? Math.abs(state.lookAtX - baseX) : 3.8;
     const safeTravel = Math.max(0, partnerGap - 1.35);
-    const walkTravel = action === 'walk' ? towardPartner * Math.min(0.42, safeTravel, t * 0.12) : 0;
-    const runTravel = action === 'run' ? towardPartner * Math.min(0.9, safeTravel, t * 0.32) : 0;
-    const embraceTravel = action === 'embrace' ? towardPartner * Math.min(0.28, safeTravel, t * 0.07) : 0;
+    const walkTravel = action === 'walk' ? towardPartner * Math.min(0.42, safeTravel, actionTime * 0.12) : 0;
+    const runTravel = action === 'run' ? towardPartner * Math.min(0.9, safeTravel, actionTime * 0.32) : 0;
+    const embraceTravel = action === 'embrace' ? towardPartner * Math.min(0.28, safeTravel, actionTime * 0.07) : 0;
     const exitDirection = baseX === 0 ? 1 : Math.sign(baseX);
-    const exitTravel = action === 'exit' ? exitDirection * Math.min(1.8, t * 0.22) : 0;
+    const exitTravel = action === 'exit' ? exitDirection * Math.min(1.8, actionTime * 0.22) : 0;
     root.position.x = baseX + walkTravel + runTravel + embraceTravel + exitTravel;
     root.position.z = (Number(state.z) || 0) + (action === 'recoil' ? -Math.min(0.22, Math.max(0, t * 0.035)) : 0);
   }
