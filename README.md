@@ -58,3 +58,20 @@ Los GLB se cargan directamente en el navegador. Para un rendimiento razonable en
 En móviles Android con memoria estimada de hasta 4 GB (o cuando el navegador no informa ese dato), la página activa automáticamente un perfil prudente: salida de 480×854 en vertical o 854×480 en horizontal, 20 FPS, render WebGL a 0.75 de escala y límite de 20 MB por GLB. En equipos no clasificados como móviles de memoria limitada se conserva el perfil normal.
 
 La estimación usa `navigator.deviceMemory` y `navigator.hardwareConcurrency` cuando el navegador los expone; son indicadores aproximados, no una lectura de la RAM física. El perfil reducido baja el consumo, pero no garantiza que la reconstrucción de una fotografía en un modelo 3D riggeado pueda ejecutarse en el teléfono: esa conversión IA completa todavía no está implementada en esta versión. La aplicación sigue usando Puter.js en línea para las voces.
+
+
+## Estado real de conversión de fotografía a personaje 3D
+
+La conversión completa de una fotografía a un personaje humano 3D riggeado **no está implementada en esta aplicación**. El personaje automático actual es procedural y genérico; la foto no se reconstruye como geometría, no genera un esqueleto ni produce pesos de piel. Para usar una identidad 3D personalizada actualmente se necesita importar un GLB que ya contenga malla skinned, huesos y clips de animación.
+
+### Evaluación para Android de entrada
+
+Se investigó una exportación ONNX comunitaria de TripoSR para Android que declara un archivo `image_to_triplanes.onnx` de aproximadamente 1.6 GB, más un decodificador. Ese tamaño por sí solo es una señal de que no es una descarga ni una carga segura para el perfil conservador de 3–4 GB de RAM; además, el proyecto descrito ejecuta el postprocesado de malla en Kotlin/Android, no en esta página React. No se debe confundir con un paquete web ya integrable.
+
+- TripoSR oficial reconstruye una malla desde una imagen; su README indica alrededor de 6 GB de VRAM para la configuración GPU por defecto y no genera por sí solo un personaje humano completamente riggeado: https://github.com/VAST-AI-Research/TripoSR
+- La exportación ONNX móvil comunitaria documenta el encoder de aproximadamente 1.6 GB y un pipeline Kotlin para Android: https://huggingface.co/yapaymizeka/image-to-3d
+- UniRig documenta como requisito de generación una GPU CUDA con al menos 8 GB de VRAM: https://github.com/VAST-AI-Research/UniRig
+
+### Decisión técnica
+
+No se incorpora un descargador automático de esos pesos a GitHub Pages: obligaría a bajar un modelo enorme al teléfono, no resolvería el rigging y podría dejar la página sin memoria. Tampoco se envían fotografías a una API remota. El siguiente paso real para conseguir conversión local completa sería desarrollar una aplicación Android nativa que integre el pipeline ONNX y un método de rigging que sí pueda ejecutarse en el hardware objetivo, después de medir memoria y rendimiento en el dispositivo real. La página web actual no puede ejecutar por sí sola un proceso Kotlin nativo ni garantizar ese rigging.
