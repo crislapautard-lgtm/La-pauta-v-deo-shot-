@@ -447,6 +447,7 @@ function makeClips(mesh) {
     make('Surprise',[['Spine','x',[0,-.12,0]],['LeftArm','z',[0,.45,0]],['RightArm','z',[0,-.45,0]]],.7),
     make('Cry',[['Spine','x',[0,.09,0]],['Neck','x',[0,.14,0]],['LeftArm','z',[0,.18,0]],['RightArm','z',[0,-.18,0]]],1.2),
     make('Laugh',[['Spine','x',[0,-.08,0]],['Neck','x',[0,-.08,0]]],.8),
+    make('Happy',[['Spine','x',[0,-.08,0]],['Neck','x',[0,-.08,0]],['LeftArm','z',[0,.42,0]],['RightArm','z',[0,-.42,0]]],1.1),
     make('Run',[['LeftUpLeg','x',[.72,-.72,.72]],['RightUpLeg','x',[-.72,.72,-.72]],['LeftArm','x',[-.48,.48,-.48]],['RightArm','x',[.48,-.48,.48]],['Spine','x',[0,-.06,0]]],.48),
     make('Sit',[['Spine','x',[-.08,-.18,-.08]],['LeftUpLeg','x',[0,1.05,1.05]],['RightUpLeg','x',[0,1.05,1.05]],['LeftLeg','x',[0,-1.0,-1.0]],['RightLeg','x',[0,-1.0,-1.0]]],1.1),
     make('Kneel',[['Spine','x',[0,.12,.12]],['LeftUpLeg','x',[0,.9,.9]],['RightUpLeg','x',[0,.9,.9]],['LeftLeg','x',[0,-1.2,-1.2]],['RightLeg','x',[0,-1.2,-1.2]]],1),
