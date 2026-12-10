@@ -409,6 +409,18 @@ function makeClips(mesh) {
     make('Surprise',[['Spine','x',[0,-.12,0]],['LeftArm','z',[0,.45,0]],['RightArm','z',[0,-.45,0]]],.7),
     make('Cry',[['Spine','x',[0,.09,0]],['Neck','x',[0,.14,0]],['LeftArm','z',[0,.18,0]],['RightArm','z',[0,-.18,0]]],1.2),
     make('Laugh',[['Spine','x',[0,-.08,0]],['Neck','x',[0,-.08,0]]],.8),
+    make('Run',[['LeftUpLeg','x',[.72,-.72,.72]],['RightUpLeg','x',[-.72,.72,-.72]],['LeftArm','x',[-.48,.48,-.48]],['RightArm','x',[.48,-.48,.48]],['Spine','x',[0,-.06,0]]],.48),
+    make('Sit',[['Spine','x',[-.08,-.18,-.08]],['LeftUpLeg','x',[0,1.05,1.05]],['RightUpLeg','x',[0,1.05,1.05]],['LeftLeg','x',[0,-1.0,-1.0]],['RightLeg','x',[0,-1.0,-1.0]]],1.1),
+    make('Kneel',[['Spine','x',[0,.12,.12]],['LeftUpLeg','x',[0,.9,.9]],['RightUpLeg','x',[0,.9,.9]],['LeftLeg','x',[0,-1.2,-1.2]],['RightLeg','x',[0,-1.2,-1.2]]],1),
+    make('Fall',[['Spine','z',[0,.55,1.0]],['Neck','z',[0,.25,.35]],['LeftArm','z',[0,.7,1.0]],['RightArm','z',[0,-.7,-1.0]]],.9),
+    make('GetUp',[['Spine','z',[.7,.25,0]],['Neck','z',[.25,.08,0]],['LeftArm','z',[.5,.2,0]],['RightArm','z',[-.5,-.2,0]]],1.2),
+    make('Phone',[['RightArm','z',[-.55,-.72,-.55]],['RightForeArm','z',[-.65,-.85,-.65]],['Neck','x',[0,-.12,0]]],1.4),
+    make('Embrace',[['LeftArm','z',[.15,.85,.15]],['RightArm','z',[-.15,-.85,-.15]],['LeftForeArm','z',[0,.35,0]],['RightForeArm','z',[0,-.35,0]]],1.1),
+    make('Reassure',[['RightArm','z',[-.15,-.55,-.15]],['RightForeArm','z',[0,.3,0]],['Spine','x',[0,-.04,0]]],1.3),
+    make('Recoil',[['Spine','x',[0,-.22,0]],['Neck','x',[0,-.16,0]],['LeftArm','z',[0,.45,0]],['RightArm','z',[0,-.45,0]]],.8),
+    make('Farewell',[['RightArm','z',[-.75,-1.0,-.75]],['RightForeArm','z',[-.15,.25,-.15]],['Spine','z',[0,.04,0]]],1.2),
+    make('Sad',[['Spine','x',[0,.12,0]],['Neck','x',[0,.2,0]],['LeftArm','z',[0,.12,0]],['RightArm','z',[0,-.12,0]]],1.8),
+    make('Angry',[['Spine','x',[0,-.12,0]],['LeftArm','z',[0,.38,0]],['RightArm','z',[0,-.38,0]],['LeftForeArm','z',[0,-.35,0]],['RightForeArm','z',[0,.35,0]]],.7),
   ];
 }
 
