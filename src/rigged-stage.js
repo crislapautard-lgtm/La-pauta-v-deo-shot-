@@ -90,7 +90,10 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
   const loader = new GLTFLoader();
   let disposed = false;
   let cameraFocusX = 0;
-  let cameraDistance = 8.7;
+  let cameraDistance = 9.15;
+  let cameraAngle = 0;
+  let cameraHeight = 2.12;
+  let cameraTargetY = 1.02;
 
   return {
     canvas,
@@ -140,12 +143,20 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
       const speakers = Object.values(states).filter((state) => Number(state?.speechLevel) > 0.035);
       const focus = speakers.sort((a, b) => (Number(b.speechLevel) || 0) - (Number(a.speechLevel) || 0))[0];
       const targetX = focus && Number.isFinite(focus.x) ? focus.x * 0.42 : 0;
-      const targetDistance = focus ? 7.95 : 8.7;
+      const firstState = Object.values(states)[0] || {};
+      const targetDistance = Number.isFinite(firstState.cameraDistance) ? firstState.cameraDistance : 9.15;
+      const targetAngle = Number.isFinite(firstState.cameraAngle) ? firstState.cameraAngle : 0;
+      const targetHeight = Number.isFinite(firstState.cameraHeight) ? firstState.cameraHeight : 2.12;
+      const targetY = Number.isFinite(firstState.cameraTargetY) ? firstState.cameraTargetY : 1.02;
       cameraFocusX += (targetX - cameraFocusX) * 0.045;
       cameraDistance += (targetDistance - cameraDistance) * 0.035;
-      camera.position.x = cameraFocusX + Math.sin(sceneTime * 0.22) * 0.035;
-      camera.position.z = cameraDistance + Math.sin(sceneTime * 0.16) * 0.035;
-      camera.lookAt(cameraFocusX, 1.05, 0);
+      cameraAngle += (targetAngle - cameraAngle) * 0.035;
+      cameraHeight += (targetHeight - cameraHeight) * 0.035;
+      cameraTargetY += (targetY - cameraTargetY) * 0.035;
+      camera.position.x = cameraFocusX + Math.sin(cameraAngle) * cameraDistance + Math.sin(sceneTime * 0.22) * 0.018;
+      camera.position.y = cameraHeight;
+      camera.position.z = Math.cos(cameraAngle) * cameraDistance + Math.sin(sceneTime * 0.16) * 0.018;
+      camera.lookAt(cameraFocusX, cameraTargetY, 0);
       for (const [name, actor] of actors) {
         const state = states[name];
         actor.root.visible = Boolean(state);
