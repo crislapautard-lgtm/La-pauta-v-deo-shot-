@@ -83,12 +83,13 @@ function disposeObject(root) {
 export function createRiggedStage({ width, height, pixelRatio = 1, maxModelBytes = 100 * 1024 * 1024 } = {}) {
   const canvas = document.createElement('canvas');
   const renderer = new THREE.WebGLRenderer({
-    canvas, alpha: true, antialias: true, preserveDrawingBuffer: true,
+    canvas, alpha: true, premultipliedAlpha: false, antialias: true, preserveDrawingBuffer: true,
     powerPreference: 'low-power',
   });
   renderer.setPixelRatio(Math.min(pixelRatio, 1));
   renderer.setSize(width || 720, height || 1280, false);
   renderer.setClearColor(0x000000, 0);
+  renderer.setClearAlpha(0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // No comprimir los colores saturados de la fruti-novela: el fondo 2D se compone
   // detrás de este canvas transparente y los personajes conservan sus tonos vivos.
