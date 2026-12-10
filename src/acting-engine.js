@@ -176,7 +176,7 @@ export async function loadPoseReferenceModel() {
 
 
 /** Plan de encuadre por toma: alterna eje, profundidad y distribución sin cortar cuerpos. */
-export function shotComposition(index = 0, peopleCount = 2) {
+export function shotComposition(index = 0, peopleCount = 2, aspectRatio = 16 / 9) {
   const layouts = [
     { positions: [-1.12, 1.12], depths: [0.08, 0.08], angle: 0, height: 2.12, distance: 9.15, targetY: 1.02 },
     { positions: [1.22, -1.22], depths: [-0.12, 0.16], angle: -0.22, height: 2.30, distance: 9.45, targetY: 1.06 },
@@ -191,7 +191,9 @@ export function shotComposition(index = 0, peopleCount = 2) {
     depths: peopleCount > 1 ? [...layout.depths] : [0],
     cameraAngle: layout.angle,
     cameraHeight: layout.height,
-    cameraDistance: layout.distance,
+    // En vertical, dos cuerpos necesitan más distancia horizontal para
+    // conservar cabezas, manos y pies dentro del encuadre.
+    cameraDistance: peopleCount > 1 && aspectRatio < 0.8 ? Math.max(layout.distance, 10.8) : layout.distance,
     cameraTargetY: layout.targetY,
   };
 }
