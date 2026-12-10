@@ -199,7 +199,8 @@ export default function App() {
           if (!photo || !faceData[name]) return;
           const boxWidth = width * (people.length > 1 ? 0.48 : 0.78);
           const boxHeight = portraitHeight;
-          const baseX = people.length > 1 ? (personIndex === 0 ? width * 0.02 : width * 0.50) : width * 0.11;
+          const actorIndex = sceneDirectors[index].actors.indexOf(name);
+          const baseX = people.length > 1 ? (actorIndex <= 0 ? width * 0.02 : width * 0.50) : width * 0.11;
           const isSpeaking = name === activeName;
           const performance = sceneDirectors[index].performance(name, local);
           const placement = sceneDirectors[index].placement(name, local);
