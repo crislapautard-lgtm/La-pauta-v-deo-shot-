@@ -94,3 +94,17 @@ test('director treats goodbye as a farewell action and a sad listener reaction',
   assert.equal(speaker.action, 'farewell');
   assert.equal(listener.action, 'sad');
 });
+
+
+test('listener comforts a crying speaker instead of copying the same action', () => {
+  const speaker = directScene({ text: 'Estoy llorando, no puedo más.', isSpeaking: true });
+  const listener = directScene({ text: 'Estoy llorando, no puedo más.', isSpeaking: false });
+  assert.equal(speaker.action, 'cry');
+  assert.equal(listener.action, 'reassure');
+});
+
+test('listener recoils when the speaker is angry', () => {
+  const result = directScene({ text: '¡Estoy furioso contigo!', isSpeaking: false });
+  assert.equal(result.action, 'recoil');
+  assert.equal(result.emotion, 'surprise');
+});
