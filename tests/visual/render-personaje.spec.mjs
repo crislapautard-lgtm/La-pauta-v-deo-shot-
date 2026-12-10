@@ -15,11 +15,11 @@ test('render 3D real de dos personajes y grabación con audio', async ({ page })
   await mkdir(framesDir, { recursive: true });
   await mkdir(videoDir, { recursive: true });
 
-  await page.goto('/');
+  await page.goto('/La-pauta-v-deo-shot-/');
   const result = await page.evaluate(async () => {
     const [{ createRiggedStage }, { drawFrutiBackdrop }] = await Promise.all([
-      import('/src/rigged-stage.js'),
-      import('/src/fruti-backdrop.js')
+      import('/La-pauta-v-deo-shot-/src/rigged-stage.js'),
+      import('/La-pauta-v-deo-shot-/src/fruti-backdrop.js')
     ]);
 
     const width = 540;
