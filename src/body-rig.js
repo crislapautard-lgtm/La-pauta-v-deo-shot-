@@ -40,7 +40,7 @@ export function calculateRigPose(pose, action = 'listen', time = 0) {
     rightKnee: walk ? Math.max(0, -Math.cos(phase)) * 0.72 : sitting * 1.12,
     sit: sitting,
     // Walking advances the root while feet alternate; exit walks steadily out of frame.
-    rootX: walk ? (action === 'exit' ? 0.62 : 0.14) * safeTime : 0,
+    rootX: walk ? Math.min(action === 'exit' ? 1.6 : 0.42, (action === 'exit' ? 0.62 : 0.14) * safeTime) : 0,
     rootY: walk ? Math.abs(Math.cos(phase * 2)) * 0.008 : 0,
     joints,
   };
