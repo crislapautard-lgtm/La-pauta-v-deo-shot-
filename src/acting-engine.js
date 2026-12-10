@@ -94,13 +94,41 @@ export function detectFaceAndPose(visionTasks, image) {
   let bodyRig = null; if (pose?.length >= 29) { try { bodyRig = createBodyRig(image, pose, mask); rigs.set(image, bodyRig); } catch (error) { console.warn('No se pudo preparar el rig articulado:', error); } }
   return { face, pose, mask, bodyRig, bodyRigReady: !!bodyRig };
 }
+async function fetchLocalModel(filename) {
+  const url = new URL(`${import.meta.env.BASE_URL}models/${filename}`, window.location.origin);
+  let lastError;
+  for (let attempt = 1; attempt <= 4; attempt += 1) {
+    try {
+      // Reload bypasses a cached transient 503 response from the static host.
+      const requestUrl = new URL(url);
+      if (attempt > 1) requestUrl.searchParams.set('retry', String(attempt));
+      const response = await fetch(requestUrl, { cache: 'reload', credentials: 'same-origin' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const bytes = await response.arrayBuffer();
+      if (!bytes.byteLength) throw new Error('el archivo llegó vacío');
+      return new Uint8Array(bytes);
+    } catch (error) {
+      lastError = error;
+      if (attempt < 4) await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+    }
+  }
+  throw new Error(`No se pudo cargar el modelo local ${filename} después de 4 intentos: ${lastError?.message || 'error desconocido'}`);
+}
+
 export async function loadVision() {
-  const assetBase = `${import.meta.env.BASE_URL}models/`, wasmBase = `${import.meta.env.BASE_URL}mediapipe/wasm`, files = await vision.FilesetResolver.forVisionTasks(wasmBase);
+  const wasmBase = `${import.meta.env.BASE_URL}mediapipe/wasm`;
+  const files = await vision.FilesetResolver.forVisionTasks(wasmBase);
+  const [faceModel, poseModel, segmenterModel] = await Promise.all([
+    fetchLocalModel('face_landmarker.task'),
+    fetchLocalModel('pose_landmarker_lite.task'),
+    fetchLocalModel('selfie_segmenter.tflite'),
+  ]);
   const [face, pose, segmenter] = await Promise.all([
-    vision.FaceLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: `${assetBase}face_landmarker.task` }, runningMode: 'IMAGE', numFaces: 1 }),
-    vision.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: `${assetBase}pose_landmarker_lite.task` }, runningMode: 'IMAGE', numPoses: 1 }),
-    vision.ImageSegmenter.createFromOptions(files, { baseOptions: { modelAssetPath: `${assetBase}selfie_segmenter.tflite` }, runningMode: 'IMAGE', outputCategoryMask: false, outputConfidenceMasks: true }),
-  ]); return { face, pose, segmenter };
+    vision.FaceLandmarker.createFromOptions(files, { baseOptions: { modelAssetBuffer: faceModel }, runningMode: 'IMAGE', numFaces: 1 }),
+    vision.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetBuffer: poseModel }, runningMode: 'IMAGE', numPoses: 1 }),
+    vision.ImageSegmenter.createFromOptions(files, { baseOptions: { modelAssetBuffer: segmenterModel }, runningMode: 'IMAGE', outputCategoryMask: false, outputConfidenceMasks: true }),
+  ]);
+  return { face, pose, segmenter };
 }
 export function transitionValue(from, to, elapsed, duration = 0.28) { return from + (to - from) * smooth(elapsed / duration); }
 export function actingForTurn(text, isSpeaking) { if (!isSpeaking) { const result = actingFor(text); return ['walk', 'point', 'greet'].includes(result) ? 'listen' : result; } return actingFor(text); }
