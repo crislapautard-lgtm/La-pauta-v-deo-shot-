@@ -21,19 +21,21 @@
 - El commit abreviado `2112e2a` no aparece en la búsqueda de commits del repositorio.
 - `src/fruti-backdrop.js` y `docs/PROGRESO.md` no existían en `main` al iniciar esta rama.
 - No hay evidencia todavía de un MP4 real inspeccionado, de una captura real de la vista previa ni de audio sincronizado comprobado.
-- No se ha verificado aún `npm install`, `npm test` ni `npm run build` en esta rama.
+- En el PR #7, GitHub Actions completó `npm install`, `npm test` y `npm run build` correctamente en el commit `1a405933fff6d29d06d152af478d8268c0529742`.
+- Tras corregir el workflow de Pages, el commit `075255f40ab6d0db221eae9a19c759c1873214d9` volvió a completar instalación, pruebas y build; el job `deploy` quedó correctamente omitido en el PR.
+- El workflow `3D character validation` del commit más reciente ejecutó instalación, pruebas y build correctamente; el paso final de subir el artefacto estaba terminando al actualizar este documento.
 
 ## Fase 1 — Verificación
 **Estado: en curso; no aprobada.**
 
-- [ ] Instalar dependencias.
-- [ ] Ejecutar `npm test`.
-- [ ] Ejecutar `npm run build`.
-- [ ] Corregir fallos y repetir pruebas.
+- [x] Instalar dependencias en GitHub Actions.
+- [x] Ejecutar `npm test` en GitHub Actions.
+- [x] Ejecutar `npm run build` en GitHub Actions.
+- [x] Corregir el workflow para que el job de despliegue de Pages no se ejecute desde un PR.
 - [ ] Generar un vídeo de ejemplo y extraer fotogramas de la vista previa y del archivo exportado.
 - [ ] Verificar fondo, personajes, subtítulos y audio en el resultado real.
-- [ ] Añadir prueba de composición que compruebe por píxeles que no existe un fondo oscuro vacío.
+- [ ] Añadir prueba de navegador/canvas que compruebe por píxeles que no existe un fondo oscuro vacío.
 - [ ] Ejecutar `.github/workflows/body-rig-validation.yml` en esta rama.
 
 ## Siguiente paso
-Conseguir una ejecución real de CI sobre esta rama y resolver cualquier fallo antes de tocar la geometría de los personajes (Fase 2).
+Añadir la prueba de composición en navegador y conseguir fotogramas reales de una vista previa y un MP4 con voz antes de dar por aprobada la Fase 1.
