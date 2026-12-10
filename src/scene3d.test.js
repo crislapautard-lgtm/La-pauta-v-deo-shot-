@@ -102,3 +102,11 @@ test('each take receives a distinct camera angle, depth and character layout', a
   assert.ok(layouts.every((layout) => layout.cameraDistance >= 9));
   assert.ok(layouts.every((layout) => layout.positions.length === 2));
 });
+
+test('portrait two-person shots pull back enough to preserve the full bodies', async () => {
+  const { shotComposition } = await import('./acting-engine.js');
+  const portrait = shotComposition(0, 2, 9 / 16);
+  const landscape = shotComposition(0, 2, 16 / 9);
+  assert.ok(portrait.cameraDistance >= 10.8);
+  assert.equal(landscape.cameraDistance, 9.15);
+});
