@@ -203,7 +203,9 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null)
         leg.knee.rotation.x = 1.25;
       }
     }
-    head.rotation.y = action === 'listen' ? Math.sin(t * 1.4) * 0.12 : Math.sin(t * 1.8) * 0.035;
+    const gazeOffset = Number.isFinite(state.lookAtX) ? state.lookAtX - root.position.x : 0;
+    head.rotation.y = THREE.MathUtils.clamp(gazeOffset * 0.16, -0.32, 0.32)
+      + (action === 'listen' ? Math.sin(t * 1.4) * 0.06 : Math.sin(t * 1.8) * 0.025);
     head.rotation.x = action === 'surprise' || emotion === 'surprise' ? -0.12 : emotion === 'sad' ? 0.10 : Math.sin(t * 2) * 0.018;
     for (const brow of brows) {
       brow.mesh.rotation.z = emotion === 'angry'
