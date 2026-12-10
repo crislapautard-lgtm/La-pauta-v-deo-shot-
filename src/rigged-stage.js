@@ -5,6 +5,8 @@ import { createPhotoRiggedCharacter } from './photo-to-3d.js';
 
 const ACTION_HINTS = {
   fall: /fall|fallen|drop|trip|slip|caer|caida|caída|desplom|tropez|resbal/i,
+  sad: /sad|triste|llor|melanchol/i,
+  angry: /angry|enoj|furios|ira/i,
   getup: /get.?up|rise|stand.?up|levantarse|incorpor|ponerse.?de.?pie/i,
   run: /run|sprint|jog|correr|huir/i,
   kneel: /kneel|kneeling|arrodill|rodillas/i,
