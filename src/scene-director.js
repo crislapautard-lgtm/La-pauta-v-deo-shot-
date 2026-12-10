@@ -59,7 +59,7 @@ export function directScene({
   contextBefore = '',
   contextAfter = '',
 } = {}) {
-  const context = [contextBefore, text, contextAfter].filter(Boolean).join(' ');
+  const context = [contextBefore, text].filter(Boolean).join(' ');
   const currentEmotion = inferEmotion(text);
   const contextEmotion = inferEmotion(context);
   const speakerEmotion = currentEmotion === 'neutral' ? contextEmotion : currentEmotion;
