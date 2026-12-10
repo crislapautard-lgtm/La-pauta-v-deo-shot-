@@ -8,7 +8,7 @@ const rigs = new WeakMap();
 export const ACTING = Object.freeze({
   surprise: /[¿¡]|\b(que|como|increible|sorpresa|no puede ser|en serio)\b/i,
   laugh: /\b(jaja|jeje|reir|riendo|carcajada)\b|😂|🤣/i,
-  sad: /\b(triste|llorar|perdon|lo siento|extrano|pena|me duele)\b/i,
+  sad: /\b(triste|llorar|llora|llorando|perdon|lo siento|extrano|pena|me duele)\b/i,
   angry: /\b(basta|vete|mentira|callate|jamas|enojado|enfadado|furioso)\b/i,
   walk: /\b(caminar|camina|caminando|corre|vamos|sigueme|ven conmigo)\b/i,
   greet: /\b(hola|buenos dias|buenas|bienvenido|adios|hasta luego|saluda)\b/i,
@@ -28,6 +28,7 @@ export function actingFor(text = '') {
   const normalized = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const command = normalized.replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ');
   const commands = [
+    [/\b(llorar|llora|llorando|cry|weeping)\b/, 'cry'],
     [/\b(caminar|camina|caminando|walk|andar|andate)\b/, 'walk'], [/\b(salir|sale|salte|alejarse|alejate|irse|vete|exit)\b/, 'exit'],
     [/\b(girarse|girar|voltearse|voltear|darse vuelta|date vuelta|turn)\b/, 'turn'], [/\b(usar telefono|usa telefono|mirar telefono|mira telefono|mostrar telefono|telefono|celular|movil|phone)\b/, 'phone'],
     [/\b(saludar|saluda|saludo|despedirse|hola|buenas|greet|wave)\b/, 'greet'], [/\b(senalar|senala|apuntar|apunta|mira|ahi|alli|point)\b/, 'point'],
