@@ -54,16 +54,52 @@ async function getPuter() {
 }
 
 async function getVoice(puter, context, name, text) {
-  let failure;
+  const failures = [];
   for (const voice of VOICES[name] || VOICES.LUISA) {
+    let audio;
     try {
-      const audio = await puter.ai.txt2speech(text, voice);
-      const response = await fetch(audio.src);
+      audio = await puter.ai.txt2speech(text, voice);
+    } catch (error) {
+      failures.push(`${voice.voice}: Puter no pudo sintetizar la voz (${error?.message || 'error de conexión'}).`);
+      continue;
+    }
+
+    const source = audio?.src || audio?.currentSrc;
+    if (!source) {
+      failures.push(`${voice.voice}: Puter devolvió el audio sin una dirección válida.`);
+      continue;
+    }
+
+    let response;
+    try {
+      response = await fetch(source);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await context.decodeAudioData(await response.arrayBuffer());
-    } catch (error) { failure = error; }
+    } catch (browserError) {
+      // Los audios alojados fuera del sitio pueden bloquear fetch por CORS.
+      // Puter.net.fetch obtiene el mismo recurso sin esa restricción.
+      if (/^https?:\\/\\//i.test(source) && typeof puter.net?.fetch === 'function') {
+        try {
+          response = await puter.net.fetch(source);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        } catch (puterError) {
+          failures.push(`${voice.voice}: la voz se generó, pero no se pudo descargar el audio (navegador: ${browserError?.message || 'fallo de red'}; Puter: ${puterError?.message || 'fallo de red'}).`);
+          continue;
+        }
+      } else {
+        failures.push(`${voice.voice}: la voz se generó, pero el navegador no pudo leer el audio (${browserError?.message || 'fallo de red'}).`);
+        continue;
+      }
+    }
+
+    try {
+      const data = await response.arrayBuffer();
+      if (!data.byteLength) throw new Error('el archivo de audio llegó vacío');
+      return await context.decodeAudioData(data);
+    } catch (error) {
+      failures.push(`${voice.voice}: el audio descargado no se pudo decodificar (${error?.message || 'formato no válido'}).`);
+    }
   }
-  throw failure || new Error('No se pudo generar la voz.');
+  throw new Error(failures.join(' ') || 'No se pudo generar la voz. Comprueba tu conexión e inténtalo de nuevo.');
 }
 
 function imageFromFile(file) {
