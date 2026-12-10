@@ -115,6 +115,18 @@ export function directScene({
     reactionEmotion = 'happy';
   }
   if (speakerAction === 'embrace' && isSpeaking) listenerAction = 'embrace';
+  if (speakerAction === 'cry' && isSpeaking) {
+    listenerAction = 'reassure';
+    reactionEmotion = 'sad';
+  }
+  if (speakerAction === 'angry' && isSpeaking) {
+    listenerAction = 'recoil';
+    reactionEmotion = 'surprise';
+  }
+  if ((speakerAction === 'exit' || speakerAction === 'farewell') && isSpeaking && listenerAction === 'listen') {
+    listenerAction = 'sad';
+    reactionEmotion = 'sad';
+  }
   if (speakerAction === 'reassure' && isSpeaking && listenerAction === 'listen') listenerAction = 'listen';
   if (speakerAction === 'recoil' && isSpeaking && listenerAction === 'listen') listenerAction = 'surprise';
   if (intent === 'farewell' && !isSpeaking && listenerAction === 'listen') {
