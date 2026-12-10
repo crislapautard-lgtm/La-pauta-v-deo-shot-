@@ -90,7 +90,7 @@ export function createBodyRig(image, pose, mask = null) {
     textureContext.globalCompositeOperation = 'source-over';
   }
   return {
-    image, joints, texture, mesh: createContinuousMesh(image.width, image.height, 10, 20),
+    image, joints, texture, mesh: createContinuousMesh(image.width, image.height, 8, 16),
     shoulderCenter, hipCenter, headCenter, ready: true, transition: null,
     action: null, drawTime: null, lastPose: null,
   };
