@@ -132,6 +132,15 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null)
     arms.push({ shoulder, elbow, side });
   }
 
+  const phone = new THREE.Group();
+  const phoneBody = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.19, 0.025), mat('#171923'));
+  const phoneScreen = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.16, 0.006), mat('#527d91'));
+  phoneScreen.position.z = 0.016;
+  phone.add(phoneBody, phoneScreen);
+  phone.position.set(0, -0.45, 0.09);
+  phone.visible = false;
+  arms.find((arm) => arm.side > 0)?.elbow.add(phone);
+
   const legs = [];
   for (const side of [-1, 1]) {
     const hip = pivot(body, side * 0.16, 0.96, 0);
@@ -176,6 +185,15 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null)
       if (action === 'talk') arm.shoulder.rotation.x += Math.sin(t * 5 + arm.side) * 0.08;
       if (action === 'surprise') arm.shoulder.rotation.z = arm.side * -0.9;
       if (action === 'laugh') arm.shoulder.rotation.x = -0.35;
+    }
+    phone.visible = action === 'phone';
+    if (action === 'phone') {
+      const phoneArm = arms.find((arm) => arm.side > 0);
+      if (phoneArm) {
+        phoneArm.shoulder.rotation.z = -0.62;
+        phoneArm.shoulder.rotation.x = -0.12;
+        phoneArm.elbow.rotation.z = -0.92;
+      }
     }
     for (const leg of legs) {
       leg.hip.rotation.x = swing * leg.side;
