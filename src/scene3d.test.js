@@ -44,3 +44,17 @@ test('procedural 3D character includes complete face details and updates every a
   assert.ok(Number.isFinite(character.root.position.x));
   character.dispose();
 });
+
+
+test('procedural walking approaches the conversation partner and exit moves away from center', async () => {
+  const { createProceduralCharacter } = await import('./procedural-character.js');
+  const actor = createProceduralCharacter('Walker');
+  actor.update({ action: 'walk', time: 0.2, x: -0.8, lookAtX: 0.8 });
+  const early = actor.root.position.x;
+  actor.update({ action: 'walk', time: 3, x: -0.8, lookAtX: 0.8 });
+  const later = actor.root.position.x;
+  assert.ok(later > early, 'walking should advance toward the other actor');
+  actor.update({ action: 'exit', time: 3, x: -0.8, lookAtX: 0.8 });
+  assert.ok(actor.root.position.x < -0.8, 'exit should move the actor away from the center');
+  actor.dispose();
+});
