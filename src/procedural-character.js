@@ -253,14 +253,17 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     const t = Math.max(0, Number(state.time) || 0);
     const action = state.action || 'talk';
     const emotion = state.emotion || 'neutral';
-    const walking = action === 'walk' || action === 'exit';
+    const running = action === 'run';
+    const kneeling = action === 'kneel';
+    const walking = action === 'walk' || action === 'exit' || running;
     const expressive = Math.max(0.25, Math.min(1.35, Number(state.intensity) || 0.65));
-    const phase = t * (walking ? 8.2 : 2.2);
-    const swing = walking ? Math.sin(phase) * 0.48 : 0;
+    const phase = t * (running ? 12.5 : walking ? 8.2 : 2.2);
+    const swing = walking ? Math.sin(phase) * (running ? 0.72 : 0.48) : 0;
     // Restablecer la pose base en cada fotograma evita que una acción anterior
     // deje el torso o las manos deformados al cambiar de diálogo.
     body.rotation.set(0, 0, 0);
-    body.position.y = walking ? Math.abs(Math.sin(phase * 2)) * 0.055 : Math.sin(phase) * 0.012;
+    body.position.y = walking ? Math.abs(Math.sin(phase * 2)) * (running ? 0.105 : 0.055) : kneeling ? -0.38 : Math.sin(phase) * 0.012;
+    body.rotation.x = kneeling ? -0.16 : running ? Math.sin(phase) * 0.035 : 0;
     const partnerOffset = Number.isFinite(state.lookAtX) ? state.lookAtX - (Number(state.x) || 0) : 0;
     const partnerFacing = THREE.MathUtils.clamp(Math.atan2(partnerOffset, 3.8), -0.52, 0.52);
     body.rotation.y = action === 'turn'
@@ -320,7 +323,8 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     }
     for (const leg of legs) {
       leg.hip.rotation.x = swing * leg.side;
-      leg.knee.rotation.x = walking ? Math.max(0, -swing * leg.side) * 0.75 : 0;
+      leg.knee.rotation.x = walking ? Math.max(0, -swing * leg.side) * (running ? 1.12 : 0.75) : kneeling ? 1.72 : 0;
+      if (kneeling) leg.hip.rotation.x = -1.28;
       if (action === 'sit') {
         leg.hip.rotation.x = -1.15;
         leg.knee.rotation.x = 1.25;
@@ -387,10 +391,11 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     const partnerGap = Number.isFinite(state.lookAtX) ? Math.abs(state.lookAtX - baseX) : 3.8;
     const safeTravel = Math.max(0, partnerGap - 1.35);
     const walkTravel = action === 'walk' ? towardPartner * Math.min(0.42, safeTravel, t * 0.12) : 0;
+    const runTravel = action === 'run' ? towardPartner * Math.min(0.9, safeTravel, t * 0.32) : 0;
     const embraceTravel = action === 'embrace' ? towardPartner * Math.min(0.28, safeTravel, t * 0.07) : 0;
     const exitDirection = baseX === 0 ? 1 : Math.sign(baseX);
     const exitTravel = action === 'exit' ? exitDirection * Math.min(1.8, t * 0.22) : 0;
-    root.position.x = baseX + walkTravel + embraceTravel + exitTravel;
+    root.position.x = baseX + walkTravel + runTravel + embraceTravel + exitTravel;
     root.position.z = (Number(state.z) || 0) + (action === 'recoil' ? -Math.min(0.22, Math.max(0, t * 0.035)) : 0);
   }
 
