@@ -33,7 +33,8 @@ test('walk, greet, point, turn, sit and stand return finite independently contro
     for (const key of ['leftUpperArm', 'rightUpperArm', 'leftKnee', 'rightKnee', 'torsoRotation', 'headRotation']) assert.ok(Number.isFinite(result[key]), `${action}.${key}`);
   }
   assert.notEqual(calculateRigPose(makePose(), 'greet', 0.2).leftUpperArm, calculateRigPose(makePose(), 'greet', 0.2).rightUpperArm);
-  assert.equal(calculateRigPose(makePose(), 'sit', 0).leftKnee, 0);\n  assert.ok(calculateRigPose(makePose(), 'sit', 0.65).leftKnee > 0);
+  assert.equal(calculateRigPose(makePose(), 'sit', 0).leftKnee, 0);
+  assert.ok(calculateRigPose(makePose(), 'sit', 0.65).leftKnee > 0);
 });
 
 test('transitions interpolate angles without changing the bind skeleton or limb lengths', () => {
