@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { actingForTurn, emotionForTurn, detectFaceAndPose, drawPortrait, loadVision, loadPoseReferenceModel, makeEnvelope, sampleEnvelope, visemeAt, shotComposition } from './acting-engine.js';
 import { createRiggedStage } from './rigged-stage.js';
+import { directScene } from './scene-director.js';
 
 const FORMATS = { '9:16': [720, 1280], '16:9': [1280, 720] };
 const NAMES = ['RUBEN', 'LUISA', 'ALVARO', 'PLATANO'];
@@ -324,15 +325,21 @@ export default function App() {
             const elapsedLine = item ? Math.max(0, local - item.start) : 0;
             const actorX = composition.positions[personIndex] ?? 0;
             const partnerX = composition.positions.length > 1 ? composition.positions[personIndex === 0 ? 1 : 0] : 0;
+            const direction = directScene({
+              text: current?.text || item?.text || '',
+              explicitAction: current?.action || item?.action || '',
+              isSpeaking,
+              listenerText: current?.text || '',
+            });
             modelStates[name] = {
               x: actorX,
               z: composition.depths[personIndex] ?? 0,
               lookAtX: partnerX,
-              action: isSpeaking ? actingForTurn(item?.action || item?.text || '', true) : 'listen',
+              action: direction.action,
               time: elapsedLine + index * 0.73,
               speechLevel: isSpeaking && item ? sampleEnvelope(item.env, elapsedLine, item.rate) : 0,
               viseme: isSpeaking && item ? visemeAt(item.text, elapsedLine, item.buffer.duration / item.rate) : 'rest',
-              emotion: isSpeaking && item ? emotionForTurn(item.text) : current ? emotionForTurn(current.text) : 'neutral',
+              emotion: direction.emotion,
               cameraAngle: composition.cameraAngle,
               cameraHeight: composition.cameraHeight,
               cameraDistance: composition.cameraDistance,
