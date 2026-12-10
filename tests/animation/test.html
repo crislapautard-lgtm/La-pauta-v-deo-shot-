@@ -1,0 +1,59 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#222"><canvas id="c"></canvas>
+<script type="module">
+import { drawDoll, dollPose, dollFace, fakeSpeech, DW, DH } from './doll.js';
+import { buildRig, drawRig, placementMatrix } from '../../src/animation/rig.js';
+import { makeFaceKit, drawFace } from '../../src/animation/face.js';
+import { Animator } from '../../src/animation/motion.js';
+import { planShot } from '../../src/animation/director.js';
+import { analyzeVoice } from '../../src/animation/audio.js';
+
+const out = { errors: [] };
+window.addEventListener('error', (e) => out.errors.push(String(e.message)));
+try {
+  const W = 960, H = 540;
+  const cv = document.getElementById('c'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d');
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  const params = new URLSearchParams(location.search);
+  const dollA = drawDoll({}); const dollB = drawDoll({ shirt: '#c43c6b', skin: '#d9a07c', hair: '#6b3a1a', dress: params.get('autodress') ? '#8e1f2e' : '#8e1f2e', dressTop: '#8e1f2e' });
+  const t0 = performance.now();
+  const rigA = buildRig(dollA, { pose: dollPose(), face: dollFace(), mask: null }, { maxSide: 768 });
+  const rigB = buildRig(dollB, { pose: dollPose(), face: dollFace(), mask: null }, params.get('autodress') ? {} : { longDress: true });
+  rigA.faceKit = makeFaceKit(rigA); rigB.faceKit = makeFaceKit(rigB);
+  out.buildMs = performance.now() - t0; out.dressA = rigA.dress; out.dressB = rigB.dress;
+  out.partsA = Object.keys(rigA.parts).filter((k) => rigA.parts[k]); out.partsB = Object.keys(rigB.parts).filter((k) => rigB.parts[k]);
+
+  // ----- guion de prueba con audio sintético -----
+  const mk = (voice, lineId, start, dur, text, action = '') => { const track = analyzeVoice(fakeSpeech(ac, dur, lineId)); return { voice, lineId, start, end: start + dur, text, action, track }; };
+  const items = [
+    mk('LUIS', 1, 0.4, 2.0, '¿Qué tú haces aquí?'),
+    mk('ANA', 2, 2.8, 2.0, 'Vine a buscarte.', 'ACERCARSE'),
+    mk('LUIS', 3, 5.2, 2.0, '¡No puedo creerlo!', 'SEÑALAR'),
+    mk('ANA', 4, 7.6, 2.0, 'Tenemos que hablar.', 'SENTARSE'),
+    mk('LUIS', 5, 10.0, 2.0, '¡Basta, mentira, vete!', 'SALIR'),
+  ];
+  const plan = planShot({ items, duration: 13, people: ['LUIS', 'ANA'], width: W, height: H });
+  const rigs = { LUIS: rigA, ANA: rigB }; const anim = { LUIS: new Animator(rigA, 'LUIS'), ANA: new Animator(rigB, 'ANA') };
+  const bg = () => { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#6c8f6a'); g.addColorStop(1, '#2c3d2a'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); };
+  const frame = (t) => {
+    bg();
+    const order = ['LUIS', 'ANA'].sort((a, b) => (plan.sample(a, t).speaking ? 1 : 0) - (plan.sample(b, t).speaking ? 1 : 0));
+    const info = {};
+    for (const name of order) {
+      const s = plan.sample(name, t); info[name] = { x: +s.x.toFixed(2), vis: s.visible, moving: s.moving, sit: +s.sit.toFixed(2), speaking: s.speaking, emo: s.emotion, rx: s.reaction?.emotion, act: s.action };
+      if (!s.visible) continue; const rig = rigs[name];
+      const place = { x: s.stageX, y: s.stageY, scale: s.charH / rig.restHeight, flip: s.flip };
+      const G = placementMatrix(rig, place); const pose = anim[name].pose(s, t, G);
+      drawRig(ctx, rig, pose, place, (c) => drawFace(c, rig.faceKit, pose.face));
+    }
+    return info;
+  };
+  out.frames = {};
+  const times = (params.get('times') || '0.8,1.5,3.6,4.2,6.0,8.7,10.4,11.6').split(',').map(Number);
+  for (const t of times) { out.frames[t] = frame(t); out['png' + t] = cv.toDataURL('image/png'); }
+  // rendimiento: 120 fotogramas de la escena (2 personajes)
+  const p0 = performance.now(); for (let i = 0; i < 120; i++) frame(2 + i / 30); out.msPerFrame = (performance.now() - p0) / 120;
+  // visemas del audio sintético
+  const tr = items[0].track; out.voice = { beats: tr.beats.length, maxOpen: Math.max(...tr.open), maxRound: Math.max(...tr.round), maxWide: Math.max(...tr.wide) };
+} catch (e) { out.errors.push(e.stack || String(e)); }
+window.__out = out; window.__done = true;
+</script>
