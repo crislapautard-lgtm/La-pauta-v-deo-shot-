@@ -278,6 +278,10 @@ export function createRiggedStage({ width, height, pixelRatio = 1, maxModelBytes
         }
         actor.lastStateTime = actionTime;
         const level = Math.max(0, Math.min(1, state.speechLevel || 0));
+        // Los modelos GLB con morph targets usan visemas; la malla reconstruida
+        // desde foto usa el hueso Jaw y la envolvente del audio para abrir/cerrar.
+        const jaw = actor.model.skeleton?.getBoneByName?.('Jaw');
+        if (jaw) jaw.rotation.x = -level * 0.20;
         actor.root.traverse((object) => {
           if (!object.isMesh || !object.morphTargetDictionary || !object.morphTargetInfluences) return;
           for (const [key, index] of Object.entries(object.morphTargetDictionary)) {
