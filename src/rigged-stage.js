@@ -77,7 +77,7 @@ function disposeObject(root) {
  * Stage WebGL transparente para renderizar modelos GLB riggeados dentro
  * del mismo canvas 2D que compone subtítulos, fondos y exportación.
  */
-export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
+export function createRiggedStage({ width, height, pixelRatio = 1, maxModelBytes = 100 * 1024 * 1024 } = {}) {
   const canvas = document.createElement('canvas');
   const renderer = new THREE.WebGLRenderer({
     canvas, alpha: true, antialias: true, preserveDrawingBuffer: true,
@@ -137,7 +137,7 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
     async addCharacter(name, file) {
       if (disposed) throw new Error('El escenario 3D ya fue cerrado.');
       if (!file || !/\.glb$/i.test(file.name)) throw new Error(`El modelo de ${name} debe ser un archivo .glb.`);
-      if (file.size > 100 * 1024 * 1024) throw new Error(`El modelo de ${name} supera 100 MB. Usa un GLB más ligero.`);
+      if (file.size > maxModelBytes) throw new Error(`El modelo de ${name} supera el límite de ${Math.round(maxModelBytes / 1024 / 1024)} MB recomendado para este dispositivo. Optimiza el GLB antes de cargarlo.`);
       const gltf = await parseGLB(file, loader);
       const model = gltf.scene;
       const rigInfo = inspectRiggedModel(model, gltf.animations || []);
