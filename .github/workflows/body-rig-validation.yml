@@ -26,8 +26,10 @@ jobs:
           node-version: 20
           cache: ''
 
-      - name: Install dependencies
-        run: npm install
+      - name: Generate lockfile and install dependencies
+        run: |
+          npm install --package-lock-only --ignore-scripts
+          npm ci
 
       - name: Run unit tests
         run: npm test
@@ -46,13 +48,13 @@ jobs:
         run: npm run test:visual
 
       - name: Run production app end-to-end test
-        run: npm run test:e2e
+        run: npx playwright test
 
       - name: Upload visual frames, recording and report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: fruti-novela-visual-proof
+          name: fase-1c-e2e-and-visual-proof
           path: test-results/
           if-no-files-found: warn
           retention-days: 14
