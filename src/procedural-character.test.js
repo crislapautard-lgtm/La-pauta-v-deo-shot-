@@ -7,7 +7,7 @@ test('procedural body returns to a neutral torso pose after crying', () => {
   const body = character.root.children[0];
   character.update({ action: 'cry', emotion: 'sad', time: 1.2, x: 0, lookAtX: 2 });
   assert.notEqual(body.rotation.x, 0);
-  character.update({ action: 'listen', emotion: 'neutral', time: 1.5, x: 0, lookAtX: 2 });
+  character.update({ action: 'talk', emotion: 'neutral', time: 1.5, x: 0, lookAtX: 2 });
   assert.equal(body.rotation.x, 0);
   assert.equal(body.rotation.z, 0);
   character.dispose();
