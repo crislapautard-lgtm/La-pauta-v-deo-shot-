@@ -94,6 +94,7 @@ export function directScene({
 
   if (speakerEmotion === 'angry' && speakerAction === 'talk') speakerAction = 'angry';
   if (speakerEmotion === 'laugh' && speakerAction === 'talk') speakerAction = 'laugh';
+  if (speakerEmotion === 'happy' && speakerAction === 'talk') speakerAction = 'happy';
 
   const normalizedText = normalize(text);
   const commandToListener = /\b(alejate|vete|largate|ven aqui|acercate|sientate|levantate|mirame)\b/.test(normalizedText);
@@ -106,6 +107,7 @@ export function directScene({
     else if (/\blevantate\b/.test(normalizedText)) listenerAction = 'stand';
   } else if (listenerEmotion === 'surprise') listenerAction = 'surprise';
   else if (listenerEmotion === 'laugh') listenerAction = 'laugh';
+  else if (listenerEmotion === 'happy') listenerAction = 'happy';
   else if (listenerEmotion === 'sad') listenerAction = 'sad';
   else if (listenerEmotion === 'angry') listenerAction = 'angry';
 
