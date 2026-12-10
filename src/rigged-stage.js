@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createProceduralCharacter } from './procedural-character.js';
-import { createPhotoRiggedCharacter } from './photo-to-3d.js';
 
 const ACTION_HINTS = {
   fall: /fall|fallen|drop|trip|slip|caer|caida|caída|desplom|tropez|resbal/i,
@@ -182,19 +181,30 @@ export function createRiggedStage({ width, height, pixelRatio = 1, maxModelBytes
     },
     async addPhotoCharacter(name, photoFile, onProgress) {
       if (disposed) throw new Error('El escenario 3D ya fue cerrado.');
-      const generated = await createPhotoRiggedCharacter(photoFile, onProgress);
-      const root = new THREE.Group();
-      root.name = name + '-photo-rig';
-      root.add(generated.mesh);
-      scene.add(root);
-      const mixer = new THREE.AnimationMixer(generated.mesh);
-      const actor = {
-        name, kind: 'photo', root, model: generated.mesh, mixer,
-        clips: generated.clips, activeAction: '', activeClip: null,
-        activeActionObject: null, disposed: false, baseX: 0, lastStateTime: null,
-      };
-      actors.set(name, actor);
-      return { name, generated: true, rigged: true, bones: generated.mesh.skeleton.bones.length, animations: generated.clips.map((clip) => clip.name), hasAnimations: true };
+      if (!photoFile || !photoFile.type?.startsWith('image/')) throw new Error(`Selecciona una fotografía válida para ${name}.`);
+      if (photoFile.size > 15 * 1024 * 1024) throw new Error('La fotografía supera 15 MB. Elige una imagen más ligera para que funcione en celulares.');
+      if (typeof onProgress === 'function') onProgress('Creando un personaje 3D ligero a partir de la referencia…');
+      const objectUrl = URL.createObjectURL(photoFile);
+      let photo;
+      try {
+        photo = await new Promise((resolve, reject) => {
+          const image = new Image();
+          image.onload = () => resolve(image);
+          image.onerror = () => reject(new Error('No se pudo abrir la fotografía.'));
+          image.src = objectUrl;
+        });
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+      // Construcción procedural: no descarga modelos neuronales ni usa WebGPU.
+      // La foto guía los colores del personaje; la geometría articulada se crea
+      // con primitivas 3D ligeras para que también funcione en móviles modestos.
+      const seed = [...String(name)].reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 7);
+      const character = createProceduralCharacter(name, seed, photo, null);
+      scene.add(character.root);
+      actors.set(name, { name, kind: 'procedural', root: character.root, character });
+      if (typeof onProgress === 'function') onProgress('Personaje 3D ligero creado.');
+      return { name, generated: true, rigged: false, animations: ['Idle', 'Walk', 'Run', 'Talk', 'Wave', 'Point', 'Turn', 'Surprise', 'Cry', 'Laugh', 'Sit', 'Kneel', 'Fall', 'GetUp', 'Phone', 'Embrace'], hasAnimations: true };
     },
     addProceduralCharacter(name, seed = 0, referencePhoto = null, referencePose = null) {
       if (disposed) throw new Error('El escenario 3D ya fue cerrado.');
