@@ -7,6 +7,10 @@ const normalize = (value = '') => String(value)
   .trim();
 
 const ACTION_RULES = [
+  [/\\b(llora|llorar|llorando|llore|estoy llorando)\\b/, 'cry'],
+  [/\\b(abrazame|abrazar|abraza|dame un abrazo)\\b/, 'embrace'],
+  [/\\b(calmate|tranquilo|tranquila|estoy aqui|te voy a ayudar)\\b/, 'reassure'],
+  [/\\b(retrocede|hacia atras|no te acerques|aparta)\\b/, 'recoil'],
   [/\b(alejate|vete|sal de aqui|largate|me voy|irse|salir|sale de aqui)\b/, 'exit'],
   [/\b(caminar|camina|caminando|acercate|ven aqui|ven conmigo|corre|sigueme)\b/, 'walk'],
   [/\b(sentarse|sientate|sentado|tomar asiento)\b/, 'sit'],
@@ -71,13 +75,15 @@ export function directScene({
   let speakerAction = explicit ? inferAction(explicit) : inferAction(text);
   if (explicit && speakerAction === 'talk') {
     const aliases = {
-      alejarse: 'exit', alejate: 'exit', llorar: 'sad', llorando: 'sad',
+      alejarse: 'exit', alejate: 'exit', llorar: 'cry', llorando: 'cry',
       caminar: 'walk', caminarse: 'walk', salir: 'exit', girar: 'turn',
-      sentarse: 'sit', levantarse: 'stand', saludar: 'greet',
+      sentarse: 'sit', levantarse: 'stand', saludar: 'greet', abrazar: 'embrace',
+      consolar: 'reassure', despedirse: 'farewell',
     };
     speakerAction = aliases[explicit] || 'talk';
   }
   if (speakerEmotion === 'sad' && speakerAction === 'talk') speakerAction = 'sad';
+  if (speakerEmotion === 'sad' && /\\b(lloro|llorar|llorando|llore)\\b/.test(normalize(text))) speakerAction = 'cry';
   if (speakerEmotion === 'angry' && speakerAction === 'talk') speakerAction = 'angry';
   if (speakerEmotion === 'laugh' && speakerAction === 'talk') speakerAction = 'laugh';
 
@@ -104,6 +110,13 @@ export function directScene({
     reactionEmotion = 'angry';
   }
   if (intent === 'reconciliation' && listenerAction === 'listen') {
+    listenerAction = 'reassure';
+    reactionEmotion = 'happy';
+  }
+  if (speakerAction === 'embrace' && isSpeaking) listenerAction = 'embrace';
+  if (speakerAction === 'reassure' && isSpeaking && listenerAction === 'listen') listenerAction = 'listen';
+  if (speakerAction === 'recoil' && isSpeaking && listenerAction === 'listen') listenerAction = 'surprise';
+  if (intent === 'farewell' && !isSpeaking && listenerAction === 'listen') {
     listenerAction = 'sad';
     reactionEmotion = 'sad';
   }
