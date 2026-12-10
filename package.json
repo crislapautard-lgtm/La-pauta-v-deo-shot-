@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "voice:generate": "node scripts/generar-voz.mjs",
-    "test": "node --test src/*.test.js"
+    "test": "node --test src/*.test.js",
+    "test:visual": "playwright test --config=playwright.visual.config.mjs"
   },
   "dependencies": {
     "fflate": "^0.8.2",
@@ -19,6 +20,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
-    "vite": "^6.0.7"
+    "vite": "^6.0.7",
+    "@playwright/test": "^1.56.1"
   }
 }
