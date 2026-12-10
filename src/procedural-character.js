@@ -4,6 +4,53 @@ const SKIN = ['#b97952', '#d39a72', '#8d5a42', '#e0b18b'];
 const SHIRTS = ['#202a45', '#8c2635', '#176b63', '#49336e', '#b36b24'];
 const PANTS = ['#20212a', '#343a46', '#262d27', '#493b35'];
 
+function rgbHex(r, g, b) {
+  return '#' + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+}
+function medianColor(pixels, predicate = () => true) {
+  const chosen = pixels.filter(predicate);
+  if (chosen.length < 8) return null;
+  const channel = (index) => chosen.map((pixel) => pixel[index]).sort((a, b) => a - b)[Math.floor(chosen.length / 2)];
+  return rgbHex(channel(0), channel(1), channel(2));
+}
+/* Lee zonas aproximadas de la foto como referencia cromática. No corta ni
+   reutiliza píxeles en el render: solo adapta materiales del humanoide 3D. */
+function appearanceFromPhoto(photo) {
+  if (!photo) return {};
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 96; canvas.height = 128;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const scale = Math.max(canvas.width / photo.width, canvas.height / photo.height);
+    const sw = photo.width * scale, sh = photo.height * scale;
+    ctx.drawImage(photo, (canvas.width - sw) / 2, (canvas.height - sh) / 2, sw, sh);
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    const region = (x0, y0, x1, y1) => {
+      const pixels = [];
+      for (let y = y0; y < y1; y += 1) for (let x = x0; x < x1; x += 1) {
+        const i = (y * canvas.width + x) * 4;
+        if (data[i + 3] > 180) pixels.push([data[i], data[i + 1], data[i + 2]]);
+      }
+      return pixels;
+    };
+    const face = region(30, 25, 66, 58);
+    const hair = region(24, 5, 72, 29);
+    const shirt = region(18, 57, 78, 91);
+    const pants = region(20, 91, 76, 125);
+    const skin = medianColor(face, ([r, g, b]) => {
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      return r > 55 && r >= g * 0.92 && r >= b * 1.02 && max - min > 12;
+    });
+    const darkHair = medianColor(hair, ([r, g, b]) => Math.max(r, g, b) < 105);
+    const clothing = medianColor(shirt, ([r, g, b]) => Math.max(r, g, b) > 28 && Math.max(r, g, b) < 235);
+    const lower = medianColor(pants, ([r, g, b]) => Math.max(r, g, b) > 18 && Math.max(r, g, b) < 210);
+    return { skin: skin || null, hair: darkHair || null, shirt: clothing || null, pants: lower || null };
+  } catch (error) {
+    console.warn('No se pudo analizar la referencia de color de la fotografía:', error);
+    return {};
+  }
+}
+
 function capsule(radius, length, mat) {
   return new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 5, 10), mat);
 }
@@ -19,12 +66,13 @@ function pivot(parent, x, y, z) {
 
 /* Humanoide 3D procedural articulado. Es un personaje estilizado genérico,
    no una reconstrucción de la identidad de una fotografía. */
-export function createProceduralCharacter(name, seed = 0) {
-  const skin = mat(SKIN[seed % SKIN.length]);
-  const shirt = mat(SHIRTS[seed % SHIRTS.length]);
-  const pants = mat(PANTS[seed % PANTS.length]);
+export function createProceduralCharacter(name, seed = 0, referencePhoto = null) {
+  const appearance = appearanceFromPhoto(referencePhoto);
+  const skin = mat(appearance.skin || SKIN[seed % SKIN.length]);
+  const shirt = mat(appearance.shirt || SHIRTS[seed % SHIRTS.length]);
+  const pants = mat(appearance.pants || PANTS[seed % PANTS.length]);
   const shoes = mat('#171820');
-  const dark = mat('#17131a');
+  const dark = mat(appearance.hair || '#17131a');
   const white = mat('#fff4e9');
   const iris = mat('#211a19');
   const root = new THREE.Group();
