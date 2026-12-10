@@ -18,7 +18,7 @@ function pointFor(pose, index) {
 /** Pose channels are radians; time is seconds since the current action began. */
 export function calculateRigPose(pose, action = 'listen', time = 0) {
   const safeTime = Number.isFinite(time) ? Math.max(0, time) : 0;
-  const joints = Object.fromEntries(Object.entries(JOINTS).map(([name, index]) => [name, pointFor(pose, index)]));
+  const joints = Object.fromEntries(Object.entries(JOINTS).map(([name, index]) => [name, pointFor(pose?.[name] ? { [index]: pose[name] } : pose, index)]));
   const walk = action === 'walk' || action === 'exit';
   const phase = safeTime * (walk ? 6.4 : 1.8);
   const stride = Math.sin(phase);
@@ -40,7 +40,7 @@ export function calculateRigPose(pose, action = 'listen', time = 0) {
     rightKnee: walk ? Math.max(0, -Math.cos(phase)) * 0.72 : sitting * 1.12,
     sit: sitting,
     // Walking advances the root while feet alternate; exit walks steadily out of frame.
-    rootX: walk ? (action === 'exit' ? 1 : 0.42) * Math.min(safeTime, action === 'exit' ? 4.5 : 2.4) : 0,
+    rootX: walk ? (action === 'exit' ? 0.62 : 0.14) * safeTime : 0,
     rootY: walk ? Math.abs(Math.cos(phase * 2)) * 0.008 : 0,
     joints,
   };
@@ -145,7 +145,7 @@ export function drawBodyRig(ctx, rig, box, action = 'listen', time = 0) {
   if (rig.action !== action) { rig.transition = { from: rig.lastPose || calculateRigPose(rig.joints, rig.action || 'listen', time), start: time }; rig.action = action; }
   if (rig.transition) { pose = blendRigPose(rig.transition.from, target, (time - rig.transition.start) / 0.32); if (time - rig.transition.start >= 0.32) rig.transition = null; }
   rig.lastPose = pose; rig.drawTime = time;
-  const movedBox = { ...box, x: box.x + pose.rootX * box.width * 0.075, y: box.y + pose.rootY * box.height };
+  const movedBox = { ...box, x: box.x + pose.rootX * box.width, y: box.y + pose.rootY * box.height };
   const torsoCenter = { x: (rig.shoulderCenter.x + rig.hipCenter.x) / 2, y: (rig.shoulderCenter.y + rig.hipCenter.y) / 2 };
   const moveTorso = (p) => {
     const rotated = rotateAround(p, torsoCenter, pose.torsoRotation, rig.image);
