@@ -1,0 +1,144 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const ACTION_HINTS = {
+  walk: /walk|run|locomot|caminar|correr/i,
+  exit: /walk|run|exit|leave|caminar|salir/i,
+  greet: /wave|greet|hello|salud/i,
+  point: /point|indicate|senal|señal/i,
+  sit: /sit|sitting|sentar/i,
+  stand: /stand|idle|levant|parar/i,
+  turn: /turn|rotate|girar/i,
+  listen: /listen|idle|breath|esperar/i,
+  talk: /talk|speak|speech|hablar/i,
+  surprise: /surpris|shock|sorprend/i,
+  laugh: /laugh|smile|reir|reír/i,
+};
+
+function parseGLB(file, loader) {
+  return new Promise((resolve, reject) => {
+    file.arrayBuffer().then((buffer) => {
+      loader.parse(buffer, '', resolve, (error) => reject(error || new Error('No se pudo leer el modelo 3D.')));
+    }).catch(reject);
+  });
+}
+
+function disposeObject(root) {
+  root.traverse((object) => {
+    if (!object.isMesh) return;
+    object.geometry?.dispose();
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    materials.filter(Boolean).forEach((entry) => {
+      for (const value of Object.values(entry)) if (value?.isTexture) value.dispose();
+      entry.dispose();
+    });
+  });
+}
+
+/**
+ * Stage WebGL transparente para renderizar modelos GLB riggeados dentro
+ * del mismo canvas 2D que compone subtítulos, fondos y exportación.
+ */
+export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
+  const canvas = document.createElement('canvas');
+  const renderer = new THREE.WebGLRenderer({
+    canvas, alpha: true, antialias: true, preserveDrawingBuffer: true,
+    powerPreference: 'low-power',
+  });
+  renderer.setPixelRatio(Math.min(pixelRatio, 1));
+  renderer.setSize(width || 720, height || 1280, false);
+  renderer.setClearColor(0x000000, 0);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(32, (width || 720) / (height || 1280), 0.1, 100);
+  camera.position.set(0, 1.55, 8.7);
+  camera.lookAt(0, 1.35, 0);
+  scene.add(new THREE.HemisphereLight('#fff1df', '#4a4058', 2.1));
+  const key = new THREE.DirectionalLight('#fff2df', 2.6);
+  key.position.set(-3, 7, 5);
+  scene.add(key);
+  const fill = new THREE.PointLight('#9bafff', 12, 16);
+  fill.position.set(3, 3, 3);
+  scene.add(fill);
+
+  const actors = new Map();
+  const loader = new GLTFLoader();
+  let disposed = false;
+
+  return {
+    canvas,
+    async addCharacter(name, file) {
+      if (disposed) throw new Error('El escenario 3D ya fue cerrado.');
+      if (!file || !/\.glb$/i.test(file.name)) throw new Error(`El modelo de ${name} debe ser un archivo .glb.`);
+      if (file.size > 100 * 1024 * 1024) throw new Error(`El modelo de ${name} supera 100 MB. Usa un GLB más ligero.`);
+      const gltf = await parseGLB(file, loader);
+      const root = gltf.scene;
+      root.name = name;
+      root.traverse((object) => {
+        if (object.isMesh) { object.castShadow = true; object.frustumCulled = false; }
+      });
+      const bounds = new THREE.Box3().setFromObject(root);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      bounds.getSize(size);
+      bounds.getCenter(center);
+      if (!Number.isFinite(size.y) || size.y <= 0.001) throw new Error(`El GLB de ${name} no contiene una figura 3D visible.`);
+      const scale = 2.85 / size.y;
+      root.scale.multiplyScalar(scale);
+      root.position.x -= center.x * scale;
+      root.position.y -= bounds.min.y * scale;
+      root.position.z -= center.z * scale;
+      scene.add(root);
+
+      const mixer = new THREE.AnimationMixer(root);
+      const clips = gltf.animations || [];
+      const actor = { name, root, mixer, clips, activeAction: '', activeClip: null, disposed: false, baseX: 0 };
+      actors.set(name, actor);
+      return { name, animations: clips.map((clip) => clip.name), hasAnimations: clips.length > 0 };
+    },
+    render(states = {}) {
+      if (disposed) return;
+      for (const [name, actor] of actors) {
+        const state = states[name];
+        actor.root.visible = Boolean(state);
+        if (!state) continue;
+        actor.root.position.x = Number.isFinite(state.x) ? state.x : actor.baseX;
+        actor.root.position.z = Number.isFinite(state.z) ? state.z : 0;
+        const action = state.action || 'listen';
+        const hint = ACTION_HINTS[action] || ACTION_HINTS.listen;
+        const clip = actor.clips.find((item) => hint.test(item.name)) || actor.clips.find((item) => /idle|stand|base/i.test(item.name)) || actor.clips[0] || null;
+        if (clip !== actor.activeClip) {
+          actor.mixer.stopAllAction();
+          actor.activeClip = clip;
+          actor.activeAction = action;
+          if (clip) actor.mixer.clipAction(clip).reset().play();
+        }
+        if (clip) actor.mixer.setTime(Math.max(0, state.time || 0));
+        const level = Math.max(0, Math.min(1, state.speechLevel || 0));
+        actor.root.traverse((object) => {
+          if (!object.isMesh || !object.morphTargetDictionary || !object.morphTargetInfluences) return;
+          for (const [key, index] of Object.entries(object.morphTargetDictionary)) {
+            if (/jawopen|mouthopen|viseme_aa|viseme_oh|mouth_a/i.test(key)) object.morphTargetInfluences[index] = level;
+          }
+        });
+        if (action === 'exit' && !clip) actor.root.position.x += Math.min(2.2, Math.max(0, state.time || 0) * 0.35);
+      }
+      renderer.render(scene, camera);
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const actor of actors.values()) {
+        actor.mixer.stopAllAction();
+        actor.mixer.uncacheRoot(actor.root);
+        disposeObject(actor.root);
+        actor.disposed = true;
+      }
+      actors.clear();
+      renderer.dispose();
+    },
+  };
+}
