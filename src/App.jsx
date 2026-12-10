@@ -241,8 +241,17 @@ export default function App() {
       const poseReferences = {};
       if (auto3D && Object.keys(photos).length) {
         setStatus('Analizando proporciones corporales de las fotografías…');
-        poseReferenceModel = await loadPoseReferenceModel();
-        for (const [name, photo] of Object.entries(photos)) poseReferences[name] = poseReferenceModel.detect(photo);
+        try {
+          poseReferenceModel = await loadPoseReferenceModel();
+          for (const [name, photo] of Object.entries(photos)) poseReferences[name] = poseReferenceModel.detect(photo);
+        } catch (visionError) {
+          // La estimación de pose es una mejora opcional: nunca debe bloquear
+          // el render 3D procedural ni la exportación si el modelo local falla.
+          console.warn('El análisis corporal no está disponible; se usará el cuerpo 3D base:', visionError);
+          poseReferenceModel?.close();
+          poseReferenceModel = null;
+          setStatus('No se pudo analizar la pose de la foto. Se continuará con el personaje 3D estilizado.');
+        }
       }
       if (Object.keys(models).length || auto3D) {
         setStatus('Cargando modelos 3D y sus animaciones…');
