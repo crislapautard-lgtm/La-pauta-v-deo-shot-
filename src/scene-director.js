@@ -1,29 +1,29 @@
 const normalize = (value = '') => String(value)
   .normalize('NFD')
-  .replace(/[\\u0300-\\u036f]/g, '')
+  .replace(/[\u0300-\u036f]/g, '')
   .toLowerCase()
   .replace(/[^a-z0-9ñ ]/g, ' ')
-  .replace(/\\s+/g, ' ')
+  .replace(/\s+/g, ' ')
   .trim();
 
 const ACTION_RULES = [
-  [/\\b(alejate|vete|sal de aqui|largate|me voy|irse|salir|sale de aqui)\\b/, 'exit'],
-  [/\\b(caminar|camina|caminando|acercate|ven aqui|ven conmigo|corre|sigueme)\\b/, 'walk'],
-  [/\\b(sentarse|sientate|sentado|tomar asiento)\\b/, 'sit'],
-  [/\\b(levantate|ponte de pie|levantarse)\\b/, 'stand'],
-  [/\\b(girate|volteate|date vuelta|girarse|voltearse)\\b/, 'turn'],
-  [/\\b(telefono|celular|movil|llamar|mensaje|mensajear)\\b/, 'phone'],
-  [/\\b(hola|buenos dias|buenas tardes|buenas noches|adios|hasta luego|saludos)\\b/, 'greet'],
-  [/\\b(mira|observa|fijate|senala|apunta|ahi|alli)\\b/, 'point'],
+  [/\b(alejate|vete|sal de aqui|largate|me voy|irse|salir|sale de aqui)\b/, 'exit'],
+  [/\b(caminar|camina|caminando|acercate|ven aqui|ven conmigo|corre|sigueme)\b/, 'walk'],
+  [/\b(sentarse|sientate|sentado|tomar asiento)\b/, 'sit'],
+  [/\b(levantate|ponte de pie|levantarse)\b/, 'stand'],
+  [/\b(girate|volteate|date vuelta|girarse|voltearse)\b/, 'turn'],
+  [/\b(telefono|celular|movil|llamar|mensaje|mensajear)\b/, 'phone'],
+  [/\b(hola|buenos dias|buenas tardes|buenas noches|adios|hasta luego|saludos)\b/, 'greet'],
+  [/\b(mira|observa|fijate|senala|apunta|ahi|alli)\b/, 'point'],
 ];
 
 function inferEmotion(text) {
   const value = normalize(text);
-  if (/\\b(jaja|jeje|carcajada|me da risa|que gracioso)\\b/.test(value)) return 'laugh';
-  if (/\\b(lloro|llorar|llorando|triste|me duele|perdi|perdon|lo siento|no te vayas|me abandonas|terminamos|se acabo|me voy)\\b/.test(value)) return 'sad';
-  if (/\\b(basta|callate|mentira|furioso|enojado|odio|largate|no te soporto|traicion)\\b/.test(value)) return 'angry';
-  if (/\\b(que|como|enserio|en serio|increible|no puede ser|que paso)\\b/.test(value) || /[!?]{2,}/.test(text)) return 'surprise';
-  if (/\\b(te quiero|te amo|gracias|felicidades|que alegria|te extrane|te extrañe)\\b/.test(value)) return 'happy';
+  if (/\b(jaja|jeje|carcajada|me da risa|que gracioso)\b/.test(value)) return 'laugh';
+  if (/\b(lloro|llorar|llorando|triste|me duele|perdi|perdon|lo siento|no te vayas|me abandonas|terminamos|se acabo|me voy)\b/.test(value)) return 'sad';
+  if (/\b(basta|callate|mentira|furioso|enojado|odio|largate|no te soporto|traicion)\b/.test(value)) return 'angry';
+  if (/\b(que|como|enserio|en serio|increible|no puede ser|que paso)\b/.test(value) || /[!?]{2,}/.test(text)) return 'surprise';
+  if (/\b(te quiero|te amo|gracias|felicidades|que alegria|te extrane|te extrañe)\b/.test(value)) return 'happy';
   return 'neutral';
 }
 
@@ -37,13 +37,13 @@ function inferAction(text) {
 
 function inferSceneIntent(text) {
   const value = normalize(text);
-  if (/\\b(terminamos|se acabo|me voy|no quiero seguir|no te quiero ver)\\b/.test(value)) return 'breakup';
-  if (/\\b(perdon|lo siento|perdoname|fue mi culpa)\\b/.test(value)) return 'reconciliation';
-  if (/\\b(hola|buenos dias|buenas tardes|buenas noches|mucho gusto)\\b/.test(value)) return 'greeting';
-  if (/\\b(adios|hasta luego|me despido|nos vemos)\\b/.test(value)) return 'farewell';
-  if (/\\b(telefono|celular|movil|llamar|mensaje)\\b/.test(value)) return 'phone';
-  if (/\\b(basta|callate|odio|mentira|traicion|no te soporto)\\b/.test(value)) return 'conflict';
-  if (/\\b(te amo|te quiero|te extrane|te extrañe)\\b/.test(value)) return 'affection';
+  if (/\b(terminamos|se acabo|me voy|no quiero seguir|no te quiero ver)\b/.test(value)) return 'breakup';
+  if (/\b(perdon|lo siento|perdoname|fue mi culpa)\b/.test(value)) return 'reconciliation';
+  if (/\b(hola|buenos dias|buenas tardes|buenas noches|mucho gusto)\b/.test(value)) return 'greeting';
+  if (/\b(adios|hasta luego|me despido|nos vemos)\b/.test(value)) return 'farewell';
+  if (/\b(telefono|celular|movil|llamar|mensaje)\b/.test(value)) return 'phone';
+  if (/\b(basta|callate|odio|mentira|traicion|no te soporto)\b/.test(value)) return 'conflict';
+  if (/\b(te amo|te quiero|te extrane|te extrañe)\b/.test(value)) return 'affection';
   return 'conversation';
 }
 
@@ -82,14 +82,14 @@ export function directScene({
   if (speakerEmotion === 'laugh' && speakerAction === 'talk') speakerAction = 'laugh';
 
   const normalizedText = normalize(text);
-  const commandToListener = /\\b(alejate|vete|largate|ven aqui|acercate|sientate|levantate|mirame)\\b/.test(normalizedText);
+  const commandToListener = /\b(alejate|vete|largate|ven aqui|acercate|sientate|levantate|mirame)\b/.test(normalizedText);
   let listenerAction = 'listen';
   let reactionEmotion = listenerEmotion;
   if (commandToListener) {
-    if (/\\b(alejate|vete|largate)\\b/.test(normalizedText)) listenerAction = 'exit';
-    else if (/\\b(ven aqui|acercate)\\b/.test(normalizedText)) listenerAction = 'walk';
-    else if (/\\bsientate\\b/.test(normalizedText)) listenerAction = 'sit';
-    else if (/\\blevantate\\b/.test(normalizedText)) listenerAction = 'stand';
+    if (/\b(alejate|vete|largate)\b/.test(normalizedText)) listenerAction = 'exit';
+    else if (/\b(ven aqui|acercate)\b/.test(normalizedText)) listenerAction = 'walk';
+    else if (/\bsientate\b/.test(normalizedText)) listenerAction = 'sit';
+    else if (/\blevantate\b/.test(normalizedText)) listenerAction = 'stand';
   } else if (listenerEmotion === 'surprise') listenerAction = 'surprise';
   else if (listenerEmotion === 'laugh') listenerAction = 'laugh';
   else if (listenerEmotion === 'sad') listenerAction = 'sad';
