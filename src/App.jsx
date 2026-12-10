@@ -289,7 +289,8 @@ export default function App() {
         // RUBÉN queda a la izquierda y LUISA a la derecha en el encuentro; al despedirse
         // LUISA queda delante/izquierda y RUBÉN detrás/derecha. Cada foto se dibuja una vez.
         const cast = ['RUBEN', 'LUISA'].filter((name) => photos[name] && faceData[name]);
-        const people = cast.length ? cast : [...new Set(plan.items.map((item) => item.voice).filter(Boolean))].slice(0, 2);
+        const directedCast = index === 1 ? ['LUISA', 'RUBEN'].filter((name) => cast.includes(name)) : cast;
+        const people = directedCast.length ? directedCast : [...new Set(plan.items.map((item) => item.voice).filter(Boolean))].slice(0, 2);
         const portraitHeight = height * 0.90;
         const slots = people.length > 1
           ? (index === 0
