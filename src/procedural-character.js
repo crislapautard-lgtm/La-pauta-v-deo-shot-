@@ -42,8 +42,14 @@ function appearanceFromPhoto(photo) {
       return r > 55 && r >= g * 0.92 && r >= b * 1.02 && max - min > 12;
     });
     const darkHair = medianColor(hair, ([r, g, b]) => Math.max(r, g, b) < 105);
-    const clothing = medianColor(shirt, ([r, g, b]) => Math.max(r, g, b) > 28 && Math.max(r, g, b) < 235);
-    const lower = medianColor(pants, ([r, g, b]) => Math.max(r, g, b) > 18 && Math.max(r, g, b) < 210);
+    const clothing = medianColor(shirt, ([r, g, b]) => {
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      return max > 72 && max < 245 && max - min > 24;
+    });
+    const lower = medianColor(pants, ([r, g, b]) => {
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      return max > 58 && max < 235 && max - min > 18;
+    });
     return { skin: skin || null, hair: darkHair || null, shirt: clothing || null, pants: lower || null };
   } catch (error) {
     console.warn('No se pudo analizar la referencia de color de la fotografía:', error);
@@ -98,12 +104,12 @@ function vividMat(color) {
   const vivid = new THREE.Color(color);
   const hsl = { h: 0, s: 0, l: 0 };
   vivid.getHSL(hsl);
-  vivid.setHSL(hsl.h, Math.max(0.68, Math.min(0.94, hsl.s * 1.55)), Math.max(0.39, Math.min(0.66, hsl.l * 1.22)));
+  vivid.setHSL(hsl.h, Math.max(0.78, Math.min(0.98, hsl.s * 1.75)), Math.max(0.48, Math.min(0.68, hsl.l * 1.3)));
   return new THREE.MeshStandardMaterial({
     color: vivid,
     emissive: vivid,
-    emissiveIntensity: 0.075,
-    roughness: 0.48,
+    emissiveIntensity: 0.16,
+    roughness: 0.42,
     metalness: 0.01,
   });
 }
@@ -119,7 +125,12 @@ function pivot(parent, x, y, z) {
 export function createProceduralCharacter(name, seed = 0, referencePhoto = null, referencePose = null) {
   const appearance = appearanceFromPhoto(referencePhoto);
   const proportions = proportionsFromPose(referencePose, referencePhoto);
-  const skin = mat(appearance.skin || SKIN[seed % SKIN.length]);
+  const skin = new THREE.MeshStandardMaterial({
+    color: appearance.skin || SKIN[seed % SKIN.length],
+    emissive: appearance.skin || SKIN[seed % SKIN.length],
+    emissiveIntensity: 0.055,
+    roughness: 0.72,
+  });
   const shirt = vividMat(appearance.shirt || SHIRTS[seed % SHIRTS.length]);
   const pants = vividMat(appearance.pants || PANTS[seed % PANTS.length]);
   const shoes = mat('#171820');
@@ -183,6 +194,16 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
   collar.position.set(0, 1.54, 0.012);
   collar.rotation.x = Math.PI / 2;
   body.add(collar);
+  // Detalles de vestuario para que el cuerpo no parezca una cápsula lisa.
+  const trim = new THREE.MeshStandardMaterial({ color: '#ffe36b', emissive: '#ffb52e', emissiveIntensity: 0.22, roughness: 0.38 });
+  const chestStripe = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.47, 0.018), trim);
+  chestStripe.position.set(0, 1.22, 0.294);
+  body.add(chestStripe);
+  for (let button = 0; button < 3; button += 1) {
+    const detail = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), trim);
+    detail.position.set(0.09, 1.38 - button * 0.15, 0.292);
+    body.add(detail);
+  }
 
   const arms = [];
   for (const side of [-1, 1]) {
