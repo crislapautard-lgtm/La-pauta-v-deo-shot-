@@ -75,3 +75,22 @@ test('director returns a narrative intent and acting intensity', () => {
   assert.equal(result.intent, 'conversation');
   assert.equal(result.intensity, 1);
 });
+
+
+test('director distinguishes crying from general sadness', () => {
+  const result = directScene({ text: 'Estoy llorando, no puedo más.', isSpeaking: true });
+  assert.equal(result.action, 'cry');
+  assert.equal(result.emotion, 'sad');
+});
+
+test('director recognizes comforting and embrace cues', () => {
+  assert.equal(directScene({ text: 'Ven, déjame abrazarte.', explicitAction: 'abrazar', isSpeaking: true }).action, 'embrace');
+  assert.equal(directScene({ text: 'Tranquila, estoy aquí para ayudarte.', explicitAction: 'consolar', isSpeaking: true }).action, 'reassure');
+});
+
+test('director treats goodbye as a farewell action and a sad listener reaction', () => {
+  const speaker = directScene({ text: 'Adiós, hasta luego.', isSpeaking: true });
+  const listener = directScene({ text: 'Adiós, hasta luego.', isSpeaking: false });
+  assert.equal(speaker.action, 'farewell');
+  assert.equal(listener.action, 'sad');
+});
