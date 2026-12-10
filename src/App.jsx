@@ -254,6 +254,7 @@ export default function App() {
             const elapsedLine = item ? Math.max(0, local - item.start) : 0;
             modelStates[name] = {
               x: people.length > 1 ? (personIndex === 0 ? -0.88 : 0.88) : 0,
+              lookAtX: people.length > 1 ? (personIndex === 0 ? 0.88 : -0.88) : 0,
               action: isSpeaking ? (item?.action ? actingForTurn(item.action, true) : 'talk') : 'listen',
               time: elapsedLine,
               speechLevel: isSpeaking && item ? sampleEnvelope(item.env, elapsedLine, item.rate) : 0,
