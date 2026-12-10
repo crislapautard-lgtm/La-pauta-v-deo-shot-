@@ -130,7 +130,10 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
 
       const mixer = new THREE.AnimationMixer(model);
       const clips = gltf.animations || [];
-      const actor = { name, root, model, mixer, clips, activeAction: '', activeClip: null, disposed: false, baseX: 0 };
+      const actor = {
+        name, root, model, mixer, clips, activeAction: '', activeClip: null,
+        activeActionObject: null, disposed: false, baseX: 0, lastStateTime: null,
+      };
       actors.set(name, actor);
       return { name, animations: clips.map((clip) => clip.name), hasAnimations: clips.length > 0 };
     },
@@ -170,12 +173,16 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
           actor.character.update(state);
           continue;
         }
-        actor.root.position.x = Number.isFinite(state.x) ? state.x : actor.baseX;
+        const baseX = Number.isFinite(state.x) ? state.x : actor.baseX;
+        const action = state.action || 'listen';
+        const actionTime = Math.max(0, Number(state.time) || 0);
+        const exitDirection = baseX === 0 ? 1 : Math.sign(baseX);
+        const exitTravel = action === 'exit' ? exitDirection * Math.min(1.8, actionTime * 0.22) : 0;
+        actor.root.position.x = baseX + exitTravel;
         actor.root.position.z = Number.isFinite(state.z) ? state.z : 0;
         actor.root.rotation.y = Number.isFinite(state.lookAtX)
           ? THREE.MathUtils.clamp(Math.atan2(state.lookAtX - actor.root.position.x, 8), -0.34, 0.34)
           : 0;
-        const action = state.action || 'listen';
         const hint = ACTION_HINTS[action] || ACTION_HINTS.listen;
         const clip = actor.clips.find((item) => hint.test(item.name)) || actor.clips.find((item) => /idle|stand|base/i.test(item.name)) || actor.clips[0] || null;
         if (clip !== actor.activeClip) {
@@ -187,7 +194,14 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
           actor.activeClip = clip;
           actor.activeAction = action;
         }
-        if (clip) actor.mixer.setTime(Math.max(0, state.time || 0));
+        // Avanzar el mezclador por delta real de la línea. setTime() en cada
+        // fotograma reiniciaba la mezcla y anulaba el cross-fade entre clips.
+        if (clip) {
+          const previousTime = actor.lastStateTime;
+          const delta = previousTime === null ? 0 : THREE.MathUtils.clamp(actionTime - previousTime, 0, 0.1);
+          actor.mixer.update(delta);
+        }
+        actor.lastStateTime = actionTime;
         const level = Math.max(0, Math.min(1, state.speechLevel || 0));
         actor.root.traverse((object) => {
           if (!object.isMesh || !object.morphTargetDictionary || !object.morphTargetInfluences) return;
@@ -195,7 +209,7 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
             if (/jawopen|mouthopen|viseme_aa|viseme_oh|mouth_a/i.test(key)) object.morphTargetInfluences[index] = level;
           }
         });
-        if (action === 'exit' && !clip) actor.root.position.x += Math.min(2.2, Math.max(0, state.time || 0) * 0.35);
+
       }
       renderer.render(scene, camera);
     },
