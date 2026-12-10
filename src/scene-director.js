@@ -7,6 +7,8 @@ const normalize = (value = '') => String(value)
   .trim();
 
 const ACTION_RULES = [
+  [/\\b(arrodillate|arrodillarse|ponte de rodillas|de rodillas|se arrodilla)\\b/, 'kneel'],
+  [/\\b(corre|corriendo|correr|sal corriendo|huye|escapa)\\b/, 'run'],
   [/\b(llora|lloro|llorar|llorando|llore|estoy llorando)\b/, 'cry'],
   [/\b(abrazame|abrazar|abraza|dame un abrazo)\b/, 'embrace'],
   [/\b(calmate|tranquilo|tranquila|estoy aqui|te voy a ayudar)\b/, 'reassure'],
@@ -77,7 +79,7 @@ export function directScene({
   if (explicit && speakerAction === 'talk') {
     const aliases = {
       alejarse: 'exit', alejate: 'exit', llorar: 'cry', llorando: 'cry',
-      caminar: 'walk', caminarse: 'walk', salir: 'exit', girar: 'turn',
+      caminar: 'walk', caminarse: 'walk', correr: 'run', arrodillarse: 'kneel', arrodillate: 'kneel', salir: 'exit', girar: 'turn',
       sentarse: 'sit', levantarse: 'stand', saludar: 'greet', abrazar: 'embrace',
       consolar: 'reassure', despedirse: 'farewell',
     };
