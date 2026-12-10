@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { actingForTurn, emotionForTurn, detectFaceAndPose, drawPortrait, loadVision, loadPoseReferenceModel, makeEnvelope, sampleEnvelope, visemeAt } from './acting-engine.js';
+import { actingForTurn, emotionForTurn, detectFaceAndPose, drawPortrait, loadVision, loadPoseReferenceModel, makeEnvelope, sampleEnvelope, visemeAt, shotComposition } from './acting-engine.js';
 import { createRiggedStage } from './rigged-stage.js';
 
 const FORMATS = { '9:16': [720, 1280], '16:9': [1280, 720] };
@@ -171,7 +171,7 @@ export default function App() {
         if (person.file) photos[name] = await imageFromFile(person.file);
         if (person.modelFile) models[name] = person.modelFile;
       }
-      const shotImages = await Promise.all(shots.slice(0, count).map((file, index) => file ? imageFromFile(file) : Promise.resolve(photos[parsed.shots[index][0].voice] || null)));
+      const shotImages = await Promise.all(shots.slice(0, count).map((file) => file ? imageFromFile(file) : Promise.resolve(null)));
       const poseReferences = {};
       if (auto3D && Object.keys(photos).length) {
         setStatus('Analizando proporciones corporales de las fotografías…');
@@ -243,30 +243,32 @@ export default function App() {
         const current = plan.items.find((item) => local >= item.start && local < item.end);
         const previous = [...plan.items].reverse().find((item) => item.end <= local);
         const activeName = current?.voice;
-        stage.fillStyle = '#1c1720'; stage.fillRect(0, 0, width, height);
         const bg = shotImages[index];
-        if (bg) {
-          stage.save(); stage.filter = 'blur(24px) brightness(.42) saturate(.8)';
-          const bgScale = Math.max(width / bg.width, height / bg.height) * 1.15;
-          stage.drawImage(bg, (width - bg.width * bgScale) / 2, (height - bg.height * bgScale) / 2, bg.width * bgScale, bg.height * bgScale);
-          stage.restore();
-        }
+        drawSceneBackdrop(stage, width, height, index, bg);
         const people = [...new Set([activeName, previous?.voice, ...plan.items.map((item) => item.voice)].filter(Boolean))].slice(0, 2);
         if (riggedStage) {
           const modelStates = {};
+          const composition = shotComposition(index, people.length);
           people.forEach((name, personIndex) => {
             if (!models[name] && !auto3D) return;
             const isSpeaking = name === activeName;
             const item = isSpeaking ? current : previous;
             const elapsedLine = item ? Math.max(0, local - item.start) : 0;
+            const actorX = composition.positions[personIndex] ?? 0;
+            const partnerX = composition.positions.length > 1 ? composition.positions[personIndex === 0 ? 1 : 0] : 0;
             modelStates[name] = {
-              x: people.length > 1 ? (personIndex === 0 ? -0.88 : 0.88) : 0,
-              lookAtX: people.length > 1 ? (personIndex === 0 ? 0.88 : -0.88) : 0,
+              x: actorX,
+              z: composition.depths[personIndex] ?? 0,
+              lookAtX: partnerX,
               action: isSpeaking ? (item?.action ? actingForTurn(item.action, true) : 'talk') : 'listen',
-              time: elapsedLine,
+              time: elapsedLine + index * 0.73,
               speechLevel: isSpeaking && item ? sampleEnvelope(item.env, elapsedLine, item.rate) : 0,
               viseme: isSpeaking && item ? visemeAt(item.text, elapsedLine, item.buffer.duration / item.rate) : 'rest',
               emotion: isSpeaking && item ? emotionForTurn(item.text) : 'neutral',
+              cameraAngle: composition.cameraAngle,
+              cameraHeight: composition.cameraHeight,
+              cameraDistance: composition.cameraDistance,
+              cameraTargetY: composition.cameraTargetY,
             };
           });
           riggedStage.render(modelStates);
