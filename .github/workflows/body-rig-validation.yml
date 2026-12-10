@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - fix/escenario-fruti-novela
   pull_request:
     branches:
       - main
