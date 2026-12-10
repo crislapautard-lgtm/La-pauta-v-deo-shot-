@@ -7,17 +7,18 @@ const normalize = (value = '') => String(value)
   .trim();
 
 const ACTION_RULES = [
-  [/\\b(llora|llorar|llorando|llore|estoy llorando)\\b/, 'cry'],
-  [/\\b(abrazame|abrazar|abraza|dame un abrazo)\\b/, 'embrace'],
-  [/\\b(calmate|tranquilo|tranquila|estoy aqui|te voy a ayudar)\\b/, 'reassure'],
-  [/\\b(retrocede|hacia atras|no te acerques|aparta)\\b/, 'recoil'],
+  [/\b(llora|llorar|llorando|llore|estoy llorando)\b/, 'cry'],
+  [/\b(abrazame|abrazar|abraza|dame un abrazo)\b/, 'embrace'],
+  [/\b(calmate|tranquilo|tranquila|estoy aqui|te voy a ayudar)\b/, 'reassure'],
+  [/\b(retrocede|hacia atras|no te acerques|aparta)\b/, 'recoil'],
   [/\b(alejate|vete|sal de aqui|largate|me voy|irse|salir|sale de aqui)\b/, 'exit'],
   [/\b(caminar|camina|caminando|acercate|ven aqui|ven conmigo|corre|sigueme)\b/, 'walk'],
   [/\b(sentarse|sientate|sentado|tomar asiento)\b/, 'sit'],
   [/\b(levantate|ponte de pie|levantarse)\b/, 'stand'],
   [/\b(girate|volteate|date vuelta|girarse|voltearse)\b/, 'turn'],
   [/\b(telefono|celular|movil|llamar|mensaje|mensajear)\b/, 'phone'],
-  [/\b(hola|buenos dias|buenas tardes|buenas noches|adios|hasta luego|saludos)\b/, 'greet'],
+  [/\b(adios|hasta luego|me despido|nos vemos)\b/, 'farewell'],
+  [/\b(hola|buenos dias|buenas tardes|buenas noches|saludos)\b/, 'greet'],
   [/\b(mira|observa|fijate|senala|apunta|ahi|alli)\b/, 'point'],
 ];
 
