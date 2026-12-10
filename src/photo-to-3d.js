@@ -240,6 +240,8 @@ function extractSurface(points, density, colors) {
   if (!Number.isFinite(size.y) || size.y < 0.05) throw new Error('La reconstrucción no contiene una figura con altura suficiente.');
   geometry.translate(-((bounds.min.x + bounds.max.x) / 2), -bounds.min.y, -((bounds.min.z + bounds.max.z) / 2));
   geometry.scale(2.8 / size.y, 2.8 / size.y, 2.8 / size.y);
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
   geometry.computeVertexNormals();
   return geometry;
 }
