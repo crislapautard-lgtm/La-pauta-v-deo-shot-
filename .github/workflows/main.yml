@@ -29,6 +29,9 @@ jobs:
         run: |
           mkdir -p public/mediapipe/wasm public/models
           cp node_modules/@mediapipe/tasks-vision/wasm/* public/mediapipe/wasm/
+          mkdir -p public/ort
+          cp node_modules/onnxruntime-web/dist/*.wasm public/ort/
+          curl -fL --retry 3 "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite" -o public/models/selfie_segmenter.tflite
           curl -fL "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task" -o public/models/pose_landmarker_lite.task
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
