@@ -350,6 +350,7 @@ export default function App() {
               speechLevel: isSpeaking && item ? sampleEnvelope(item.env, elapsedLine, item.rate) : 0,
               viseme: isSpeaking && item ? visemeAt(item.text, elapsedLine, item.buffer.duration / item.rate) : 'rest',
               emotion: direction.emotion,
+              intensity: direction.intensity,
               cameraAngle: composition.cameraAngle,
               cameraHeight: composition.cameraHeight,
               cameraDistance: composition.cameraDistance,
