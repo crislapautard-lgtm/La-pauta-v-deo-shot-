@@ -273,7 +273,7 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
     body.rotation.y = action === 'turn'
       ? partnerFacing + Math.sin(t * 2.2) * 0.72
       : partnerFacing * 0.72 + Math.sin(t * 0.8) * 0.025;
-    body.rotation.z = action === 'listen' ? Math.sin(t * 1.5) * 0.018 : 0;
+    body.rotation.z = fallen ? 1.18 : gettingUp ? 1.18 * (1 - recovery) : action === 'listen' ? Math.sin(t * 1.5) * 0.018 : 0;
 
     for (const arm of arms) {
       arm.shoulder.rotation.set(0, 0, 0);
