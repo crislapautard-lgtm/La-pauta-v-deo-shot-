@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
 const SKIN = ['#b97952', '#d39a72', '#8d5a42', '#e0b18b'];
-const SHIRTS = ['#202a45', '#8c2635', '#176b63', '#49336e', '#b36b24'];
-const PANTS = ['#20212a', '#343a46', '#262d27', '#493b35'];
+const SHIRTS = ['#1676d2', '#ed3979', '#16a66a', '#7b42d8', '#f08b19'];
+const PANTS = ['#263b73', '#354d72', '#28543f', '#694536'];
 
 function rgbHex(r, g, b) {
   return '#' + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
@@ -89,7 +89,23 @@ function capsule(radius, length, mat) {
   return new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 5, 10), mat);
 }
 function mat(color) {
-  return new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0.02 });
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.58, metalness: 0.01 });
+}
+
+// Evita que una foto oscura convierta la ropa en tonos grises o embarrados.
+// Conserva el matiz de referencia, pero recupera saturación y luminosidad.
+function vividMat(color) {
+  const vivid = new THREE.Color(color);
+  const hsl = { h: 0, s: 0, l: 0 };
+  vivid.getHSL(hsl);
+  vivid.setHSL(hsl.h, Math.max(0.68, Math.min(0.94, hsl.s * 1.55)), Math.max(0.39, Math.min(0.66, hsl.l * 1.22)));
+  return new THREE.MeshStandardMaterial({
+    color: vivid,
+    emissive: vivid,
+    emissiveIntensity: 0.075,
+    roughness: 0.48,
+    metalness: 0.01,
+  });
 }
 function pivot(parent, x, y, z) {
   const group = new THREE.Group();
@@ -104,8 +120,8 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
   const appearance = appearanceFromPhoto(referencePhoto);
   const proportions = proportionsFromPose(referencePose, referencePhoto);
   const skin = mat(appearance.skin || SKIN[seed % SKIN.length]);
-  const shirt = mat(appearance.shirt || SHIRTS[seed % SHIRTS.length]);
-  const pants = mat(appearance.pants || PANTS[seed % PANTS.length]);
+  const shirt = vividMat(appearance.shirt || SHIRTS[seed % SHIRTS.length]);
+  const pants = vividMat(appearance.pants || PANTS[seed % PANTS.length]);
   const shoes = mat('#171820');
   const dark = mat(appearance.hair || '#17131a');
   const white = mat('#fff4e9');
