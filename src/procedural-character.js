@@ -228,6 +228,13 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null)
       if (action === 'talk') arm.shoulder.rotation.x += Math.sin(t * 5 + arm.side) * 0.08;
       if (action === 'surprise') arm.shoulder.rotation.z = arm.side * -0.9;
       if (action === 'laugh') arm.shoulder.rotation.x = -0.35;
+      arm.hand.rotation.z = action === 'greet' && arm.side > 0
+        ? Math.sin(t * 7) * 0.16
+        : action === 'point' && arm.side > 0 ? -0.12 : Math.sin(t * 2.4 + arm.side) * 0.025;
+      arm.hand.rotation.x = action === 'phone' && arm.side > 0 ? -0.18 : 0;
+      arm.fingers.forEach((finger, index) => {
+        finger.rotation.x = action === 'phone' ? -0.38 : emotion === 'angry' ? -0.22 : action === 'greet' ? -0.12 : Math.sin(t * 3 + index) * 0.025;
+      });
     }
     phone.visible = action === 'phone';
     if (action === 'phone') {
@@ -281,7 +288,12 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null)
     mouth.scale.y = 0.28 + Math.max(0, Math.min(1, state.speechLevel || 0)) * 2.5;
     if (emotion === 'surprise') mouth.scale.y = Math.max(mouth.scale.y, 1.2);
     if (emotion === 'sad') mouth.scale.y = Math.min(mouth.scale.y, 0.22);
-    root.position.x = (Number(state.x) || 0) + (action === 'exit' ? Math.min(1.8, t * 0.22) : 0);
+    const baseX = Number(state.x) || 0;
+    const towardPartner = Number.isFinite(state.lookAtX) ? Math.sign(state.lookAtX - baseX) : 1;
+    const walkTravel = action === 'walk' ? towardPartner * Math.min(0.42, t * 0.12) : 0;
+    const exitDirection = baseX === 0 ? 1 : Math.sign(baseX);
+    const exitTravel = action === 'exit' ? exitDirection * Math.min(1.8, t * 0.22) : 0;
+    root.position.x = baseX + walkTravel + exitTravel;
     root.position.z = Number(state.z) || 0;
   }
 
