@@ -65,12 +65,23 @@ async function getVoice(puter, context, name, text) {
     // una vez antes de pasar a la voz alternativa.
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       try {
-        audio = await puter.ai.txt2speech(text, {
-          provider: 'aws-polly',
-          voice: voice.voice,
-          engine: voice.engine,
-          language: voice.language
-        });
+        try {
+          audio = await puter.ai.txt2speech(text, {
+            provider: 'aws-polly',
+            voice: voice.voice,
+            engine: voice.engine,
+            language: voice.language
+          });
+        } catch (optionsError) {
+          // Compatibilidad con versiones del SDK que exponen la firma posicional.
+          try {
+            audio = await puter.ai.txt2speech(text, voice.language, voice.voice, voice.engine);
+          } catch (positionalError) {
+            throw new Error(
+              `API por opciones: ${optionsError?.message || 'fallo desconocido'}; API posicional: ${positionalError?.message || 'fallo desconocido'}`
+            );
+          }
+        }
         if (!audio || typeof audio !== 'object') {
           throw new Error('Puter no devolvió un elemento de audio válido.');
         }
@@ -79,7 +90,7 @@ async function getVoice(puter, context, name, text) {
       } catch (error) {
         synthesisError = error;
         if (attempt < 2 && navigator.onLine !== false) {
-          await new Promise((resolve) => setTimeout(resolve, 900));
+          await new Promise((resolve) => setTimeout(resolve, 1400));
         }
       }
     }
@@ -90,8 +101,8 @@ async function getVoice(puter, context, name, text) {
       continue;
     }
 
-    const source = audio?.src || audio?.currentSrc;
-    if (!source) {
+    const source = audio?.src || audio?.currentSrc || audio?.toString?.();
+    if (!source || source === '[object HTMLAudioElement]' || source === '[object Object]') {
       failures.push(`${voice.voice}: Puter devolvió el audio sin una dirección válida.`);
       continue;
     }
