@@ -246,8 +246,11 @@ export function createRiggedStage({ width, height, pixelRatio = 1, maxModelBytes
         const action = state.action || 'listen';
         const actionTime = Math.max(0, Number(state.time) || 0);
         const exitDirection = baseX === 0 ? 1 : Math.sign(baseX);
-        const exitTravel = action === 'exit' ? exitDirection * Math.min(1.8, actionTime * 0.22) : 0;
-        actor.root.position.x = baseX + exitTravel;
+        const towardPartner = Number.isFinite(state.lookAtX) ? Math.sign(state.lookAtX - baseX) : (baseX <= 0 ? 1 : -1);
+        const exitTravel = action === 'exit' ? exitDirection * Math.min(2.1, actionTime * 0.24) : 0;
+        const walkTravel = action === 'walk' ? towardPartner * Math.min(1.25, actionTime * 0.17) : 0;
+        const runTravel = action === 'run' ? towardPartner * Math.min(2.0, actionTime * 0.42) : 0;
+        actor.root.position.x = baseX + exitTravel + walkTravel + runTravel;
         actor.root.position.z = Number.isFinite(state.z) ? state.z : 0;
         actor.root.rotation.y = Number.isFinite(state.lookAtX)
           ? THREE.MathUtils.clamp(Math.atan2(state.lookAtX - actor.root.position.x, 8), -0.34, 0.34)
