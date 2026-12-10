@@ -28,13 +28,16 @@ test('MediaPipe normalized landmarks produce independent arm and alternating wal
 });
 
 test('walk, greet, point, turn, sit and stand return finite independently controlled joints', () => {
-  for (const action of ['walk', 'greet', 'point', 'turn', 'sit', 'stand']) {
+  for (const action of ['walk', 'greet', 'point', 'turn', 'sit', 'stand', 'phone', 'cry', 'laugh']) {
     const result = calculateRigPose(makePose(), action, 0.3);
     for (const key of ['leftUpperArm', 'rightUpperArm', 'leftKnee', 'rightKnee', 'torsoRotation', 'headRotation']) assert.ok(Number.isFinite(result[key]), `${action}.${key}`);
   }
   assert.notEqual(calculateRigPose(makePose(), 'greet', 0.2).leftUpperArm, calculateRigPose(makePose(), 'greet', 0.2).rightUpperArm);
   assert.equal(calculateRigPose(makePose(), 'sit', 0).leftKnee, 0);
   assert.ok(calculateRigPose(makePose(), 'sit', 0.65).leftKnee > 0);
+  assert.notEqual(calculateRigPose(makePose(), 'phone', 0.2).rightUpperArm, calculateRigPose(makePose(), 'listen', 0.2).rightUpperArm);
+  assert.notEqual(calculateRigPose(makePose(), 'cry', 0.2).headRotation, calculateRigPose(makePose(), 'listen', 0.2).headRotation);
+  assert.notEqual(calculateRigPose(makePose(), 'laugh', 0.2).rootY, 0);
 });
 
 test('transitions interpolate angles without changing the bind skeleton or limb lengths', () => {
