@@ -1,8 +1,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createProceduralCharacter } from './procedural-character.js';
 
 const ACTION_HINTS = {
-  walk: /walk|run|locomot|caminar|correr/i,
+  fall: /fall|fallen|drop|trip|slip|caer|caida|caída|desplom|tropez|resbal/i,
+  getup: /get.?up|rise|stand.?up|levantarse|incorpor|ponerse.?de.?pie/i,
+  run: /run|sprint|jog|correr|huir/i,
+  kneel: /kneel|kneeling|arrodill|rodillas/i,
+  walk: /walk|locomot|caminar/i,
   exit: /walk|run|exit|leave|caminar|salir/i,
   greet: /wave|greet|hello|salud/i,
   point: /point|indicate|senal|señal/i,
@@ -13,6 +18,12 @@ const ACTION_HINTS = {
   talk: /talk|speak|speech|hablar/i,
   surprise: /surpris|shock|sorprend/i,
   laugh: /laugh|smile|reir|reír/i,
+  phone: /phone|mobile|cell|telefono|teléfono/i,
+  cry: /cry|llor|sob/i,
+  embrace: /hug|embrac|abraz/i,
+  reassure: /comfort|reassur|consol|calm/i,
+  recoil: /recoil|step.?back|retroced/i,
+  farewell: /farewell|goodbye|desped/i,
 };
 
 function parseGLB(file, loader) {
@@ -54,8 +65,8 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(32, (width || 720) / (height || 1280), 0.1, 100);
-  camera.position.set(0, 1.55, 8.7);
-  camera.lookAt(0, 1.35, 0);
+  camera.position.set(0, 2.15, 8.7);
+  camera.lookAt(0, 1.05, 0);
   scene.add(new THREE.HemisphereLight('#fff1df', '#4a4058', 2.1));
   const key = new THREE.DirectionalLight('#fff2df', 2.6);
   key.position.set(-3, 7, 5);
@@ -64,9 +75,35 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
   fill.position.set(3, 3, 3);
   scene.add(fill);
 
+  // Escenario tridimensional: suelo, pared de fondo y líneas de profundidad.
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(30, 30),
+    new THREE.MeshStandardMaterial({ color: '#252431', roughness: 0.94, metalness: 0.02 })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.035;
+  scene.add(floor);
+  const backWall = new THREE.Mesh(
+    new THREE.PlaneGeometry(24, 10),
+    new THREE.MeshStandardMaterial({ color: '#302638', roughness: 1, metalness: 0 })
+  );
+  backWall.position.set(0, 4.7, -3.8);
+  scene.add(backWall);
+  const grid = new THREE.GridHelper(24, 36, '#7b526e', '#514354');
+  grid.position.y = -0.018;
+  const gridMaterials = Array.isArray(grid.material) ? grid.material : [grid.material];
+  gridMaterials.forEach((entry) => { entry.transparent = true; entry.opacity = 0.2; });
+  scene.add(grid);
+
   const actors = new Map();
   const loader = new GLTFLoader();
   let disposed = false;
+  let cameraFocusX = 0;
+  let cameraDistance = 9.15;
+  let cameraAngle = 0;
+  let cameraHeight = 2.12;
+  let cameraTargetY = 1.02;
+  let cameraInitialized = false;
 
   return {
     canvas,
@@ -75,48 +112,112 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
       if (!file || !/\.glb$/i.test(file.name)) throw new Error(`El modelo de ${name} debe ser un archivo .glb.`);
       if (file.size > 100 * 1024 * 1024) throw new Error(`El modelo de ${name} supera 100 MB. Usa un GLB más ligero.`);
       const gltf = await parseGLB(file, loader);
-      const root = gltf.scene;
-      root.name = name;
-      root.traverse((object) => {
+      const model = gltf.scene;
+      model.name = name;
+      model.traverse((object) => {
         if (object.isMesh) { object.castShadow = true; object.frustumCulled = false; }
       });
-      const bounds = new THREE.Box3().setFromObject(root);
+      const bounds = new THREE.Box3().setFromObject(model);
       const size = new THREE.Vector3();
       const center = new THREE.Vector3();
       bounds.getSize(size);
       bounds.getCenter(center);
       if (!Number.isFinite(size.y) || size.y <= 0.001) throw new Error(`El GLB de ${name} no contiene una figura 3D visible.`);
       const scale = 2.85 / size.y;
-      root.scale.multiplyScalar(scale);
-      root.position.x -= center.x * scale;
-      root.position.y -= bounds.min.y * scale;
-      root.position.z -= center.z * scale;
+      model.scale.multiplyScalar(scale);
+      model.position.x -= center.x * scale;
+      model.position.y -= bounds.min.y * scale;
+      model.position.z -= center.z * scale;
+      const root = new THREE.Group();
+      root.name = `${name}-placement`;
+      root.add(model);
       scene.add(root);
 
-      const mixer = new THREE.AnimationMixer(root);
+      const mixer = new THREE.AnimationMixer(model);
       const clips = gltf.animations || [];
-      const actor = { name, root, mixer, clips, activeAction: '', activeClip: null, disposed: false, baseX: 0 };
+      const actor = {
+        name, root, model, mixer, clips, activeAction: '', activeClip: null,
+        activeActionObject: null, disposed: false, baseX: 0, lastStateTime: null,
+      };
       actors.set(name, actor);
       return { name, animations: clips.map((clip) => clip.name), hasAnimations: clips.length > 0 };
     },
+    addProceduralCharacter(name, seed = 0, referencePhoto = null, referencePose = null) {
+      if (disposed) throw new Error('El escenario 3D ya fue cerrado.');
+      const character = createProceduralCharacter(name, seed, referencePhoto, referencePose);
+      scene.add(character.root);
+      actors.set(name, { name, kind: 'procedural', root: character.root, character });
+      return { name, generated: true, hasAnimations: true, animations: ['Idle', 'Walk', 'Talk', 'Wave', 'Point', 'Sit', 'Turn', 'Surprise', 'Laugh'] };
+    },
     render(states = {}) {
       if (disposed) return;
+      const activeTimes = Object.values(states).map((state) => Number(state?.time) || 0);
+      const sceneTime = activeTimes.length ? Math.max(...activeTimes) : 0;
+      const speakers = Object.values(states).filter((state) => Number(state?.speechLevel) > 0.035);
+      const focus = speakers.sort((a, b) => (Number(b.speechLevel) || 0) - (Number(a.speechLevel) || 0))[0];
+      const targetX = focus && Number.isFinite(focus.x) ? focus.x * 0.42 : 0;
+      const firstState = Object.values(states)[0] || {};
+      const targetDistance = Number.isFinite(firstState.cameraDistance) ? firstState.cameraDistance : 9.15;
+      const targetAngle = Number.isFinite(firstState.cameraAngle) ? firstState.cameraAngle : 0;
+      const targetHeight = Number.isFinite(firstState.cameraHeight) ? firstState.cameraHeight : 2.12;
+      const targetY = Number.isFinite(firstState.cameraTargetY) ? firstState.cameraTargetY : 1.02;
+      if (!cameraInitialized) {
+        // El primer fotograma ya debe usar el encuadre correcto; interpolar
+        // desde la cámara genérica recortaba personajes en formato vertical.
+        cameraFocusX = targetX;
+        cameraDistance = targetDistance;
+        cameraAngle = targetAngle;
+        cameraHeight = targetHeight;
+        cameraTargetY = targetY;
+        cameraInitialized = true;
+      } else {
+        cameraFocusX += (targetX - cameraFocusX) * 0.045;
+        cameraDistance += (targetDistance - cameraDistance) * 0.08;
+        cameraAngle += (targetAngle - cameraAngle) * 0.055;
+        cameraHeight += (targetHeight - cameraHeight) * 0.055;
+        cameraTargetY += (targetY - cameraTargetY) * 0.055;
+      }
+      camera.position.x = cameraFocusX + Math.sin(cameraAngle) * cameraDistance + Math.sin(sceneTime * 0.22) * 0.018;
+      camera.position.y = cameraHeight;
+      camera.position.z = Math.cos(cameraAngle) * cameraDistance + Math.sin(sceneTime * 0.16) * 0.018;
+      camera.lookAt(cameraFocusX, cameraTargetY, 0);
       for (const [name, actor] of actors) {
         const state = states[name];
         actor.root.visible = Boolean(state);
         if (!state) continue;
-        actor.root.position.x = Number.isFinite(state.x) ? state.x : actor.baseX;
-        actor.root.position.z = Number.isFinite(state.z) ? state.z : 0;
+        if (actor.kind === 'procedural') {
+          actor.character.update(state);
+          continue;
+        }
+        const baseX = Number.isFinite(state.x) ? state.x : actor.baseX;
         const action = state.action || 'listen';
+        const actionTime = Math.max(0, Number(state.time) || 0);
+        const exitDirection = baseX === 0 ? 1 : Math.sign(baseX);
+        const exitTravel = action === 'exit' ? exitDirection * Math.min(1.8, actionTime * 0.22) : 0;
+        actor.root.position.x = baseX + exitTravel;
+        actor.root.position.z = Number.isFinite(state.z) ? state.z : 0;
+        actor.root.rotation.y = Number.isFinite(state.lookAtX)
+          ? THREE.MathUtils.clamp(Math.atan2(state.lookAtX - actor.root.position.x, 8), -0.34, 0.34)
+          : 0;
         const hint = ACTION_HINTS[action] || ACTION_HINTS.listen;
         const clip = actor.clips.find((item) => hint.test(item.name)) || actor.clips.find((item) => /idle|stand|base/i.test(item.name)) || actor.clips[0] || null;
         if (clip !== actor.activeClip) {
-          actor.mixer.stopAllAction();
+          const previousAction = actor.activeActionObject;
+          const nextAction = clip ? actor.mixer.clipAction(clip) : null;
+          if (previousAction && previousAction !== nextAction) previousAction.crossFadeTo(nextAction, 0.24, false);
+          if (nextAction) nextAction.reset().fadeIn(0.24).play();
+          actor.activeActionObject = nextAction;
           actor.activeClip = clip;
           actor.activeAction = action;
-          if (clip) actor.mixer.clipAction(clip).reset().play();
         }
-        if (clip) actor.mixer.setTime(Math.max(0, state.time || 0));
+        // Avanzar el mezclador por delta real de la línea. setTime() en cada
+        // fotograma reiniciaba la mezcla y anulaba el cross-fade entre clips.
+        if (clip) {
+          const previousTime = actor.lastStateTime;
+          const delta = previousTime === null ? 0 : THREE.MathUtils.clamp(actionTime - previousTime, 0, 0.1);
+          actor.mixer.update(delta);
+        }
+        actor.lastStateTime = actionTime;
         const level = Math.max(0, Math.min(1, state.speechLevel || 0));
         actor.root.traverse((object) => {
           if (!object.isMesh || !object.morphTargetDictionary || !object.morphTargetInfluences) return;
@@ -124,7 +225,7 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
             if (/jawopen|mouthopen|viseme_aa|viseme_oh|mouth_a/i.test(key)) object.morphTargetInfluences[index] = level;
           }
         });
-        if (action === 'exit' && !clip) actor.root.position.x += Math.min(2.2, Math.max(0, state.time || 0) * 0.35);
+
       }
       renderer.render(scene, camera);
     },
@@ -132,10 +233,12 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
       if (disposed) return;
       disposed = true;
       for (const actor of actors.values()) {
-        actor.mixer.stopAllAction();
-        actor.mixer.uncacheRoot(actor.root);
-        disposeObject(actor.root);
-        actor.disposed = true;
+        if (actor.kind === 'procedural') actor.character.dispose();
+        else {
+          actor.mixer.stopAllAction();
+          actor.mixer.uncacheRoot(actor.model);
+          disposeObject(actor.root);
+        }
       }
       actors.clear();
       renderer.dispose();
