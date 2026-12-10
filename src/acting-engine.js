@@ -82,34 +82,47 @@ function poseMotion(pose,index,time,emotion,speaking){
   };
   return offsets[index]||{x:0,y:0};
 }
-function faceDisplacement(pose,x,y,time,action,speaking=false){
+function faceDisplacement(pose,x,y,time,action,speaking=false,intensity=1){
   if(!pose?.length)return{x:0,y:0};
   const walking=action==='walk'||action==='exit';
   const phase=time*(walking?6.8:2.25),s=Math.sin(phase),c=Math.cos(phase);
   const pulse=Math.max(0,Math.sin(time*5.4));
-  const phone=action==='phone';
+  const greet=action==='greet',point=action==='point',phone=action==='phone';
+  const sit=action==='sit',stand=action==='stand',angry=action==='angry',sad=action==='sad',laugh=action==='laugh';
   const motion={
-    11:{x:walking?-s*.012:0,y:walking?-.008*Math.abs(s):0,r:.105},
-    12:{x:walking?s*.012:0,y:walking?-.008*Math.abs(s):0,r:.105},
-    13:{x:walking?-s*.035:action==='greet'?.025:action==='point'?.025:phone?-.012:speaking?-.012*pulse:0,y:walking?-.012:phone?.018:0,r:.075},
-    14:{x:walking?s*.035:action==='greet'?-.025:action==='point'?-.025:phone?.012:speaking?.012*pulse:0,y:walking?.012:phone?.018:0,r:.075},
-    15:{x:walking?-s*.075:action==='greet'?.02:action==='point'?.13:phone?-.025:speaking?-.045*pulse:0,y:walking?-.025:action==='greet'?-.12:action==='point'?-.025:phone?.055:speaking?-.025*pulse:0,r:.065},
-    16:{x:walking?s*.075:action==='greet'?-.02:action==='point'?-.13:phone?.025:speaking?.045*pulse:0,y:walking?.025:action==='greet'?-.12:action==='point'?-.02:phone?.055:speaking?-.025*pulse:0,r:.065},
-    23:{x:walking?-s*.012:0,y:walking?.012*Math.abs(s):0,r:.12},
-    24:{x:walking?s*.012:0,y:walking?.012*Math.abs(s):0,r:.12},
-    25:{x:walking?-s*.052:0,y:walking?-.055*Math.max(0,c):0,r:.075},
-    26:{x:walking?s*.052:0,y:walking?-.055*Math.max(0,-c):0,r:.075},
-    27:{x:walking?-s*.075:0,y:walking?-.09*Math.max(0,c):0,r:.065},
-    28:{x:walking?s*.075:0,y:walking?-.09*Math.max(0,-c):0,r:.065},
-    29:{x:walking?-s*.075:0,y:walking?-.09*Math.max(0,c):0,r:.06},
-    30:{x:walking?s*.075:0,y:walking?-.09*Math.max(0,-c):0,r:.06}
+    11:{x:walking?-s*.018:angry?-.012:0,y:walking?-.012*Math.abs(s):sad?.006:0,r:.12},
+    12:{x:walking?s*.018:angry?.012:0,y:walking?-.012*Math.abs(s):sad?.006:0,r:.12},
+    13:{x:walking?-s*.055:greet?.025:point?.045:phone?-.025:angry?-.035:speaking?-.022*pulse:0,y:walking?-.018:phone?.025:angry?-.012:0,r:.10},
+    14:{x:walking?s*.055:greet?-.025:point?-.045:phone?.025:angry?.035:speaking?.022*pulse:0,y:walking?.018:phone?.025:angry?-.012:0,r:.10},
+    15:{x:walking?-s*.115:greet?.045:point?.19:phone?-.045:angry?-.11:speaking?-.07*pulse:0,y:walking?-.045:greet?-.20:point?-.035:phone?.085:angry?.045:speaking?-.045*pulse:0,r:.085},
+    16:{x:walking?s*.115:greet?-.045:point?-.19:phone?.045:angry?.11:speaking?.07*pulse:0,y:walking?.045:greet?-.20:point?-.035:phone?.085:angry?.045:speaking?-.045*pulse:0,r:.085},
+    23:{x:walking?-s*.018:sit?-.025:stand?.012:0,y:walking?.018:sit?.065:stand?-.035:0,r:.14},
+    24:{x:walking?s*.018:sit?.025:stand?-.012:0,y:walking?.018:sit?.065:stand?-.035:0,r:.14},
+    25:{x:walking?-s*.095:sit?-.07:0,y:walking?-.09*Math.max(0,c):sit?.07:stand?-.04:0,r:.09},
+    26:{x:walking?s*.095:sit?.07:0,y:walking?-.09*Math.max(0,-c):sit?.07:stand?-.04:0,r:.09},
+    27:{x:walking?-s*.13:sit?-.10:0,y:walking?-.13*Math.max(0,c):sit?.11:stand?-.06:0,r:.08},
+    28:{x:walking?s*.13:sit?.10:0,y:walking?-.13*Math.max(0,-c):sit?.11:stand?-.06:0,r:.08},
+    29:{x:walking?-s*.13:sit?-.10:0,y:walking?-.13*Math.max(0,c):sit?.11:stand?-.06:0,r:.075},
+    30:{x:walking?s*.13:sit?.10:0,y:walking?-.13*Math.max(0,-c):sit?.11:stand?-.06:0,r:.075}
   };
   let dx=0,dy=0;
-  for(const key of Object.keys(motion)){const i=Number(key),joint=pose[i],m=motion[i];if(!joint||(joint.visibility??1)<.18)continue;const distance=Math.hypot(x-joint.x,y-joint.y),w=Math.exp(-(distance*distance)/(2*m.r*m.r));dx+=m.x*w;dy+=m.y*w;}
+  for(const key of Object.keys(motion)){
+    const i=Number(key),joint=pose[i],m=motion[i];
+    if(!joint||(joint.visibility??1)<.18)continue;
+    const distance=Math.hypot(x-joint.x,y-joint.y);
+    const w=Math.exp(-(distance*distance)/(2*m.r*m.r));
+    dx+=m.x*w;dy+=m.y*w;
+  }
   const torso=Math.exp(-((x-.5)**2+(y-.52)**2)/.045);
-  if(walking){dx+=s*.014*torso;dy-=Math.abs(c)*.009*torso;}else{dx+=Math.sin(time*1.6)*.004*torso;dy+=Math.sin(time*2)*.0035*torso;}
-  if(action==='turn')dx+=s*.028*Math.exp(-((x-.5)**2+(y-.48)**2)/.022);
-  return{x:Math.max(-.16,Math.min(.16,dx)),y:Math.max(-.16,Math.min(.16,dy))};
+  if(walking){dx+=s*.025*torso;dy-=Math.abs(c)*.018*torso;}
+  else if(sit){dy+=.035*torso;}
+  else if(stand){dy-=.025*torso;}
+  else{dx+=Math.sin(time*1.6)*.006*torso;dy+=Math.sin(time*2)*.005*torso;}
+  if(action==='turn')dx+=s*.045*Math.exp(-((x-.5)**2+(y-.48)**2)/.022);
+  if(angry){dx+=Math.sin(time*11)*.009*torso;dy-=.008*torso;}
+  if(sad)dy+=.012*torso;
+  if(laugh)dy+=Math.abs(Math.sin(time*8))*.018*torso;
+  return{x:Math.max(-.23,Math.min(.23,dx*intensity)),y:Math.max(-.23,Math.min(.23,dy*intensity))};
 }
 function affine(s0,s1,s2,d0,d1,d2){
   const den=s0.x*(s1.y-s2.y)+s1.x*(s2.y-s0.y)+s2.x*(s0.y-s1.y);
@@ -127,10 +140,10 @@ function triangle(ctx,image,s0,s1,s2,d0,d1,d2){
   ctx.save();ctx.beginPath();ctx.moveTo(d0.x,d0.y);ctx.lineTo(d1.x,d1.y);ctx.lineTo(d2.x,d2.y);ctx.closePath();ctx.clip();
   ctx.transform(...m);ctx.drawImage(image,0,0);ctx.restore();
 }
-function drawWarp(ctx,image,pose,box,time,emotion,speaking){
+function drawWarp(ctx,image,pose,box,time,emotion,speaking,intensity=1){
   if(!pose?.length||pose.length<29)return false;
   const cols=12,rows=16,vertices=[];
-  for(let y=0;y<=rows;y++){vertices[y]=[];for(let x=0;x<=cols;x++){const u=x/cols,v=y/rows,move=faceDisplacement(pose,u,v,time,emotion,speaking);vertices[y][x]={s:{x:u*image.width,y:v*image.height},d:{x:box.x+u*box.width+move.x*box.width,y:box.y+v*box.height+move.y*box.height}};}}
+  for(let y=0;y<=rows;y++){vertices[y]=[];for(let x=0;x<=cols;x++){const u=x/cols,v=y/rows,move=faceDisplacement(pose,u,v,time,emotion,speaking,intensity);vertices[y][x]={s:{x:u*image.width,y:v*image.height},d:{x:box.x+u*box.width+move.x*box.width,y:box.y+v*box.height+move.y*box.height}};}}
   for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
     const a=vertices[y][x],b=vertices[y][x+1],c=vertices[y+1][x],d=vertices[y+1][x+1];
     triangle(ctx,image,a.s,b.s,c.s,a.d,b.d,c.d);triangle(ctx,image,b.s,d.s,c.s,b.d,d.d,c.d);
@@ -157,7 +170,7 @@ function drawExpression(ctx,face,image,box,time,emotion){
 }
 
 export function drawPortrait(ctx,image,face,box,options={}){
-  const{time=0,actionTime=time,speech=0,emotion='listen',isSpeaking=false,pose=null,mask=null}=options;
+  const{time=0,actionTime=time,speech=0,emotion='listen',isSpeaking=false,pose=null,mask=null,intensity=1}=options;
   const walk=emotion==='walk'||emotion==='exit',phase=actionTime*(walk?6.8:2.1);
   const bob=walk?Math.abs(Math.sin(phase))*box.height*.009:Math.sin(phase)*box.height*.003;
   const sway=walk?Math.sin(phase*.5)*box.width*.012:Math.sin(phase)*box.width*.004;
@@ -165,7 +178,7 @@ export function drawPortrait(ctx,image,face,box,options={}){
   const moving={...box,x:box.x+sway-box.width*1.15*exit,y:box.y+bob};
   const cutout=makeCutout(image,mask);
   ctx.save();
-  const warped=drawWarp(ctx,cutout,pose,moving,actionTime,emotion,isSpeaking);
+  const warped=drawWarp(ctx,cutout,pose,moving,actionTime,emotion,isSpeaking,intensity);
   if(!warped)ctx.drawImage(cutout,moving.x,moving.y,moving.width,moving.height);
   ctx.restore();
   drawMouth(ctx,face,image,moving,speech,emotion,isSpeaking);
