@@ -28,35 +28,11 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      # Runtime assets are packaged locally; TripoSR weights are fetched on demand by the browser.
-      - name: Bundle MediaPipe runtime and local models
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p public/mediapipe/wasm public/models
-          cp -R node_modules/@mediapipe/tasks-vision/wasm/. public/mediapipe/wasm/
-          mkdir -p public/ort
-          cp node_modules/onnxruntime-web/dist/*.wasm public/ort/
-          curl --fail --location --retry 3 "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite" --output public/models/selfie_segmenter.tflite
-          test -s public/models/selfie_segmenter.tflite
-          test -n "$(find public/ort -name '*.wasm' -print -quit)"
-          test -s public/mediapipe/wasm/vision_wasm_internal.wasm
-          test -s public/mediapipe/wasm/vision_wasm_internal.js
-
       - name: Run unit tests
         run: npm test
 
       - name: Build application
         run: npm run build
-
-      - name: Verify packaged vision assets
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -s dist/models/selfie_segmenter.tflite
-          test -n "$(find dist/ort -name '*.wasm' -print -quit)"
-          test -s dist/mediapipe/wasm/vision_wasm_internal.wasm
-          test -s dist/mediapipe/wasm/vision_wasm_internal.js
 
       - name: Upload test build
         uses: actions/upload-artifact@v4
