@@ -78,15 +78,17 @@ export function directScene({
   const intent = inferSceneIntent(context);
   const explicit = normalize(explicitAction);
   let speakerAction = explicit ? inferAction(explicit) : inferAction(text);
-  if (explicit && speakerAction === 'talk') {
+  if (explicit) {
     const aliases = {
       alejarse: 'exit', alejate: 'exit', llorar: 'cry', llorando: 'cry',
-      caerse: 'fall', caer: 'fall', 'levantarse del suelo': 'getup', 'ponerse de pie': 'getup', incorporarse: 'getup',
-      caminar: 'walk', caminarse: 'walk', correr: 'run', arrodillarse: 'kneel', arrodillate: 'kneel', salir: 'exit', girar: 'turn',
-      sentarse: 'sit', levantarse: 'getup', saludar: 'greet', abrazar: 'embrace',
+      caerse: 'fall', caer: 'fall', 'levantarse del suelo': 'getup',
+      'ponerse de pie': 'getup', levantarse: 'getup', incorporarse: 'getup',
+      caminar: 'walk', caminarse: 'walk', correr: 'run',
+      arrodillarse: 'kneel', arrodillate: 'kneel', salir: 'exit', girar: 'turn',
+      sentarse: 'sit', levantate: 'stand', saludar: 'greet', abrazar: 'embrace',
       consolar: 'reassure', despedirse: 'farewell',
     };
-    speakerAction = aliases[explicit] || 'talk';
+    speakerAction = aliases[explicit] || speakerAction;
   }
   if (speakerEmotion === 'sad' && speakerAction === 'talk') speakerAction = 'sad';
 
