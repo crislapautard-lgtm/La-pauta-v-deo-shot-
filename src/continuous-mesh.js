@@ -74,10 +74,19 @@ export function drawContinuousMesh(ctx, texture, mesh, deformed, box) {
     const matrix = affineFromTriangles(sourcePoints, targetPoints);
     if (!matrix) continue;
     ctx.save();
+    const center = {
+      x: (targetPoints[0].x + targetPoints[1].x + targetPoints[2].x) / 3,
+      y: (targetPoints[0].y + targetPoints[1].y + targetPoints[2].y) / 3,
+    };
+    // A tiny shared-edge overlap prevents antialiasing hairlines between triangles.
+    const clipPoints = targetPoints.map((point) => {
+      const dx = point.x - center.x, dy = point.y - center.y, length = Math.hypot(dx, dy) || 1;
+      return { x: point.x + dx / length * 0.35, y: point.y + dy / length * 0.35 };
+    });
     ctx.beginPath();
-    ctx.moveTo(targetPoints[0].x, targetPoints[0].y);
-    ctx.lineTo(targetPoints[1].x, targetPoints[1].y);
-    ctx.lineTo(targetPoints[2].x, targetPoints[2].y);
+    ctx.moveTo(clipPoints[0].x, clipPoints[0].y);
+    ctx.lineTo(clipPoints[1].x, clipPoints[1].y);
+    ctx.lineTo(clipPoints[2].x, clipPoints[2].y);
     ctx.closePath();
     ctx.clip();
     ctx.transform(...matrix);
