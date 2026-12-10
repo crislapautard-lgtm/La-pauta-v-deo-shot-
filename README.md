@@ -39,3 +39,15 @@ La voz dentro de la página todavía utiliza Puter.js y requiere internet. El sc
 - `npm install`
 - `npm run dev`
 - `npm run build`
+
+## Personajes GLB riggeados
+
+La aplicación acepta un archivo `.glb` por personaje. Para que pueda actuar, el archivo debe incluir:
+
+- Una malla **Skinned Mesh** conectada a un esqueleto con huesos.
+- Clips de animación incluidos en el propio GLB.
+- Nombres de clips reconocibles por acción, por ejemplo `Idle`, `Walk`, `Run`, `Talk`, `Wave`, `Point`, `Sit`, `Cry`, `Fall` o `Turn`.
+
+Al generar el vídeo, el motor valida el esqueleto y los clips. El director inteligente selecciona el movimiento que corresponda a cada toma y realiza transiciones suaves entre animaciones. Un GLB estático o sin clips se rechaza con un mensaje explicativo; no se presenta como un personaje animado.
+
+Los GLB se cargan directamente en el navegador. Para un rendimiento razonable en móviles, conviene usar modelos optimizados y mantenerlos por debajo de 100 MB.
