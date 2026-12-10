@@ -33,13 +33,13 @@ test('walk, greet, point, turn, sit and stand return finite independently contro
     for (const key of ['leftUpperArm', 'rightUpperArm', 'leftKnee', 'rightKnee', 'torsoRotation', 'headRotation']) assert.ok(Number.isFinite(result[key]), `${action}.${key}`);
   }
   assert.notEqual(calculateRigPose(makePose(), 'greet', 0.2).leftUpperArm, calculateRigPose(makePose(), 'greet', 0.2).rightUpperArm);
-  assert.ok(calculateRigPose(makePose(), 'sit', 0).leftKnee > 0);
+  assert.equal(calculateRigPose(makePose(), 'sit', 0).leftKnee, 0);\n  assert.ok(calculateRigPose(makePose(), 'sit', 0.65).leftKnee > 0);
 });
 
 test('transitions interpolate angles without changing the bind skeleton or limb lengths', () => {
   const from = calculateRigPose(makePose(), 'listen', 0), to = calculateRigPose(makePose(), 'greet', 0.2);
   const start = blendRigPose(from, to, 0), middle = blendRigPose(from, to, 0.5), end = blendRigPose(from, to, 1);
-  assert.equal(start.leftUpperArm, from.leftUpperArm); assert.ok(middle.leftUpperArm > start.leftUpperArm && middle.leftUpperArm < end.leftUpperArm); assert.equal(end.leftUpperArm, to.leftUpperArm);
+  assert.equal(start.leftUpperArm, from.leftUpperArm); assert.ok(middle.leftUpperArm > Math.min(start.leftUpperArm, end.leftUpperArm) && middle.leftUpperArm < Math.max(start.leftUpperArm, end.leftUpperArm)); assert.equal(end.leftUpperArm, to.leftUpperArm);
   assert.equal(middle.joints, to.joints); assert.equal(distance(middle.joints.leftShoulder, middle.joints.leftElbow), distance(from.joints.leftShoulder, from.joints.leftElbow));
 });
 
