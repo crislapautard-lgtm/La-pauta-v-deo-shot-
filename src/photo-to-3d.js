@@ -347,7 +347,7 @@ function makeRig(geometry) {
   const cx = (min.x + max.x) * 0.5, cz = (min.z + max.z) * 0.5;
   const joint = {
     Hips:[cx,min.y+h*.52,cz], Spine:[cx,min.y+h*.62,cz], Chest:[cx,min.y+h*.74,cz],
-    Neck:[cx,min.y+h*.85,cz], Head:[cx,min.y+h*.94,cz],
+    Neck:[cx,min.y+h*.85,cz], Head:[cx,min.y+h*.94,cz], Jaw:[cx,min.y+h*.875,cz+h*.055],
     LeftShoulder:[cx-h*.12,min.y+h*.80,cz], RightShoulder:[cx+h*.12,min.y+h*.80,cz],
     LeftArm:[cx-h*.22,min.y+h*.70,cz], RightArm:[cx+h*.22,min.y+h*.70,cz],
     LeftForeArm:[cx-h*.31,min.y+h*.55,cz], RightForeArm:[cx+h*.31,min.y+h*.55,cz],
@@ -358,7 +358,7 @@ function makeRig(geometry) {
   };
   const children = {
     Hips:['Spine','LeftUpLeg','RightUpLeg'], Spine:['Chest'], Chest:['Neck','LeftShoulder','RightShoulder'],
-    Neck:['Head'], Head:[], LeftShoulder:['LeftArm'], LeftArm:['LeftForeArm'], LeftForeArm:['LeftHand'], LeftHand:[],
+    Neck:['Head'], Head:['Jaw'], Jaw:[], LeftShoulder:['LeftArm'], LeftArm:['LeftForeArm'], LeftForeArm:['LeftHand'], LeftHand:[],
     RightShoulder:['RightArm'], RightArm:['RightForeArm'], RightForeArm:['RightHand'], RightHand:[],
     LeftUpLeg:['LeftLeg'], LeftLeg:['LeftFoot'], LeftFoot:[], RightUpLeg:['RightLeg'], RightLeg:['RightFoot'], RightFoot:[],
   };
@@ -439,7 +439,7 @@ function makeClips(mesh) {
   };
   return [
     make('Idle',[['Spine','z',[0,.025,0]],['LeftArm','z',[0,.035,0]],['RightArm','z',[0,-.035,0]]],2),
-    make('Talk',[['Spine','z',[0,.045,0]],['LeftArm','z',[0,.12,0]],['RightArm','z',[0,-.12,0]],['Neck','x',[0,-.035,0]]],1),
+    make('Talk',[['Spine','z',[0,.045,0]],['LeftArm','z',[0,.12,0]],['RightArm','z',[0,-.12,0]],['Neck','x',[0,-.035,0]],['Jaw','x',[0,.10,0]]],1),
     make('Walk',[['LeftUpLeg','x',[.42,-.42,.42]],['RightUpLeg','x',[-.42,.42,-.42]],['LeftArm','x',[-.28,.28,-.28]],['RightArm','x',[.28,-.28,.28]]],.8),
     make('Wave',[['RightArm','z',[-.75,-1.05,-.75]],['RightForeArm','z',[-.2,.25,-.2]]],.9),
     make('Point',[['RightArm','z',[-.45,-.25,-.45]],['RightForeArm','x',[0,-.2,0]]],.8),
