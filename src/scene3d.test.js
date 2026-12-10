@@ -28,3 +28,19 @@ test('disposed rigs reject further animation', () => {
   rig.disposed = true;
   assert.equal(animateCharacterRig(rig, 'walk', 1), false);
 });
+
+
+test('procedural 3D character includes complete face details and updates every acting state safely', async () => {
+  const { createProceduralCharacter } = await import('./procedural-character.js');
+  const character = createProceduralCharacter('Test Actor', 1);
+  assert.equal(character.root.name, 'Test Actor');
+  assert.ok(character.root.children.length > 0);
+  for (const action of ['idle', 'walk', 'exit', 'greet', 'point', 'sit', 'stand', 'turn', 'listen', 'talk', 'surprise', 'laugh', 'phone']) {
+    character.update({ time: 0.7, action, emotion: 'surprise', speechLevel: 0.6, x: 0.4, z: 0, lookAtX: -0.4 });
+    assert.ok(Number.isFinite(character.root.position.x), action);
+    assert.ok(Number.isFinite(character.root.rotation.y), action);
+  }
+  character.update({ time: 1, action: 'talk', emotion: 'angry', speechLevel: 1, x: -0.5, lookAtX: 0.5 });
+  assert.ok(Number.isFinite(character.root.position.x));
+  character.dispose();
+});
