@@ -114,3 +114,13 @@ test('director recognizes first-person crying as a physical crying action', () =
   assert.equal(result.action, 'cry');
   assert.equal(result.emotion, 'sad');
 });
+
+
+test('director distinguishes running from walking', () => {
+  assert.equal(directScene({ text: '¡Corre, escapa de aquí!', isSpeaking: true }).action, 'run');
+  assert.equal(directScene({ text: 'Camina hacia mí.', isSpeaking: true }).action, 'walk');
+});
+
+test('director recognizes kneeling as a separate physical action', () => {
+  assert.equal(directScene({ text: 'Arrodíllate y mírame.', explicitAction: 'arrodillarse', isSpeaking: true }).action, 'kneel');
+});
