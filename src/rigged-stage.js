@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createProceduralCharacter } from './procedural-character.js';
+import { createPhotoRiggedCharacter } from './photo-to-3d.js';
 
 const ACTION_HINTS = {
   fall: /fall|fallen|drop|trip|slip|caer|caida|caída|desplom|tropez|resbal/i,
@@ -175,6 +176,22 @@ export function createRiggedStage({ width, height, pixelRatio = 1, maxModelBytes
       };
       actors.set(name, actor);
       return { name, animations: clips.map((clip) => clip.name), hasAnimations: clips.length > 0 };
+    },
+    async addPhotoCharacter(name, photoFile, onProgress) {
+      if (disposed) throw new Error('El escenario 3D ya fue cerrado.');
+      const generated = await createPhotoRiggedCharacter(photoFile, onProgress);
+      const root = new THREE.Group();
+      root.name = name + '-photo-rig';
+      root.add(generated.mesh);
+      scene.add(root);
+      const mixer = new THREE.AnimationMixer(generated.mesh);
+      const actor = {
+        name, kind: 'photo', root, model: generated.mesh, mixer,
+        clips: generated.clips, activeAction: '', activeClip: null,
+        activeActionObject: null, disposed: false, baseX: 0, lastStateTime: null,
+      };
+      actors.set(name, actor);
+      return { name, generated: true, rigged: true, bones: generated.mesh.skeleton.bones.length, animations: generated.clips.map((clip) => clip.name), hasAnimations: true };
     },
     addProceduralCharacter(name, seed = 0, referencePhoto = null, referencePose = null) {
       if (disposed) throw new Error('El escenario 3D ya fue cerrado.');
