@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { actingForTurn, emotionForTurn, detectFaceAndPose, drawPortrait, loadVision, makeEnvelope, sampleEnvelope } from './acting-engine.js';
+import { actingForTurn, emotionForTurn, detectFaceAndPose, drawPortrait, loadVision, loadPoseReferenceModel, makeEnvelope, sampleEnvelope } from './acting-engine.js';
 import { createRiggedStage } from './rigged-stage.js';
 
 const FORMATS = { '9:16': [720, 1280], '16:9': [1280, 720] };
@@ -155,6 +155,7 @@ export default function App() {
     setBusy(true);
     let audioContext;
     let riggedStage;
+    let poseReferenceModel;
     let stream;
     let raf;
     let recorder;
@@ -171,6 +172,12 @@ export default function App() {
         if (person.modelFile) models[name] = person.modelFile;
       }
       const shotImages = await Promise.all(shots.slice(0, count).map((file, index) => file ? imageFromFile(file) : Promise.resolve(photos[parsed.shots[index][0].voice] || null)));
+      const poseReferences = {};
+      if (auto3D && Object.keys(photos).length) {
+        setStatus('Analizando proporciones corporales de las fotografías…');
+        poseReferenceModel = await loadPoseReferenceModel();
+        for (const [name, photo] of Object.entries(photos)) poseReferences[name] = poseReferenceModel.detect(photo);
+      }
       if (Object.keys(models).length || auto3D) {
         setStatus('Cargando modelos 3D y sus animaciones…');
         riggedStage = createRiggedStage({ width: dimensions[0], height: dimensions[1], pixelRatio: 1 });
@@ -181,7 +188,7 @@ export default function App() {
             const modelInfo = await riggedStage.addCharacter(name, models[name]);
             if (!modelInfo.hasAnimations) throw new Error(`El modelo 3D de ${name} no contiene clips de animación. Sube un GLB riggeado con animaciones de caminar, hablar, gesticular o similares.`);
           } else if (auto3D) {
-            riggedStage.addProceduralCharacter(name, characters.indexOf(person), photos[name] || null);
+            riggedStage.addProceduralCharacter(name, characters.indexOf(person), photos[name] || null, poseReferences[name] || null);
           }
         }
       }
@@ -356,7 +363,7 @@ export default function App() {
       stream?.getTracks().forEach((track) => track.stop());
       if (audioContext && audioContext.state !== 'closed') await audioContext.close();
       setError(caught?.message || 'No se pudo crear el video.'); setStatus('');
-    } finally { riggedStage?.dispose(); setBusy(false); }
+    } finally { poseReferenceModel?.close(); riggedStage?.dispose(); setBusy(false); }
   }
 
   const panel = { background: 'linear-gradient(145deg,rgba(30,27,43,.96),rgba(18,17,27,.98))', border: '1px solid rgba(255,255,255,.1)', borderRadius: 22, padding: 20, marginBottom: 18 };
