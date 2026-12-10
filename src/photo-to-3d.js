@@ -4,7 +4,7 @@ import * as ort from 'onnxruntime-web/webgpu';
 const MODEL_ROOT = 'https://huggingface.co/cgb/triposr-onnx-webgpu/resolve/main/';
 const MODEL_URL = MODEL_ROOT + 'triplane_q8.onnx';
 const DECODER_URL = MODEL_ROOT + 'decoder.onnx';
-const GRID = 28;
+const DEFAULT_GRID = 28;
 const CHANNELS = 40;
 const SIDE = 64;
 let encoderPromise;
@@ -197,12 +197,12 @@ function makeFeatures(triplane, points) {
   return result;
 }
 
-function gridPoints(start, end) {
-  const count = GRID * GRID * GRID;
+function gridPoints(start, end, grid = DEFAULT_GRID) {
+  const count = grid * grid * grid;
   const points = new Float32Array(count * 3);
-  const step = (end - start) / (GRID - 1);
+  const step = (end - start) / (grid - 1);
   let i = 0;
-  for (let z = 0; z < GRID; z += 1) for (let y = 0; y < GRID; y += 1) for (let x = 0; x < GRID; x += 1) {
+  for (let z = 0; z < grid; z += 1) for (let y = 0; y < grid; y += 1) for (let x = 0; x < grid; x += 1) {
     points[i++] = start + x * step;
     points[i++] = start + y * step;
     points[i++] = start + z * step;
@@ -264,12 +264,12 @@ function polygonizeTetra(ids, points, density, colors, positions, vertexColors, 
   }
 }
 
-function extractSurface(points, density, colors) {
+function extractSurface(points, density, colors, grid = DEFAULT_GRID) {
   const positions = [], vertexColors = [];
-  const at = (x, y, z) => (z * GRID + y) * GRID + x;
+  const at = (x, y, z) => (z * grid + y) * grid + x;
   const tetra = [[0, 5, 1, 6], [0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6], [0, 7, 4, 6], [0, 4, 5, 6]];
   const corners = [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]];
-  for (let z = 0; z < GRID - 1; z += 1) for (let y = 0; y < GRID - 1; y += 1) for (let x = 0; x < GRID - 1; x += 1) {
+  for (let z = 0; z < grid - 1; z += 1) for (let y = 0; y < grid - 1; y += 1) for (let x = 0; x < grid - 1; x += 1) {
     const ids = corners.map((c) => at(x + c[0], y + c[1], z + c[2]));
     for (const t of tetra) polygonizeTetra(t.map((i) => ids[i]), points, density, colors, positions, vertexColors, 25);
   }
@@ -315,7 +315,8 @@ async function inferGeometry(canvas, onProgress) {
   if (!featureInput || !densityOutput || !colorOutput) {
     throw new Error('El decodificador TripoSR no expone las entradas y salidas esperadas (features, density y color).');
   }
-  const points = gridPoints(-0.87, 0.87);
+  const grid = Number(navigator.deviceMemory) > 0 && Number(navigator.deviceMemory) <= 4 ? 22 : DEFAULT_GRID;
+  const points = gridPoints(-0.87, 0.87, grid);
   const density = new Float32Array(points.length / 3);
   const colors = new Float32Array(points.length);
   const batch = 768;
@@ -335,7 +336,7 @@ async function inferGeometry(canvas, onProgress) {
     colors.set(c, start * 3);
     if (start % (batch * 4) === 0) progress(onProgress, 'Calculando la superficie 3D… ' + Math.round(end / density.length * 100) + '%');
   }
-  return extractSurface(points, density, colors);
+  return extractSurface(points, density, colors, grid);
 }
 
 function makeRig(geometry) {
@@ -370,27 +371,54 @@ function makeRig(geometry) {
   }
   bones.Hips.position.set(...joint.Hips);
   const boneList = Object.keys(joint).map((name) => bones[name]);
+  // Cada tramo reparte la influencia entre el hueso padre y el hijo.
+  // Antes todos los vértices de un antebrazo/pierna se asignaban solo al
+  // hueso superior: el codo y la rodilla no podían doblarse correctamente.
   const segments = [];
   for (const [parent, list] of Object.entries(children)) {
     const a = joint[parent];
     for (const child of list.length ? list : [parent]) {
       const b = joint[child];
-      segments.push({ index: boneList.indexOf(bones[parent]), a, b });
+      segments.push({
+        parentIndex: boneList.indexOf(bones[parent]),
+        childIndex: boneList.indexOf(bones[child]),
+        a, b,
+      });
     }
   }
   const indices = new Uint16Array(pos.count * 4);
   const weights = new Float32Array(pos.count * 4);
-  const distSegment = (p,a,b) => {
-    const ab = new THREE.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
-    const ap = new THREE.Vector3(p[0]-a[0],p[1]-a[1],p[2]-a[2]);
-    const t = Math.max(0,Math.min(1,ap.dot(ab)/(ab.lengthSq()||1)));
-    return ap.distanceTo(new THREE.Vector3(a[0]+ab.x*t,a[1]+ab.y*t,a[2]+ab.z*t));
-  };
-  for (let i=0;i<pos.count;i+=1) {
-    const p=[pos.getX(i),pos.getY(i),pos.getZ(i)];
-    const best=segments.map((s)=>({index:s.index,w:1/Math.pow(distSegment(p,s.a,s.b)+0.025,2.1)})).sort((a,b)=>b.w-a.w).slice(0,4);
-    const sum=best.reduce((v,item)=>v+item.w,0)||1;
-    for(let k=0;k<4;k+=1){indices[i*4+k]=best[k]?.index||0;weights[i*4+k]=(best[k]?.w||0)/sum;}
+  for (let i = 0; i < pos.count; i += 1) {
+    const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+    const scores = new Float64Array(boneList.length);
+    for (const segment of segments) {
+      const abx = segment.b[0] - segment.a[0];
+      const aby = segment.b[1] - segment.a[1];
+      const abz = segment.b[2] - segment.a[2];
+      const apx = px - segment.a[0], apy = py - segment.a[1], apz = pz - segment.a[2];
+      const lengthSq = abx * abx + aby * aby + abz * abz;
+      const t = lengthSq > 1e-10
+        ? Math.max(0, Math.min(1, (apx * abx + apy * aby + apz * abz) / lengthSq))
+        : 0;
+      const dx = apx - abx * t, dy = apy - aby * t, dz = apz - abz * t;
+      const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const influence = 1 / Math.pow(distance + 0.035, 2.1);
+      scores[segment.parentIndex] += influence * (1 - t);
+      scores[segment.childIndex] += influence * t;
+    }
+    let total = 0;
+    for (let k = 0; k < 4; k += 1) {
+      let bestIndex = 0, bestScore = -1;
+      for (let j = 0; j < scores.length; j += 1) {
+        if (scores[j] > bestScore) { bestScore = scores[j]; bestIndex = j; }
+      }
+      indices[i * 4 + k] = bestIndex;
+      weights[i * 4 + k] = Math.max(0, bestScore);
+      total += weights[i * 4 + k];
+      scores[bestIndex] = -1;
+    }
+    if (total > 0) for (let k = 0; k < 4; k += 1) weights[i * 4 + k] /= total;
+    else { indices[i * 4] = 0; weights[i * 4] = 1; }
   }
   geometry.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(indices,4));
   geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));
@@ -436,7 +464,14 @@ function makeClips(mesh) {
 
 export async function createPhotoRiggedCharacter(file, onProgress) {
   if (!file || !file.type.startsWith('image/')) throw new Error('Selecciona una fotografía válida.');
-  if (!navigator.gpu) throw new Error('Este navegador no ofrece WebGPU. La conversión 3D local requiere Chrome actualizado en un dispositivo compatible.');
+  if (!navigator.gpu) throw new Error('Este navegador no ofrece WebGPU. Abre la página en Chrome actualizado; este modelo 3D local no funciona en navegadores sin aceleración WebGPU.');
+  progress(onProgress, 'Comprobando la GPU del dispositivo…');
+  let adapter = null;
+  try { adapter = await navigator.gpu.requestAdapter({ powerPreference: 'low-power' }); } catch {}
+  if (!adapter) throw new Error('El navegador muestra WebGPU, pero no encontró una GPU compatible. No se ha enviado tu foto a ningún servidor. Prueba Chrome actualizado y cierra otras aplicaciones.');
+  const memory = Number(navigator.deviceMemory) || 0;
+  if (memory > 0 && memory <= 2) throw new Error('Este dispositivo informa 2 GB de RAM o menos. El modelo 3D necesita demasiada memoria y el navegador podría cerrarse. No se inició la descarga.');
+  if (memory > 0 && memory <= 4) progress(onProgress, 'Modo móvil ligero: malla reducida para ahorrar memoria. La reconstrucción puede tardar.');
   const image = await new Promise((resolve,reject)=>{
     const objectUrl=URL.createObjectURL(file);
     const img=new Image();
