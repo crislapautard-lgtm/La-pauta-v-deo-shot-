@@ -25,16 +25,7 @@ jobs:
         with:
           node-version: 20
       - run: npm install
-      - name: Bundle MediaPipe runtime and models locally
-        run: |
-          mkdir -p public/mediapipe/wasm public/models
-          cp node_modules/@mediapipe/tasks-vision/wasm/* public/mediapipe/wasm/
-          mkdir -p public/ort
-          cp node_modules/onnxruntime-web/dist/*.wasm public/ort/
-          curl -fL --retry 3 "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite" -o public/models/selfie_segmenter.tflite
       - run: npm run build
-      - name: Verify local 3D runtime assets
-        run: test -s dist/models/selfie_segmenter.tflite && test -n "$(find dist/ort -name '*.wasm' -print -quit)"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
