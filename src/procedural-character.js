@@ -112,6 +112,7 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
   const iris = mat('#211a19');
   const root = new THREE.Group();
   root.name = name;
+  root.userData.referenceProportions = { ...proportions };
   const body = pivot(root, 0, 0, 0);
 
   const torso = capsule(0.31, 0.48, shirt);
