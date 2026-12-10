@@ -155,12 +155,29 @@ function imageFromFile(file) {
 }
 
 
+function drawOrchardBackdrop(ctx, width, height) {
+  const sky = ctx.createLinearGradient(0, 0, 0, height);
+  sky.addColorStop(0, '#8fd2e8'); sky.addColorStop(0.58, '#d8edc1'); sky.addColorStop(1, '#6b9b4c');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = '#f6df91'; ctx.beginPath(); ctx.arc(width * 0.78, height * 0.16, Math.min(width, height) * 0.055, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#789d55'; ctx.beginPath(); ctx.moveTo(0, height * 0.62); ctx.quadraticCurveTo(width * 0.5, height * 0.48, width, height * 0.62); ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.fill();
+  [0.06, 0.22, 0.79, 0.95].forEach((x, i) => {
+    const cx = width * x, base = height * (0.68 + (i % 2) * 0.035), radius = Math.min(width, height) * (0.075 + (i % 2) * 0.012);
+    ctx.fillStyle = '#765238'; ctx.fillRect(cx - radius * 0.13, base - radius * 0.35, radius * 0.26, radius * 1.05);
+    for (const [dx, dy, scale] of [[0, 0, 1], [-0.55, 0.12, 0.72], [0.52, 0.1, 0.75], [-0.12, -0.48, 0.78], [0.36, -0.42, 0.68]]) {
+      ctx.fillStyle = ['#397c42', '#4c9149', '#5b9e50'][i % 3]; ctx.beginPath(); ctx.arc(cx + radius * dx, base - radius * 0.55 + radius * dy, radius * scale * 0.58, 0, Math.PI * 2); ctx.fill();
+    }
+    for (let fruit = 0; fruit < 3; fruit += 1) { ctx.fillStyle = fruit % 2 ? '#e85b45' : '#f4c64d'; ctx.beginPath(); ctx.arc(cx + radius * ((fruit - 1) * 0.42), base - radius * (0.55 + (fruit % 2) * 0.25), radius * 0.12, 0, Math.PI * 2); ctx.fill(); }
+  });
+  ctx.fillStyle = '#477c3e'; ctx.fillRect(0, height * 0.88, width, height * 0.12);
+}
+
 export default function App() {
   const [format, setFormat] = useState('9:16');
   const [count, setCount] = useState(2);
-  const [characters, setCharacters] = useState([{ name: 'CARLOS', file: null }, { name: 'MARÍA', file: null }]);
+  const [characters, setCharacters] = useState([{ name: 'RUBÉN', file: null }, { name: 'LUISA', file: null }]);
   const [shots, setShots] = useState([null, null]);
-  const [script, setScript] = useState('TOMA 1\nCARLOS: ¿Qué tú haces aquí?\nMARÍA: Vine a buscarte.\nCARLOS: ¡No puedo creerlo!\n\nTOMA 2\nMARÍA: Tenemos que hablar.\nCARLOS: Te escucho.');
+  const [script, setScript] = useState('TOMA 1\nRUBÉN: Luisa, tenemos que hablar.\nLUISA: Te escucho, Rubén.\n\nTOMA 2\nLUISA: Adiós, Rubén.\nRUBÉN: No te vayas, por favor.');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -205,7 +222,7 @@ export default function App() {
       const puter = await getPuter();
       const photos = {};
       for (const person of characters) if (person.file) photos[normalize(person.name.trim())] = await imageFromFile(person.file);
-      const shotImages = await Promise.all(shots.slice(0, count).map((file, index) => file ? imageFromFile(file) : Promise.resolve(photos[parsed.shots[index][0].voice] || null)));
+      const shotImages = await Promise.all(shots.slice(0, count).map((file) => file ? imageFromFile(file) : Promise.resolve(null)));
       const itemsByShot = [];
       for (let index = 0; index < count; index += 1) {
         let cursor = 0.25;
@@ -261,22 +278,21 @@ export default function App() {
         const current = plan.items.find((item) => local >= item.start && local < item.end);
         const previous = [...plan.items].reverse().find((item) => item.end <= local);
         const activeName = current?.voice;
-        stage.fillStyle = '#1c1720'; stage.fillRect(0, 0, width, height);
         const bg = shotImages[index];
         if (bg) {
-          stage.save(); stage.filter = 'blur(24px) brightness(.42) saturate(.8)';
-          const bgScale = Math.max(width / bg.width, height / bg.height) * 1.15;
+          const bgScale = Math.max(width / bg.width, height / bg.height);
           stage.drawImage(bg, (width - bg.width * bgScale) / 2, (height - bg.height * bgScale) / 2, bg.width * bgScale, bg.height * bgScale);
-          stage.restore();
+        } else {
+          drawOrchardBackdrop(stage, width, height);
         }
         const people = [...new Set([activeName, previous?.voice, ...plan.items.map((item) => item.voice)].filter(Boolean))].slice(0, 2);
-        const portraitHeight = height * (people.length > 1 ? 0.68 : 0.76);
+        const portraitHeight = height * 0.90;
         people.forEach((name, personIndex) => {
           const photo = photos[name];
           if (!photo || !faceData[name]) return;
-          const boxWidth = width * (people.length > 1 ? 0.48 : 0.78);
+          const boxWidth = width * 0.70;
           const boxHeight = portraitHeight;
-          const box = { x: people.length > 1 ? (personIndex === 0 ? width * 0.02 : width * 0.50) : width * 0.11, y: height * 0.06, width: boxWidth, height: boxHeight };
+          const box = { x: people.length > 1 ? (personIndex === 0 ? -width * 0.05 : width * 0.35) : width * 0.15, y: height * 0.045, width: boxWidth, height: boxHeight };
           const isSpeaking = name === activeName;
           const item = isSpeaking ? current : previous;
           const elapsedLine = item ? Math.max(0, local - item.start) : 0;
