@@ -89,13 +89,12 @@ export function drawPortrait(ctx, image, face, box, options = {}) {
   const drawY = -drawHeight / 2;
   ctx.drawImage(makeCutout(image, mask), drawX, drawY, drawWidth, drawHeight);
   const faceBox = {
-    x: centerX - drawWidth / 2 + sway * box.width,
+    x: centerX - drawWidth / 2,
     y: centerY - drawHeight / 2,
     width: drawWidth,
     height: drawHeight,
   };
   // Mantiene los labios y expresiones en la misma transformación que la foto.
-  ctx.translate(-centerX - sway * box.width, -centerY);
   ctx.restore();
   ctx.save();
   ctx.translate(centerX + sway * box.width, centerY);
@@ -120,11 +119,11 @@ export function detectFaceAndPose(visionTasks, image) {
 }
 export async function loadVision() {
   const assetBase = `${import.meta.env.BASE_URL}models/`, wasmBase = `${import.meta.env.BASE_URL}mediapipe/wasm`, files = await vision.FilesetResolver.forVisionTasks(wasmBase);
-  const [face, pose, segmenter] = await Promise.all([
+  const [face, segmenter] = await Promise.all([
     vision.FaceLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: `${assetBase}face_landmarker.task` }, runningMode: 'IMAGE', numFaces: 1 }),
-    vision.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: `${assetBase}pose_landmarker_lite.task` }, runningMode: 'IMAGE', numPoses: 1 }),
     vision.ImageSegmenter.createFromOptions(files, { baseOptions: { modelAssetPath: `${assetBase}selfie_segmenter.tflite` }, runningMode: 'IMAGE', outputCategoryMask: false, outputConfidenceMasks: true }),
-  ]); return { face, pose, segmenter };
+  ]);
+  return { face, segmenter };
 }
 export function transitionValue(from, to, elapsed, duration = 0.28) { return from + (to - from) * smooth(elapsed / duration); }
 export function actingForTurn(text, isSpeaking) { if (!isSpeaking) { const result = actingFor(text); return ['walk', 'point', 'greet'].includes(result) ? 'listen' : result; } return actingFor(text); }
