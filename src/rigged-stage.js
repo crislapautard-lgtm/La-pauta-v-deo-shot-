@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createProceduralCharacter } from './procedural-character.js';
 
 const ACTION_HINTS = {
   walk: /walk|run|locomot|caminar|correr/i,
@@ -102,12 +103,23 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
       actors.set(name, actor);
       return { name, animations: clips.map((clip) => clip.name), hasAnimations: clips.length > 0 };
     },
+    addProceduralCharacter(name, seed = 0) {
+      if (disposed) throw new Error('El escenario 3D ya fue cerrado.');
+      const character = createProceduralCharacter(name, seed);
+      scene.add(character.root);
+      actors.set(name, { name, kind: 'procedural', root: character.root, character });
+      return { name, generated: true, hasAnimations: true, animations: ['Idle', 'Walk', 'Talk', 'Wave', 'Point', 'Sit', 'Turn', 'Surprise', 'Laugh'] };
+    },
     render(states = {}) {
       if (disposed) return;
       for (const [name, actor] of actors) {
         const state = states[name];
         actor.root.visible = Boolean(state);
         if (!state) continue;
+        if (actor.kind === 'procedural') {
+          actor.character.update(state);
+          continue;
+        }
         actor.root.position.x = Number.isFinite(state.x) ? state.x : actor.baseX;
         actor.root.position.z = Number.isFinite(state.z) ? state.z : 0;
         const action = state.action || 'listen';
@@ -135,10 +147,12 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
       if (disposed) return;
       disposed = true;
       for (const actor of actors.values()) {
-        actor.mixer.stopAllAction();
-        actor.mixer.uncacheRoot(actor.model);
-        disposeObject(actor.root);
-        actor.disposed = true;
+        if (actor.kind === 'procedural') actor.character.dispose();
+        else {
+          actor.mixer.stopAllAction();
+          actor.mixer.uncacheRoot(actor.model);
+          disposeObject(actor.root);
+        }
       }
       actors.clear();
       renderer.dispose();
