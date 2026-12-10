@@ -113,6 +113,73 @@ function imageFromFile(file) {
 }
 
 
+function drawSceneBackdrop(ctx, width, height, shotIndex, image = null) {
+  if (image) {
+    const scale = Math.max(width / image.width, height / image.height);
+    const drawWidth = image.width * scale;
+    const drawHeight = image.height * scale;
+    const cropShift = ((shotIndex % 4) - 1.5) * width * 0.035;
+    ctx.drawImage(image, (width - drawWidth) / 2 + cropShift, (height - drawHeight) / 2, drawWidth, drawHeight);
+    return;
+  }
+
+  const palettes = [
+    ['#9bc9df', '#e8d7ad', '#648c53', '#34533b'],
+    ['#8fc2d4', '#f0d2a2', '#769653', '#3c5d3d'],
+    ['#a8c9d7', '#e6c99b', '#5e8751', '#2e4c38'],
+    ['#83b5ce', '#e7d2ae', '#6f9255', '#38553b'],
+    ['#9bc3cf', '#ead6b2', '#77975b', '#3a593f'],
+    ['#8ebed0', '#e5c89d', '#64844c', '#304c35'],
+  ];
+  const colors = palettes[Math.abs(shotIndex) % palettes.length];
+  const sky = ctx.createLinearGradient(0, 0, 0, height);
+  sky.addColorStop(0, colors[0]);
+  sky.addColorStop(0.62, colors[1]);
+  sky.addColorStop(0.63, colors[2]);
+  sky.addColorStop(1, colors[3]);
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, width, height);
+
+  const horizon = height * (0.57 + (shotIndex % 3) * 0.018);
+  ctx.fillStyle = '#b8c995';
+  ctx.beginPath();
+  ctx.moveTo(0, horizon);
+  ctx.quadraticCurveTo(width * 0.28, horizon - height * 0.07, width * 0.52, horizon + height * 0.005);
+  ctx.quadraticCurveTo(width * 0.78, horizon + height * 0.045, width, horizon - height * 0.045);
+  ctx.lineTo(width, height);
+  ctx.lineTo(0, height);
+  ctx.closePath();
+  ctx.fill();
+
+  const rowShift = ((shotIndex % 4) - 1.5) * width * 0.025;
+  for (let row = 0; row < 2; row += 1) {
+    const y = horizon - height * (0.04 + row * 0.12);
+    const count = row === 0 ? 7 : 6;
+    for (let i = 0; i < count; i += 1) {
+      const x = ((i + 0.5) / count) * width + (row ? rowShift : -rowShift);
+      const scale = row === 0 ? 0.72 : 1.08;
+      const trunkW = width * 0.012 * scale;
+      const trunkH = height * 0.10 * scale;
+      ctx.fillStyle = '#654a35';
+      ctx.fillRect(x - trunkW / 2, y, trunkW, trunkH);
+      ctx.fillStyle = row ? '#416c42' : '#5c8147';
+      ctx.beginPath();
+      ctx.arc(x, y - height * 0.025 * scale, width * 0.045 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#86a95b';
+      ctx.beginPath();
+      ctx.arc(x - width * 0.018 * scale, y - height * 0.042 * scale, width * 0.018 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.fillStyle = 'rgba(255,239,196,.25)';
+  ctx.beginPath();
+  ctx.ellipse(width * (0.18 + (shotIndex % 3) * 0.25), height * 0.13, width * 0.09, height * 0.035, -0.12, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+
 export default function App() {
   const [format, setFormat] = useState('9:16');
   const [count, setCount] = useState(2);
