@@ -13,7 +13,8 @@ const ACTION_HINTS = {
   listen: /listen|idle|breath|esperar/i,
   talk: /talk|speak|speech|hablar/i,
   surprise: /surpris|shock|sorprend/i,
-  laugh: /laugh|smile|reir|reír/i,\n  phone: /phone|mobile|cell|telefono|teléfono/i,
+  laugh: /laugh|smile|reir|reír/i,
+  phone: /phone|mobile|cell|telefono|teléfono/i,
 };
 
 function parseGLB(file, loader) {
