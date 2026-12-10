@@ -173,4 +173,4 @@ export function drawBodyRig(ctx, rig, box, action = 'listen', time = 0) {
   return drawn;
 }
 
-export const rigMath = Object.freeze({ clamp, smooth, angle, distance });
+export const rigMath = Object.freeze({ clamp, smooth });
