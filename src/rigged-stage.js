@@ -26,6 +26,33 @@ const ACTION_HINTS = {
   farewell: /farewell|goodbye|desped/i,
 };
 
+/** Detecta un GLB realmente riggeado: debe contener mallas skinned y huesos. */
+export function inspectRiggedModel(root, clips = []) {
+  let skinnedMeshes = 0;
+  let bones = 0;
+  root?.traverse?.((object) => {
+    if (object.isSkinnedMesh && object.skeleton) {
+      skinnedMeshes += 1;
+      bones = Math.max(bones, object.skeleton.bones?.length || 0);
+    }
+  });
+  return {
+    isRigged: skinnedMeshes > 0 && bones > 0,
+    skinnedMeshes,
+    bones,
+    animations: Array.isArray(clips) ? clips.length : 0,
+  };
+}
+
+/** Elige el clip más apropiado para la acción que dicta el director. */
+export function selectAnimationClip(clips = [], action = 'listen') {
+  if (!Array.isArray(clips) || clips.length === 0) return null;
+  const hint = ACTION_HINTS[action] || ACTION_HINTS.listen;
+  return clips.find((clip) => hint.test(clip.name || ''))
+    || clips.find((clip) => /idle|stand|rest|breath|base/i.test(clip.name || ''))
+    || clips[0];
+}
+
 function parseGLB(file, loader) {
   return new Promise((resolve, reject) => {
     file.arrayBuffer().then((buffer) => {
@@ -113,6 +140,13 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
       if (file.size > 100 * 1024 * 1024) throw new Error(`El modelo de ${name} supera 100 MB. Usa un GLB más ligero.`);
       const gltf = await parseGLB(file, loader);
       const model = gltf.scene;
+      const rigInfo = inspectRiggedModel(model, gltf.animations || []);
+      if (!rigInfo.isRigged) {
+        throw new Error(`El GLB de ${name} no está riggeado: necesita una malla conectada a un esqueleto con huesos. Un modelo estático no sirve para caminar o gesticular.`);
+      }
+      if (!rigInfo.animations) {
+        throw new Error(`El GLB de ${name} tiene esqueleto, pero no trae animaciones. Exporta el modelo con clips como Idle, Walk, Talk, Run o Wave.`);
+      }
       model.name = name;
       model.traverse((object) => {
         if (object.isMesh) { object.castShadow = true; object.frustumCulled = false; }
@@ -199,8 +233,7 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
         actor.root.rotation.y = Number.isFinite(state.lookAtX)
           ? THREE.MathUtils.clamp(Math.atan2(state.lookAtX - actor.root.position.x, 8), -0.34, 0.34)
           : 0;
-        const hint = ACTION_HINTS[action] || ACTION_HINTS.listen;
-        const clip = actor.clips.find((item) => hint.test(item.name)) || actor.clips.find((item) => /idle|stand|base/i.test(item.name)) || actor.clips[0] || null;
+        const clip = selectAnimationClip(actor.clips, action);
         if (clip !== actor.activeClip) {
           const previousAction = actor.activeActionObject;
           const nextAction = clip ? actor.mixer.clipAction(clip) : null;
