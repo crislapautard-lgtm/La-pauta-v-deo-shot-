@@ -229,8 +229,13 @@ function extractSurface(points, density, colors) {
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(vertexColors, 3));
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
-  const bounds = geometry.boundingBox;
-  const size = new THREE.Vector3();
+  let bounds = geometry.boundingBox;
+  let size = new THREE.Vector3();
+  bounds.getSize(size);
+  if (size.x > size.y && size.x >= size.z) geometry.rotateZ(Math.PI / 2);
+  else if (size.z > size.y && size.z > size.x) geometry.rotateX(-Math.PI / 2);
+  geometry.computeBoundingBox();
+  bounds = geometry.boundingBox;
   bounds.getSize(size);
   if (!Number.isFinite(size.y) || size.y < 0.05) throw new Error('La reconstrucción no contiene una figura con altura suficiente.');
   geometry.translate(-((bounds.min.x + bounds.max.x) / 2), -bounds.min.y, -((bounds.min.z + bounds.max.z) / 2));
