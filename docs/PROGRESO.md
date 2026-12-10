@@ -23,7 +23,7 @@
 - No hay evidencia todavía de un MP4 real inspeccionado, de una captura real de la vista previa ni de audio sincronizado comprobado.
 - En el PR #7, GitHub Actions completó `npm install`, `npm test` y `npm run build` correctamente en el commit `1a405933fff6d29d06d152af478d8268c0529742`.
 - Tras corregir el workflow de Pages, el commit `075255f40ab6d0db221eae9a19c759c1873214d9` volvió a completar instalación, pruebas y build; el job `deploy` quedó correctamente omitido en el PR.
-- El workflow `3D character validation` del commit más reciente ejecutó instalación, pruebas y build correctamente; el paso final de subir el artefacto estaba terminando al actualizar este documento.
+- El workflow `3D character validation` del commit `2b499044d07c50b2ee1d10b5c8afd49fc5535543` terminó con éxito, incluido el artefacto de build.
 
 ## Fase 1 — Verificación
 **Estado: en curso; no aprobada.**
