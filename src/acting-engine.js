@@ -17,6 +17,13 @@ export const ACTING = Object.freeze({
 });
 const smooth = (v) => { const x = Math.max(0, Math.min(1, v)); return x * x * (3 - 2 * x); };
 
+export function emotionForTurn(text = '') {
+  const normalized = text.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().trim();
+  for (const [name, pattern] of Object.entries(ACTING)) {
+    if (['surprise', 'laugh', 'sad', 'angry', 'emphatic'].includes(name) && pattern.test(normalized)) return name;
+  }
+  return 'neutral';
+}
 export function actingFor(text = '') {
   const normalized = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const command = normalized.replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ');
@@ -63,7 +70,7 @@ function drawExpression(ctx, face, image, box, time, emotion) {
 export function drawPortrait(ctx, image, face, box, options = {}) {
   const { time = 0, actionTime = time, speech = 0, emotion = 'listen', action = null, isSpeaking = false, mask = null, rig = null } = options;
   // Body action and facial expression are deliberately separate. Older callers may still pass an action as emotion.
-  const bodyAction = action || (['walk', 'exit', 'greet', 'point', 'turn', 'sit', 'stand', 'listen', 'talk', 'phone', 'surprise', 'angry'].includes(emotion) ? emotion : 'listen');
+  const bodyAction = action || 'listen';
   const body = rig || rigs.get(image);
   if (body) drawBodyRig(ctx, body, box, bodyAction, actionTime);
   else ctx.drawImage(makeCutout(image, mask), box.x, box.y, box.width, box.height);
