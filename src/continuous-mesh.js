@@ -80,7 +80,7 @@ export function drawContinuousMesh(ctx, texture, mesh, deformed, box) {
     ctx.lineTo(targetPoints[2].x, targetPoints[2].y);
     ctx.closePath();
     ctx.clip();
-    ctx.transform(...matrix.map((value, index) => index === 4 || index === 5 ? value * scale + (index === 4 ? offsetX : offsetY) : value));
+    ctx.transform(...matrix);
     ctx.drawImage(texture, 0, 0);
     ctx.restore();
   }
