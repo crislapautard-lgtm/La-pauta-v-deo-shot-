@@ -1,5 +1,5 @@
 import * as vision from '@mediapipe/tasks-vision';
-import { createBodyRig, drawBodyRig } from './body-rig.js';
+import { calculateRigPose, createBodyRig, drawBodyRig } from './body-rig.js';
 
 const TAU = Math.PI * 2;
 const maskCache = new WeakMap();
@@ -72,9 +72,21 @@ export function drawPortrait(ctx, image, face, box, options = {}) {
   // Body action and facial expression are deliberately separate. Older callers may still pass an action as emotion.
   const bodyAction = action || 'listen';
   const body = rig || rigs.get(image);
-  if (body) drawBodyRig(ctx, body, box, bodyAction, actionTime);
-  else ctx.drawImage(makeCutout(image, mask), box.x, box.y, box.width, box.height);
-  drawMouth(ctx, face, image, box, speech, emotion, isSpeaking); drawExpression(ctx, face, image, box, time, emotion);
+  let faceBox = box;
+  if (body) {
+    drawBodyRig(ctx, body, box, bodyAction, actionTime);
+    // Keep the facial overlays attached to the character when the articulated rig travels.
+    const rootPose = calculateRigPose(body.joints, bodyAction, actionTime);
+    faceBox = {
+      ...box,
+      x: box.x + rootPose.rootX * box.width,
+      y: box.y + rootPose.rootY * box.height,
+    };
+  } else {
+    ctx.drawImage(makeCutout(image, mask), box.x, box.y, box.width, box.height);
+  }
+  drawMouth(ctx, face, image, faceBox, speech, emotion, isSpeaking);
+  drawExpression(ctx, face, image, faceBox, time, emotion);
 }
 export function detectFaceAndPose(visionTasks, image) {
   const face = visionTasks.face.detect(image).faceLandmarks?.[0] || null, pose = visionTasks.pose.detect(image).landmarks?.[0] || null; let mask = null;
