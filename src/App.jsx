@@ -188,7 +188,6 @@ export default function App() {
   const [characters, setCharacters] = useState([{ name: 'CARLOS', file: null }, { name: 'MARÍA', file: null }]);
   const [shots, setShots] = useState([null, null]);
   const [script, setScript] = useState('TOMA 1\nCARLOS: ¿Qué tú haces aquí?\nMARÍA: Vine a buscarte.\nCARLOS: ¡No puedo creerlo!\n\nTOMA 2\nMARÍA: Tenemos que hablar.\nCARLOS: Te escucho.');
-  const auto3D = true;
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -231,11 +230,6 @@ export default function App() {
       await audioContext.resume();
       setStatus('Generando voces…');
       const puter = await getPuter();
-      const photos = {};
-      for (const person of characters) {
-        const name = normalize(person.name.trim());
-        if (person.file) photos[name] = await imageFromFile(person.file);
-      }
       const shotImages = await Promise.all(shots.slice(0, count).map((file) => file ? imageFromFile(file) : Promise.resolve(null)));
       setStatus('Preparando el escenario 3D…');
       riggedStage = createRiggedStage({ width: dimensions[0], height: dimensions[1], pixelRatio: runtimeProfile.pixelRatio });
@@ -284,7 +278,6 @@ export default function App() {
           const modelStates = {};
           const composition = shotComposition(index, people.length, width / height);
           people.forEach((name, personIndex) => {
-            if (!models[name] && !auto3D) return;
             const isSpeaking = name === activeName;
             const item = isSpeaking ? current : previous;
             const elapsedLine = item ? Math.max(0, local - item.start) : 0;
