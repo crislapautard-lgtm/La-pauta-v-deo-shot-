@@ -108,3 +108,9 @@ test('listener recoils when the speaker is angry', () => {
   assert.equal(result.action, 'recoil');
   assert.equal(result.emotion, 'surprise');
 });
+
+test('director recognizes first-person crying as a physical crying action', () => {
+  const result = directScene({ text: 'Yo lloro porque me duele mucho.', isSpeaking: true });
+  assert.equal(result.action, 'cry');
+  assert.equal(result.emotion, 'sad');
+});
