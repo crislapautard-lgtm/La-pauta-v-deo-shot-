@@ -148,6 +148,9 @@ export function createRiggedStage({ width, height, pixelRatio = 1 } = {}) {
         }
         actor.root.position.x = Number.isFinite(state.x) ? state.x : actor.baseX;
         actor.root.position.z = Number.isFinite(state.z) ? state.z : 0;
+        actor.root.rotation.y = Number.isFinite(state.lookAtX)
+          ? THREE.MathUtils.clamp(Math.atan2(state.lookAtX - actor.root.position.x, 8), -0.34, 0.34)
+          : 0;
         const action = state.action || 'listen';
         const hint = ACTION_HINTS[action] || ACTION_HINTS.listen;
         const clip = actor.clips.find((item) => hint.test(item.name)) || actor.clips.find((item) => /idle|stand|base/i.test(item.name)) || actor.clips[0] || null;
