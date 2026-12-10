@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { actingForTurn, emotionForTurn, detectFaceAndPose, drawPortrait, loadVision, loadPoseReferenceModel, makeEnvelope, sampleEnvelope } from './acting-engine.js';
+import { actingForTurn, emotionForTurn, detectFaceAndPose, drawPortrait, loadVision, loadPoseReferenceModel, makeEnvelope, sampleEnvelope, visemeAt } from './acting-engine.js';
 import { createRiggedStage } from './rigged-stage.js';
 
 const FORMATS = { '9:16': [720, 1280], '16:9': [1280, 720] };
@@ -265,6 +265,7 @@ export default function App() {
               action: isSpeaking ? (item?.action ? actingForTurn(item.action, true) : 'talk') : 'listen',
               time: elapsedLine,
               speechLevel: isSpeaking && item ? sampleEnvelope(item.env, elapsedLine, item.rate) : 0,
+              viseme: isSpeaking && item ? visemeAt(item.text, elapsedLine, item.buffer.duration / item.rate) : 'rest',
               emotion: isSpeaking && item ? emotionForTurn(item.text) : 'neutral',
             };
           });
