@@ -34,6 +34,25 @@ jobs:
 
       - name: Build application
         run: npm run build
+      - name: Install Chromium for visual validation
+        run: npx playwright install --with-deps chromium
+
+      - name: Install ffmpeg for recording inspection
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Run real WebGL and MediaRecorder test
+        run: npm run test:visual
+
+      - name: Upload visual frames, recording and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fruti-novela-visual-proof
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Upload test build
         uses: actions/upload-artifact@v4
