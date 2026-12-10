@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { actingForTurn, detectFaceAndPose, drawPortrait, loadVision, makeEnvelope, sampleEnvelope } from './acting-engine.js';
+import { createSceneDirector } from './scene-director.js';
 
 const FORMATS = { '9:16': [720, 1280], '16:9': [1280, 720] };
 const NAMES = ['RUBEN', 'LUISA', 'ALVARO', 'PLATANO'];
@@ -146,6 +147,7 @@ export default function App() {
       let elapsed = 0;
       itemsByShot.forEach((shot) => { shot.start = elapsed; elapsed += shot.duration; });
       const total = elapsed;
+      const sceneDirectors = itemsByShot.map((shot) => createSceneDirector(shot.items));
 
       setStatus('Analizando rostros para expresiones y sincronización…');
       const faceData = {};
@@ -197,13 +199,21 @@ export default function App() {
           if (!photo || !faceData[name]) return;
           const boxWidth = width * (people.length > 1 ? 0.48 : 0.78);
           const boxHeight = portraitHeight;
-          const box = { x: people.length > 1 ? (personIndex === 0 ? width * 0.02 : width * 0.50) : width * 0.11, y: height * 0.06, width: boxWidth, height: boxHeight };
+          const baseX = people.length > 1 ? (personIndex === 0 ? width * 0.02 : width * 0.50) : width * 0.11;
           const isSpeaking = name === activeName;
+          const performance = sceneDirectors[index].performance(name, local);
+          const placement = sceneDirectors[index].placement(name, local);
           const item = isSpeaking ? current : previous;
-          const elapsedLine = item ? Math.max(0, local - item.start) : 0;
-          const level = isSpeaking ? sampleEnvelope(item.env, elapsedLine, item.rate) : 0;
-          const emotion = isSpeaking ? actingForTurn(item.action || item.text, true) : (previous && previous.voice !== name ? actingForTurn(previous.action || previous.text, false) : 'listen');
-          drawPortrait(stage, photo, faceData[name]?.face, box, { time: local, actionTime: elapsedLine, speech: level, emotion, isSpeaking, pose: faceData[name]?.pose, mask: faceData[name]?.mask });
+          const elapsedLine = performance.elapsed;
+          const level = isSpeaking && item ? sampleEnvelope(item.env, Math.max(0, local - item.start), item.rate) : 0;
+          const emotion = performance.action || (isSpeaking ? actingForTurn(item?.action || item?.text, true) : 'listen');
+          const box = {
+            x: baseX + placement.x * width * 0.42,
+            y: height * 0.06 + placement.y * height,
+            width: boxWidth,
+            height: boxHeight
+          };
+          drawPortrait(stage, photo, faceData[name]?.face, box, { time: local, actionTime: elapsedLine, speech: level, emotion, isSpeaking, pose: faceData[name]?.pose, mask: faceData[name]?.mask, intensity: performance.intensity, facing: placement.facing });
           stage.fillStyle = COLORS[names.indexOf(name) % COLORS.length];
           stage.font = `800 ${Math.round(width * 0.035)}px system-ui, sans-serif`;
           stage.textAlign = 'center'; stage.fillText(name, box.x + box.width / 2, height * 0.83);
