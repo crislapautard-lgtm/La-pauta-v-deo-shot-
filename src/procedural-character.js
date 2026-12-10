@@ -95,26 +95,41 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null)
   hair.scale.set(0.9, 0.88, 0.94);
   head.add(hair);
   const brows = [];
+  const eyes = [];
   for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.027, 10, 8), white);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), skin);
+    ear.scale.set(0.62, 1.08, 0.52);
+    ear.position.set(side * 0.196, -0.035, 0.005);
+    head.add(ear);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.027, 12, 10), white);
     eye.position.set(side * 0.078, -0.012, 0.193);
     head.add(eye);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 6), iris);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.013, 10, 8), iris);
     pupil.position.set(side * 0.078, -0.014, 0.216);
     head.add(pupil);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.018, 0.026), dark);
+    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.075, 3, 7), dark);
     brow.position.set(side * 0.078, 0.055, 0.196);
     brow.rotation.z = side * -0.04;
     head.add(brow);
     brows.push({ mesh: brow, side });
+    eyes.push({ eye, pupil });
   }
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.027, 8, 6), skin);
   nose.position.set(0, -0.065, 0.211);
   head.add(nose);
-  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 8), dark);
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.034, 12, 10), dark);
   mouth.position.set(0, -0.125, 0.201);
   mouth.scale.set(1.25, 0.28, 0.35);
   head.add(mouth);
+  const lowerLip = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), skin);
+  lowerLip.position.set(0, -0.145, 0.205);
+  lowerLip.scale.set(1.05, 0.25, 0.3);
+  head.add(lowerLip);
+
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.018, 8, 20), shirt);
+  collar.position.set(0, 1.54, 0.012);
+  collar.rotation.x = Math.PI / 2;
+  body.add(collar);
 
   const arms = [];
   for (const side of [-1, 1]) {
@@ -235,6 +250,12 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null)
     head.rotation.y = THREE.MathUtils.clamp(gazeOffset * 0.16, -0.32, 0.32)
       + (action === 'listen' ? Math.sin(t * 1.4) * 0.06 : Math.sin(t * 1.8) * 0.025);
     head.rotation.x = action === 'surprise' || emotion === 'surprise' ? -0.12 : emotion === 'sad' ? 0.10 : Math.sin(t * 2) * 0.018;
+    const blink = (Math.sin(t * 1.37 + 0.4) > 0.985 || Math.sin(t * 0.91 + 2.1) > 0.992) ? 0.12 : 1;
+    for (const eye of eyes) {
+      eye.eye.scale.y = blink;
+      eye.pupil.scale.y = blink;
+    }
+    lowerLip.position.y = -0.145 - Math.max(0, Math.min(1, state.speechLevel || 0)) * 0.008;
     for (const brow of brows) {
       brow.mesh.rotation.z = emotion === 'angry'
         ? brow.side * 0.24
