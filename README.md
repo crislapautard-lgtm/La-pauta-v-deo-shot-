@@ -16,7 +16,13 @@ El resultado `video-con-voz.mp4` mantiene la duración del video original y cont
 
 El render web conserva cada fotografía como una sola imagen; no separa cara, manos, brazos ni piernas en recortes. La boca se sincroniza con el audio y la foto recibe movimiento suave. También se puede cargar un modelo **GLB 3D riggeado y animado** por personaje. El motor Three.js carga ese modelo, reproduce sus clips y compone el resultado en el mismo render que el fondo, los diálogos, el audio y los subtítulos; ese mismo canvas es el que se graba y exporta.
 
-### Usar modelos 3D propios
+### Motor 3D procedural integrado
+
+El modo **Crear cuerpos 3D automáticos** genera dentro del navegador personajes humanoides estilizados con cabeza, torso, brazos, antebrazos, manos, piernas y pies unidos por pivotes articulados. El motor anima caminar, hablar, escuchar, saludar, señalar, sentarse, girar, sorprenderse y reír. La boca responde al nivel de voz y el render 3D se mezcla en el mismo canvas que se exporta con audio y subtítulos.
+
+Este modo funciona sin subir un modelo 3D, pero crea personajes genéricos: no reconstruye la cara, el peinado ni la ropa exacta de la fotografía. Para mantener la identidad visual de un personaje, se debe cargar un GLB personalizado riggeado. El render utiliza Three.js en WebGL; el navegador y el dispositivo necesitan soporte WebGL.
+
+## Usar modelos 3D propios
 
 1. En la tarjeta del personaje, carga su fotografía o su modelo 3D `.glb`.
 2. El GLB debe incluir malla, esqueleto/rig y clips de animación dentro del mismo archivo. Se limita a 100 MB por modelo.
