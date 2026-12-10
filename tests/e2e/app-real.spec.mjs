@@ -73,7 +73,7 @@ async function pngPhoto(page, color, label) {
   return Buffer.from(base64, 'base64');
 }
 
-async function uploadTwoPhotos(page, invalidFirst = false) {
+async function setCharacterNames(page, first='RUBEN', second='LUISA') {\n  const names=page.locator('input:not([type=\"file\"])');\n  await names.nth(0).fill(first); await names.nth(1).fill(second);\n}\n\nasync function uploadTwoPhotos(page, invalidFirst = false) {
   const inputs=page.locator('input[type="file"][accept="image/*"]');
   await inputs.nth(0).setInputFiles({
     name: invalidFirst ? 'foto-invalida.png' : 'ruben.png',
@@ -83,7 +83,7 @@ async function uploadTwoPhotos(page, invalidFirst = false) {
   await inputs.nth(1).setInputFiles({ name:'luisa.png', mimeType:'image/png', buffer:await pngPhoto(page,'#ed5b9b','LUISA') });
 }
 
-async function imageStats(page, framePath) {
+async function imageStats(page, framePath, shotIndex) {
   const b64=(await readFile(framePath)).toString('base64');
   const backdropSource=drawFrutiBackdrop.toString();
   return page.evaluate(async ({b64,backdropSource})=>{
@@ -123,7 +123,7 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
   page.on('pageerror',e=>pageErrors.push(e.message));
   page.on('console',m=>{if(m.type()==='error')consoleErrors.push(m.text());});
   await routeSyntheticPuter(page);
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.getByRole('heading',{name:'La Pauta VideoShot'})).toBeVisible();
   await uploadTwoPhotos(page);
   const scriptLines=[
@@ -167,7 +167,7 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
       const name=`toma${shot+1}_${Math.round(pct*100)}.png`;
       const frame=path.join(framesDir,name);
       execFileSync('ffmpeg',['-y','-ss',String(time),'-i',file,'-frames:v','1','-vf','scale=540:960',frame],{stdio:'ignore'});
-      const metrics=await imageStats(page,frame);
+      const metrics=await imageStats(page,frame,shot);
       expect(metrics.darkRatio,`${name}: píxeles oscuros <3%`).toBeLessThan(.03);
       expect(metrics.skyBlueRatio,`${name}: cielo azul en 10% superior`).toBeGreaterThan(.5);
       expect(metrics.grassRatio,`${name}: verde dominante mitad inferior`).toBeGreaterThan(.15);
