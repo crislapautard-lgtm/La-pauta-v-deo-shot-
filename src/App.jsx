@@ -77,7 +77,7 @@ async function getVoice(puter, context, name, text) {
     } catch (browserError) {
       // Los audios alojados fuera del sitio pueden bloquear fetch por CORS.
       // Puter.net.fetch obtiene el mismo recurso sin esa restricción.
-      if (/^https?:\\/\\//i.test(source) && typeof puter.net?.fetch === 'function') {
+      if (/^https?:\/\//i.test(source) && typeof puter.net?.fetch === 'function') {
         try {
           response = await puter.net.fetch(source);
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
