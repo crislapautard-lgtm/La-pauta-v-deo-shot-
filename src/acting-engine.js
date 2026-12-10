@@ -44,6 +44,27 @@ export function makeEnvelope(buffer, samplesPerSecond = 60) {
   return result;
 }
 export function sampleEnvelope(env, seconds, rate = 1) { if (!env?.length || seconds < 0) return 0; const p = seconds * rate * 60, a = Math.min(env.length - 1, Math.floor(p)), b = Math.min(env.length - 1, a + 1), f = p - a; return env[a] * (1 - f) + env[b] * f; }
+const VISemeForChar = (char) => {
+  if (/[mbp]/.test(char)) return 'closed';
+  if (/[fv]/.test(char)) return 'teeth';
+  if (char === 'a') return 'A';
+  if (char === 'e') return 'E';
+  if (char === 'i' || char === 'y') return 'I';
+  if (char === 'o') return 'O';
+  if (char === 'u') return 'U';
+  return 'neutral';
+};
+
+/** Estima formas de boca a lo largo de la línea; no sustituye alineación fonética por audio. */
+export function visemeAt(text = '', seconds = 0, duration = 1) {
+  const chars = text.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().match(/[a-zñ]/g) || [];
+  if (!chars.length || seconds < 0 || seconds >= duration) return 'rest';
+  const weighted = chars.map((char) => ({ shape: VISemeForChar(char), weight: /[aeiou]/.test(char) ? 1.35 : 0.78 }));
+  const totalWeight = weighted.reduce((sum, item) => sum + item.weight, 0);
+  let cursor = (seconds / Math.max(0.08, duration)) * totalWeight;
+  for (const item of weighted) { cursor -= item.weight; if (cursor <= 0) return item.shape; }
+  return weighted[weighted.length - 1].shape;
+}
 function mapPoint(p, image, box) { if (!p) return null; const s = Math.min(box.width / image.width, box.height / image.height), w = image.width * s, h = image.height * s; return { x: box.x + (box.width - w) / 2 + p.x * w, y: box.y + (box.height - h) / 2 + p.y * h }; }
 function makeCutout(image, mask) {
   if (!mask?.data || !mask.width || !mask.height) return image;
