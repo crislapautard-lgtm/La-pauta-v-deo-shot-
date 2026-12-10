@@ -135,3 +135,14 @@ test('director recognizes getting up from the floor without confusing it with st
   assert.equal(directScene({ text: 'Levántate del suelo.', isSpeaking: true }).action, 'getup');
   assert.equal(directScene({ text: 'Ponte de pie.', isSpeaking: true }).action, 'getup');
 });
+
+
+test('director recognizes slips and collapses as falls', () => {
+  assert.equal(directScene({ text: 'Se resbaló y cayó.', isSpeaking: true }).action, 'fall');
+  assert.equal(directScene({ text: 'Se desploma en el suelo.', isSpeaking: true }).action, 'fall');
+});
+
+test('explicit get-up cues do not fall back to a generic stand action', () => {
+  assert.equal(directScene({ text: 'Ya estoy mejor.', explicitAction: 'levantarse', isSpeaking: true }).action, 'getup');
+  assert.equal(directScene({ text: 'Incorpórate del suelo.', isSpeaking: true }).action, 'getup');
+});
