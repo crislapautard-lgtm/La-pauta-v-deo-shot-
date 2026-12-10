@@ -315,11 +315,14 @@ async function inferGeometry(canvas, onProgress) {
   if (!featureInput || !densityOutput || !colorOutput) {
     throw new Error('El decodificador TripoSR no expone las entradas y salidas esperadas (features, density y color).');
   }
-  const grid = Number(navigator.deviceMemory) > 0 && Number(navigator.deviceMemory) <= 4 ? 22 : DEFAULT_GRID;
+  const memory = Number(navigator.deviceMemory) || 0;
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || Number(navigator.maxTouchPoints || 0) > 1;
+  const lowMemoryMobile = isMobile && (!memory || memory <= 4);
+  const grid = lowMemoryMobile ? 22 : DEFAULT_GRID;
   const points = gridPoints(-0.87, 0.87, grid);
   const density = new Float32Array(points.length / 3);
   const colors = new Float32Array(points.length);
-  const batch = 768;
+  const batch = lowMemoryMobile ? 256 : 768;
   for (let start = 0; start < density.length; start += batch) {
     const end = Math.min(density.length, start + batch);
     const pointBatch = points.subarray(start * 3, end * 3);
