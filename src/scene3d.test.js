@@ -91,3 +91,14 @@ test('Spanish dialogue timing produces distinct mouth visemes and rests outside 
   assert.equal(visemeAt(text, 1.1, 1), 'rest');
   assert.equal(visemeAt('', 0.2, 1), 'rest');
 });
+
+
+test('each take receives a distinct camera angle, depth and character layout', async () => {
+  const { shotComposition } = await import('./acting-engine.js');
+  const layouts = [0, 1, 2, 3].map((index) => shotComposition(index, 2));
+  assert.equal(new Set(layouts.map((layout) => layout.cameraAngle)).size, 4);
+  assert.equal(new Set(layouts.map((layout) => layout.positions.join(','))).size, 4);
+  assert.equal(new Set(layouts.map((layout) => layout.depths.join(','))).size, 4);
+  assert.ok(layouts.every((layout) => layout.cameraDistance >= 9));
+  assert.ok(layouts.every((layout) => layout.positions.length === 2));
+});
