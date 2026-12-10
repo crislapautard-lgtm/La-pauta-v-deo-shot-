@@ -229,9 +229,28 @@ function polygonizeTetra(ids, points, density, colors, positions, vertexColors, 
     const c = edge(inside[1], outside[0]), d = edge(inside[1], outside[1]);
     triangles = [[a, b, c], [b, d, c]];
   }
-  for (const triangle of triangles) for (const vertex of triangle) {
-    positions.push(vertex.p[0], vertex.p[1], vertex.p[2]);
-    vertexColors.push(vertex.c[0], vertex.c[1], vertex.c[2]);
+  for (const triangle of triangles) {
+    // La densidad positiva representa el interior: orienta cada cara hacia fuera
+    // para que las normales y la iluminación de Three.js no queden invertidas.
+    const insideCenter = inside.reduce((sum, id) => {
+      sum[0] += points[id * 3]; sum[1] += points[id * 3 + 1]; sum[2] += points[id * 3 + 2];
+      return sum;
+    }, [0, 0, 0]).map((value) => value / inside.length);
+    const outsideCenter = outside.reduce((sum, id) => {
+      sum[0] += points[id * 3]; sum[1] += points[id * 3 + 1]; sum[2] += points[id * 3 + 2];
+      return sum;
+    }, [0, 0, 0]).map((value) => value / outside.length);
+    const a = triangle[0].p, b = triangle[1].p, c = triangle[2].p;
+    const ab = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+    const ac = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+    const normal = [ab[1]*ac[2]-ab[2]*ac[1], ab[2]*ac[0]-ab[0]*ac[2], ab[0]*ac[1]-ab[1]*ac[0]];
+    const outward = [outsideCenter[0]-insideCenter[0], outsideCenter[1]-insideCenter[1], outsideCenter[2]-insideCenter[2]];
+    const oriented = normal[0]*outward[0] + normal[1]*outward[1] + normal[2]*outward[2] < 0
+      ? [triangle[0], triangle[2], triangle[1]] : triangle;
+    for (const vertex of oriented) {
+      positions.push(vertex.p[0], vertex.p[1], vertex.p[2]);
+      vertexColors.push(vertex.c[0], vertex.c[1], vertex.c[2]);
+    }
   }
 }
 
@@ -272,8 +291,20 @@ async function inferGeometry(canvas, onProgress) {
   const encoder = await getEncoder();
   const decoder = await getDecoder();
   progress(onProgress, 'Reconstruyendo la forma 3D desde la fotografía…');
-  const encoded = await encoder.run({ [encoder.inputNames[0]]: imageTensor(canvas) });
-  const triplane = encoded[encoder.outputNames[0]].data;
+  const imageInput = encoder.inputNames.find((name) => name.toLowerCase() === 'image') || encoder.inputNames[0];
+  const triplaneOutput = encoder.outputNames.find((name) => name.toLowerCase().includes('triplane')) || encoder.outputNames[0];
+  const encoded = await encoder.run({ [imageInput]: imageTensor(canvas) });
+  const triplaneTensor = encoded[triplaneOutput];
+  const triplane = triplaneTensor?.data;
+  if (!triplane || triplane.length !== 3 * CHANNELS * SIDE * SIDE) {
+    throw new Error('El modelo TripoSR devolvió un triplano con dimensiones inesperadas. No se puede reconstruir la malla de forma segura.');
+  }
+  const featureInput = decoder.inputNames.find((name) => name.toLowerCase() === 'features') || decoder.inputNames[0];
+  const densityOutput = decoder.outputNames.find((name) => name.toLowerCase().includes('density')) || decoder.outputNames[0];
+  const colorOutput = decoder.outputNames.find((name) => name.toLowerCase().includes('color')) || decoder.outputNames[1];
+  if (!featureInput || !densityOutput || !colorOutput) {
+    throw new Error('El decodificador TripoSR no expone las entradas y salidas esperadas (features, density y color).');
+  }
   const points = gridPoints(-0.87, 0.87);
   const density = new Float32Array(points.length / 3);
   const colors = new Float32Array(points.length);
@@ -283,10 +314,13 @@ async function inferGeometry(canvas, onProgress) {
     const pointBatch = points.subarray(start * 3, end * 3);
     const features = makeFeatures(triplane, pointBatch);
     const result = await decoder.run({
-      [decoder.inputNames[0]]: new ort.Tensor('float32', features, [end - start, 120]),
+      [featureInput]: new ort.Tensor('float32', features, [end - start, 120]),
     });
-    const d = result[decoder.outputNames[0]].data;
-    const c = result[decoder.outputNames[1]].data;
+    const d = result[densityOutput]?.data;
+    const c = result[colorOutput]?.data;
+    if (!d || d.length !== end - start || !c || c.length !== (end - start) * 3) {
+      throw new Error('El decodificador devolvió datos 3D incompletos. Se detuvo la reconstrucción para evitar una malla dañada.');
+    }
     density.set(d, start);
     colors.set(c, start * 3);
     if (start % (batch * 4) === 0) progress(onProgress, 'Calculando la superficie 3D… ' + Math.round(end / density.length * 100) + '%');
