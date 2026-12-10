@@ -1,6 +1,6 @@
 # Pauta Video Shot
 
-Aplicación web en español para preparar videos a partir de un guion y fotografías. La duración del video corresponde a cinco segundos por toma (por ejemplo, tres tomas producen 15 segundos).
+Aplicación web en español para crear videos con personajes 3D a partir de un guion, fotografías de referencia o modelos GLB. La duración del video corresponde a cinco segundos por toma (por ejemplo, tres tomas producen 15 segundos).
 
 ## Generar voces y video con audio
 
@@ -12,21 +12,27 @@ npm run voice:generate -- guion.txt --salida voz.mp3 --video video.mp4
 
 El resultado `video-con-voz.mp4` mantiene la duración del video original y contiene una pista de audio. Si no hay un sintetizador de voz disponible, el proceso falla explícitamente en vez de entregar silenciosamente un video mudo.
 
-## Animación de personajes (local, sin servicios externos)
+## Render de personajes y alcance actual
 
-Cada foto de **cuerpo entero** se corta en piezas y se mueve con un esqueleto 2D (no hay zoom ni deformación de la foto):
-caminar, sentarse, gestos al ritmo de la voz, señalar, reaccionar al otro personaje, parpadeo, mirada y boca según el sonido.
-Todo corre en el navegador con MediaPipe (modelos incluidos en el sitio); solo las voces usan Puter.js.
-Acciones en el guion: `[ACCIÓN: CAMINAR | ALEJARSE | SALIR | ENTRAR | SENTARSE | LEVANTARSE | GIRARSE | SALUDAR | SEÑALAR | USAR TELÉFONO | ENCOGER HOMBROS | MANOS EN LA CINTURA | CRUZAR BRAZOS | CUBRIRSE]`.
-Detalles de diseño, límites y estado por fases: [docs/PROGRESO.md](docs/PROGRESO.md).
+La aplicación ya no utiliza retratos 2D animados como sustituto de personajes 3D. Cada personaje se representa mediante geometría 3D procedural o un modelo **GLB 3D riggeado y animado**. El motor Three.js carga ese modelo, reproduce sus clips y compone el resultado en el mismo render que el fondo, los diálogos, el audio y los subtítulos; ese mismo canvas es el que se graba y exporta.
 
-**Requisitos:** Chrome/Edge reciente. En equipos modestos (≈4 GB / 2 núcleos) elige *Calidad: Ligera* (540p).
-Fotos: cuerpo entero, de frente, sin brazos ni piernas tapados, fondo con contraste (o PNG recortado con transparencia).
-Si una foto sin rostro detectable tiene cuerpo válido, se usa boca y ojos básicos. Para vestidos largos marca *Vestido largo*.
+### Motor 3D procedural integrado
 
-## Pruebas del motor
-Servir la carpeta del proyecto (`python3 -m http.server`) y abrir `tests/animation/test.html` o `test-record.html`
-(muñeco sintético; no requieren MediaPipe).
+El modo 3D automático genera dentro del navegador personajes humanoides estilizados con cabeza, torso, brazos, antebrazos, manos, piernas y pies unidos por pivotes articulados. El motor anima caminar, hablar, escuchar, saludar, señalar, sentarse, girar, sorprenderse y reír. La boca responde al nivel de voz y el render 3D se mezcla en el mismo canvas que se exporta con audio y subtítulos.
+
+Este modo funciona sin subir un modelo 3D. Si se proporciona una fotografía, el sistema usa modelos MediaPipe empaquetados localmente para estimar puntos corporales y adaptar de forma limitada la anchura de hombros y caderas, y la longitud de brazos y piernas. También analiza zonas de color para adaptar piel, cabello y ropa. No se recortan ni pegan partes de la fotografía sobre el cuerpo. El personaje resultante es un humanoide 3D estilizado: su rostro puede ser diferente y la estimación de proporciones depende de que la foto muestre suficiente cuerpo y tenga buena iluminación. Esto no es una reconstrucción facial ni una conversión completa de la fotografía a una malla 3D. Para conservar la identidad visual y disponer de anatomía, ropa y animaciones personalizadas, se debe cargar un GLB riggeado. El render utiliza Three.js en WebGL; el navegador y el dispositivo necesitan soporte WebGL.
+
+## Usar modelos 3D propios
+
+1. En la tarjeta del personaje, carga su fotografía o su modelo 3D `.glb`.
+2. El GLB debe incluir malla, esqueleto/rig y clips de animación dentro del mismo archivo. Se limita a 100 MB por modelo.
+3. Los nombres de animación recomendados son `Idle`, `Walk`, `Talk`, `Wave`, `Point`, `Sit` y `Turn` (también se reconocen variantes comunes en español).
+4. Si cargas foto y GLB, se prioriza el GLB. Si solo cargas la foto, se crea un humanoide estilizado adaptado a sus colores y proporciones estimadas. No existe una ruta alternativa de retrato 2D.
+5. El motor no inventa las animaciones que no existan en el archivo: si no hay clips, no permite exportar como personaje 3D animado.
+
+**Límite importante:** una fotografía 2D no contiene la geometría ni las partes ocultas necesarias para reconstruir por sí sola un cuerpo 3D fiel. Para conservar la identidad del personaje durante movimientos corporales reales se necesita su modelo 3D riggeado.
+
+La voz dentro de la página todavía utiliza Puter.js y requiere internet. El script local `voice:generate` sigue siendo una herramienta de escritorio separada; no está conectado al navegador.
 
 ## Desarrollo
 
