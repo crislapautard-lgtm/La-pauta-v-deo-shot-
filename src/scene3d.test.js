@@ -58,3 +58,26 @@ test('procedural walking approaches the conversation partner and exit moves away
   assert.ok(actor.root.position.x < -0.8, 'exit should move the actor away from the center');
   actor.dispose();
 });
+
+
+test('photo pose landmarks adapt body proportions within safe anatomical limits', async () => {
+  const { createProceduralCharacter } = await import('./procedural-character.js');
+  const pose = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 1 }));
+  Object.assign(pose[11], { x: 0.35, y: 0.25 });
+  Object.assign(pose[12], { x: 0.65, y: 0.25 });
+  Object.assign(pose[13], { x: 0.24, y: 0.40 });
+  Object.assign(pose[14], { x: 0.76, y: 0.40 });
+  Object.assign(pose[15], { x: 0.18, y: 0.54 });
+  Object.assign(pose[16], { x: 0.82, y: 0.54 });
+  Object.assign(pose[23], { x: 0.40, y: 0.55 });
+  Object.assign(pose[24], { x: 0.60, y: 0.55 });
+  Object.assign(pose[25], { x: 0.40, y: 0.74 });
+  Object.assign(pose[26], { x: 0.60, y: 0.74 });
+  Object.assign(pose[27], { x: 0.40, y: 0.94 });
+  Object.assign(pose[28], { x: 0.60, y: 0.94 });
+  const actor = createProceduralCharacter('Photo reference', 0, { width: 1000, height: 1000 }, pose);
+  const proportions = actor.root.userData.referenceProportions;
+  for (const value of Object.values(proportions)) assert.ok(value >= 0.8 && value <= 1.2);
+  assert.ok(proportions.shoulders > 1, 'wide reference shoulders should affect the generated body');
+  actor.dispose();
+});
