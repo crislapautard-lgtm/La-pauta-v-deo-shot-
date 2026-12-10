@@ -119,6 +119,10 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null)
   const arms = [];
   for (const side of [-1, 1]) {
     const shoulder = pivot(body, side * 0.34, 1.43, 0);
+    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 12), shirt);
+    deltoid.scale.set(1.02, 1.08, 0.94);
+    deltoid.position.set(side * 0.015, -0.035, 0);
+    shoulder.add(deltoid);
     const upper = capsule(0.105, 0.30, shirt);
     upper.position.y = -0.20;
     shoulder.add(upper);
@@ -126,10 +130,24 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null)
     const forearm = capsule(0.082, 0.29, skin);
     forearm.position.y = -0.18;
     elbow.add(forearm);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), skin);
-    hand.position.y = -0.39;
-    elbow.add(hand);
-    arms.push({ shoulder, elbow, side });
+    const hand = pivot(elbow, 0, -0.385, 0.012);
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.073, 12, 10), skin);
+    palm.scale.set(0.82, 1.08, 0.62);
+    hand.add(palm);
+    const fingers = [];
+    for (let finger = 0; finger < 4; finger += 1) {
+      const length = finger === 0 || finger === 3 ? 0.068 : 0.082;
+      const digit = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, length, 4, 7), skin);
+      digit.position.set((finger - 1.5) * 0.032, -0.085, 0.006);
+      digit.rotation.z = (finger - 1.5) * -0.055;
+      hand.add(digit);
+      fingers.push(digit);
+    }
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.019, 0.052, 4, 7), skin);
+    thumb.position.set(side * -0.068, -0.025, 0.018);
+    thumb.rotation.z = side * -0.72;
+    hand.add(thumb);
+    arms.push({ shoulder, elbow, hand, fingers, side });
   }
 
   const phone = new THREE.Group();
