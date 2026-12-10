@@ -73,7 +73,13 @@ async function pngPhoto(page, color, label) {
   return Buffer.from(base64, 'base64');
 }
 
-async function setCharacterNames(page, first='RUBEN', second='LUISA') {\n  const names=page.locator('input:not([type=\"file\"])');\n  await names.nth(0).fill(first); await names.nth(1).fill(second);\n}\n\nasync function uploadTwoPhotos(page, invalidFirst = false) {
+async function setCharacterNames(page, first='RUBEN', second='LUISA') {
+  const names = page.locator('input:not([type="file"])');
+  await names.nth(0).fill(first);
+  await names.nth(1).fill(second);
+}
+
+async function uploadTwoPhotos(page, invalidFirst = false) {
   const inputs=page.locator('input[type="file"][accept="image/*"]');
   await inputs.nth(0).setInputFiles({
     name: invalidFirst ? 'foto-invalida.png' : 'ruben.png',
