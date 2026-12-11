@@ -409,6 +409,10 @@ export default function App() {
       stream.getTracks().forEach((track) => track.stop());
       await audioContext.close();
       if (originalCanvasStyle === null) canvas.removeAttribute('style'); else canvas.setAttribute('style', originalCanvasStyle);
+      for (const entry of longTaskObserver?.takeRecords() || []) {
+        longTaskCount += 1;
+        maxMainThreadBlockMs = Math.max(maxMainThreadBlockMs, Number(entry.duration) || 0);
+      }
       longTaskObserver?.disconnect();
       window.__PAUTA_CAPTURE_DEBUG__ = {
         ...(window.__PAUTA_CAPTURE_DEBUG__ || {}),
