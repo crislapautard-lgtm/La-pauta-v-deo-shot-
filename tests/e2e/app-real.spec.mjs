@@ -172,8 +172,11 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
   const file=path.join(videoDir,download.suggestedFilename());
   await download.saveAs(file);
   const probe=probeVideo(file);
+  const countedProbe=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=codec_type,codec_name,width,height,duration,avg_frame_rate,nb_read_frames','-show_entries','format=duration,format_name','-of','json',file],{encoding:'utf8'}));
   const videoStream=probe.streams.find(s=>s.codec_type==='video');
   const audioStream=probe.streams.find(s=>s.codec_type==='audio');
+  const countedVideo=countedProbe.streams.find(s=>s.codec_type==='video');
+  const countedAudio=countedProbe.streams.find(s=>s.codec_type==='audio');
   expect(videoStream,'debe existir pista de vídeo').toBeTruthy();
   expect(audioStream,'debe existir pista de audio').toBeTruthy();
   expect(videoStream.width).toBeGreaterThan(0); expect(videoStream.height).toBeGreaterThan(0);
@@ -183,9 +186,13 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
     execFileSync('ffmpeg',['-y','-i',file,'-c','copy',remux],{stdio:'ignore'});
     const remuxProbe=probeVideo(remux); duration=Number(remuxProbe.format.duration);
   }
-  const videoDuration=Number(videoStream.duration);
-  const audioDuration=Number(audioStream.duration);
+  const fpsParts=String(countedVideo.avg_frame_rate || '0/1').split('/').map(Number);
+  const fps=fpsParts[1] ? fpsParts[0]/fpsParts[1] : 0;
+  const videoFrames=Number(countedVideo.nb_read_frames);
+  const videoDuration=videoFrames && fps ? videoFrames/fps : Number(videoStream.duration);
+  const audioDuration=Number(countedAudio?.duration || audioStream.duration || duration);
   expect(duration,'duración real frente al guion/audio sintético').toBeGreaterThan(0);
+  expect(Number.isFinite(videoDuration),'ffprobe debe contar fotogramas de vídeo').toBe(true);
   expect(videoDuration,'la pista de vídeo debe cubrir la escena completa').toBeGreaterThan(expectedDuration-.6);
   expect(Math.abs(videoDuration-audioDuration),'vídeo y audio deben terminar sincronizados').toBeLessThanOrEqual(.6);
   expect(Math.abs(duration-expectedDuration),`duración ${duration.toFixed(3)}s vs esperada ${expectedDuration.toFixed(3)}s`).toBeLessThanOrEqual(.6);
