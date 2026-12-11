@@ -5,8 +5,8 @@ const RULES = [
   ['triste', /\b(trist[ea]s?|llor[oa]|llorando|lagrimas|dolor|perdoname|me duele|me abandonas|terminamos|se acabo|no te vayas|me voy para siempre)\b/],
   ['sorprendido', /\b(en serio|de verdad|no puede ser|increible|que paso|que hiciste|sorpresa)\b/],
   ['asustado', /\b(miedo|ayuda|peligro|cuidado|terror|asustad[oa])\b/],
-  ['enamorado', /\b(mi amor|corazon|beso|novi[oa]|enamorad[oa]|amor de mi vida)\b/],
-  ['alegre', /\b(te amo|te quiero|feliz|alegria|jajaja|jejeje|gracias|genial|que alegria|te extrano|me encantas)\b/],
+  ['enamorado', /\b(te amo|te quiero|mi amor|corazon|beso|novi[oa]|enamorad[oa]|amor de mi vida)\b/],
+  ['alegre', /\b(feliz|alegria|jajaja|jejeje|gracias|genial|que alegria|te extrano|me encantas)\b/],
 ];
 
 export function normalizeSpanish(value = '') { return normalize(value); }
