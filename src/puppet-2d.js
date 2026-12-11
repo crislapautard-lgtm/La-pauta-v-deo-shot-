@@ -64,7 +64,8 @@ function drawActor(ctx, actor, state, time, index) {
   const wave = /wave|greet|point|phone|reassure|embrace|salud|saludar|señal|tel[eé]fono|abraz/i.test(action);
   const sad = /sad|cry|llor|triste/i.test(state.emotion || '') || /sad|cry/.test(action);
   const angry = /angry|anger|enoj|furia/i.test(state.emotion || '') || action === 'angry';
-  const happy = /happy|joy|alegr|laugh|r[ií]e/i.test(state.emotion || '');
+  const happy = /happy|joy|alegr|laugh|r[ií]e/i.test(state.emotion || '') || /happy|laugh|greet/.test(action);
+  const surprised = /surprise|sorpresa/i.test(state.emotion || '') || action === 'surprise';
   const t = Number(state.time) || time;
   const phase = t * (walk ? 7.5 : 2.1) + index * 1.7;
   const stride = walk ? Math.sin(phase) : Math.sin(phase) * .035;
