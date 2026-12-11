@@ -26,7 +26,7 @@ export function drawFrutiBackdrop(ctx, width, height, shotIndex, image = null) {
   ctx.fillRect(0, 0, width, height);
 
   const horizon = height * (0.57 + (shotIndex % 3) * 0.018);
-  ctx.fillStyle = '#b8c995';
+  ctx.fillStyle = '#83bd55';
   ctx.beginPath();
   ctx.moveTo(0, horizon);
   ctx.quadraticCurveTo(width * 0.28, horizon - height * 0.07, width * 0.52, horizon + height * 0.005);
