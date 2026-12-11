@@ -189,3 +189,21 @@ El usuario aprobó sustituir el render 3D pesado por una estética 2D articulada
 - Confirmar duración y presencia de pistas de audio/vídeo con el flujo integral. La prueba E2E usa una voz WAV sintética simulada; no valida el servicio real de Puter.js.
 - Comprobar que los movimientos y expresiones cambian con cada TOMA y no se repiten mecánicamente.
 - No presentar la aplicación como terminada hasta que Actions y la revisión visual lo confirmen.
+
+
+### Evidencia integral del motor 2D (CI, 2026-12-11)
+La ejecución de Actions `48787802602` terminó en verde con el motor 2D y exportación integral:
+- Unit tests y build Vite: correctos.
+- Prueba visual del personaje 2D y MediaRecorder: correcta.
+- E2E sobre build de producción: correcto; dos personajes, dos TOMAS, sin errores de página ni consola.
+- Archivo exportado: WebM, VP9 + Opus, 720×1280, 11.017 s frente a 11.100 s esperados (diferencia 0.083 s), con pistas de vídeo y audio.
+- FFprobe decodificó 70 fotogramas de vídeo; el director/render actualizó 72 veces durante el guion.
+- Se verificaron gestos en diálogo (diferencia central 0.0130), caminata en la segunda toma (0.1624), cambios entre tomas (0.2778) y subtítulos karaoke en los puntos con diálogo activo.
+- Fotos sintéticas del test se mantuvieron locales; Puter.js fue simulado con WAV de prueba. La voz real de Puter no se validó.
+- El perfil del dispositivo real Android del usuario no se pudo probar desde CI; el modo móvil reducido apunta a 480×854 y 6 FPS.
+
+### Última iteración
+- Fondos cacheados una vez por toma; personajes redibujados en cada tick de grabación.
+- Temporizador de render sincronizado con el perfil de captura; canvas fijado al viewport durante la exportación para evitar suspensión de captura fuera de pantalla.
+- El test verifica duración por timestamps de paquetes, no por `stream.duration` (que puede venir vacío en WebM).
+- La rama `feature/2d-articulated-puppets` mantiene aislados los cambios. `main` no se modificó ni se fusionó.
