@@ -301,7 +301,13 @@ export default function App() {
       };
 
       setStatus('Preparando grabación…');
-      const canvasStream = canvas.captureStream(runtimeProfile.frameRate);
+      let canvasStream = canvas.captureStream(0);
+      let canvasVideoTrack = canvasStream.getVideoTracks()[0];
+      if (typeof canvasVideoTrack?.requestFrame !== 'function') {
+        canvasStream.getTracks().forEach((track) => track.stop());
+        canvasStream = canvas.captureStream(runtimeProfile.frameRate);
+        canvasVideoTrack = canvasStream.getVideoTracks()[0];
+      }
       const destination = audioContext.createMediaStreamDestination();
       stream = new MediaStream([...canvasStream.getVideoTracks(), ...destination.stream.getAudioTracks()]);
       const options = [
@@ -321,10 +327,15 @@ export default function App() {
         source.connect(destination); source.start(audioStart + shot.start + item.start);
       }));
       setStatus('Grabando escenas, voces y actuación sincronizadas… Mantén esta pestaña abierta.');
+      let lastCapturedFrameAt = -Infinity;
       await new Promise((resolve) => {
         const tick = () => {
           const time = audioContext.currentTime - audioStart;
           render(Math.min(total - 0.001, Math.max(0, time)));
+          if (typeof canvasVideoTrack?.requestFrame === 'function' && (time - lastCapturedFrameAt >= 1 / runtimeProfile.frameRate || time >= total)) {
+            canvasVideoTrack.requestFrame();
+            lastCapturedFrameAt = time;
+          }
           if (time >= total) resolve();
           else raf = requestAnimationFrame(tick);
         };
