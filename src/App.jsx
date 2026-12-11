@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { makeEnvelope, sampleEnvelope, visemeAt, shotComposition } from './acting-engine.js';
+import { makeEnvelope, shotComposition } from './acting-engine.js';
+import { sampleDialogueSync } from './animation/dialogue-sync.js';
 import { createPuppetStage } from './puppet-2d.js';
 import { directScene } from './scene-director.js';
 import { getMobileRuntimeProfile } from './mobile-runtime.js';
@@ -329,13 +330,17 @@ export default function App() {
             const directorLineIndex = activeItem?.directorLineIndex;
             const plannedPerformance = Number.isInteger(directorLineIndex) ? directorPlan.shots[index]?.performances[directorLineIndex] : null;
             if (plannedPerformance && isSpeaking) {
-              const actionMap = { walk: 'walk', 'walk-away': 'exit', point: 'point', hug: 'embrace', wave: 'wave', 'sad-reaction': 'cry', 'soft-gesture': 'reassure', gesture: 'talk', 'look-partner': 'turn', nod: 'nod', 'hand-on-chest': 'hand-on-chest' };
-              const emotionMap = { enamorado: 'happy', alegre: 'happy', enojado: 'angry', triste: 'sad', sorprendido: 'surprise', asustado: 'afraid', serio: 'neutral', confiado: 'happy', pensativo: 'neutral' };
+              const actionMap = { walk: 'walk', run: 'run', 'walk-away': 'exit', exit: 'exit', point: 'point', hug: 'embrace', embrace: 'embrace', wave: 'wave', greet: 'greet', farewell: 'farewell', 'sad-reaction': 'cry', cry: 'cry', 'soft-gesture': 'reassure', reassure: 'reassure', gesture: 'talk', 'look-partner': 'turn', turn: 'turn', nod: 'nod', 'hand-on-chest': 'hand-on-chest', fall: 'fall', getup: 'getup', kneel: 'kneel', sit: 'sit', stand: 'stand', phone: 'phone', recoil: 'recoil', angry: 'angry', laugh: 'laugh', happy: 'happy' };
+              const emotionMap = { enamorado: 'happy', enamorada: 'happy', alegre: 'happy', feliz: 'happy', enojado: 'angry', enojada: 'angry', triste: 'sad', sorprendido: 'surprise', sorprendida: 'surprise', asustado: 'afraid', asustada: 'afraid', serio: 'neutral', confiado: 'happy', pensativo: 'neutral' };
               direction.action = actionMap[plannedPerformance.action] || 'talk';
               direction.emotion = emotionMap[plannedPerformance.emotion] || 'neutral';
               direction.intensity = plannedPerformance.intensity;
             }
+            const mouth = sampleDialogueSync({ text: item?.text || '', seconds: elapsedLine, duration: item ? item.buffer.duration / item.rate : 0, envelope: item?.env, rate: item?.rate || 1, isSpeaking });
             modelStates[name] = {
+              shotIndex: index,
+              characterIndex: personIndex,
+              characterName: name,
               x: actorX,
               z: composition.depths[personIndex] ?? 0,
               lookAtX: partnerX,
@@ -343,8 +348,8 @@ export default function App() {
               actionTime: elapsedLine,
               time: local + index * 0.73,
               isSpeaking,
-              speechLevel: isSpeaking && item ? sampleEnvelope(item.env, elapsedLine, item.rate) : 0,
-              viseme: isSpeaking && item ? visemeAt(item.text, elapsedLine, item.buffer.duration / item.rate) : 'rest',
+              speechLevel: mouth.speechLevel,
+              viseme: mouth.viseme,
               emotion: direction.emotion,
               intensity: direction.intensity,
               cameraAngle: composition.cameraAngle,
