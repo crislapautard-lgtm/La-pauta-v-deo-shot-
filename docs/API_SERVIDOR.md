@@ -2,6 +2,12 @@
 
 Esta primera base agrega una API Node.js sin dependencias externas. No instala modelos, no consume servicios de vídeo comerciales y no ejecuta inferencia en el teléfono.
 
+## Conectar la página
+
+En la sección **Servidor propio de producción** de la página, escribe la URL pública de la API y pulsa **Comprobar servidor**. Si el motor está configurado, se habilitará **Generar en mi servidor propio**. La URL queda guardada en el almacenamiento local del navegador; no guardes contraseñas ni claves ahí.
+
+El servidor público debe configurar `CORS_ORIGIN` con el origen exacto de GitHub Pages, por ejemplo `https://crislapautard-lgtm.github.io`. Debe servirse por HTTPS. El navegador enviará las fotos (PNG/JPEG/WebP, máximo 4.5 MB por personaje), voces elegidas y diálogos estructurados.
+
 ## Ejecutar localmente
 
 Requiere Node.js 20 o superior:
