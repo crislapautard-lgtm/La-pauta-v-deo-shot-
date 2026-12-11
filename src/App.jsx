@@ -26,7 +26,9 @@ const splitText = (text) => {
   return out.length ? out : [text];
 };
 
-function parseScript(text, count) {
+function parseScript(text) {
+  const headers = [...text.matchAll(/^TOMA\\s*(\\d+)\\s*:??$/gim)].map((match) => Number(match[1]));
+  const count = Math.max(1, ...headers);
   const shots = Array.from({ length: count }, () => []);
   let current = 0;
   for (const raw of text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)) {
@@ -117,7 +119,6 @@ function imageFromFile(file) {
 
 export default function App() {
   const [format, setFormat] = useState('9:16');
-  const [count, setCount] = useState(2);
   const [characters, setCharacters] = useState([{ name: 'CARLOS', file: null }, { name: 'ROCÍO', file: null }]);
   const [script, setScript] = useState('TOMA 1\nCARLOS: Rocío, tenemos que hablar. Últimamente siento que ya no eres la misma conmigo.\nROCÍO: Carlos, no empieces otra vez. Sabes que te quiero.\n\nTOMA 2\nCARLOS: Entonces dime quién es ese hombre que te escribe todas las noches.\nROCÍO: Está bien, Carlos. Hay alguien más en mi vida.\nCARLOS: ¿Después de todo lo que hice por ti? ¡No puedo creerlo!\nROCÍO: ¡Carlos, espera!');
   const [busy, setBusy] = useState(false);
@@ -130,7 +131,8 @@ export default function App() {
   const dimensions = runtimeProfile.isConstrainedMobile
     ? (format === '9:16' ? runtimeProfile.verticalSize : runtimeProfile.horizontalSize)
     : FORMATS[format];
-  const parsed = useMemo(() => parseScript(script, count), [script, count]);
+  const parsed = useMemo(() => parseScript(script), [script]);
+  const shotCount = parsed.shots.length;
   const speakers = useMemo(() => [...new Set(parsed.shots.flat().map((line) => line.voice))], [parsed.shots]);
 
   useEffect(() => () => { if (video) URL.revokeObjectURL(video); }, [video]);
@@ -171,7 +173,7 @@ export default function App() {
         await riggedStage.addPhotoCharacter(name, person.file, (message) => setStatus(name + ': ' + message));
       }
       const itemsByShot = [];
-      for (let index = 0; index < count; index += 1) {
+      for (let index = 0; index < shotCount; index += 1) {
         let cursor = 0.25;
         const items = [];
         for (const line of parsed.shots[index]) {
@@ -198,7 +200,7 @@ export default function App() {
       const stage = offscreen.getContext('2d');
       // Los fondos no cambian dentro de una toma. Se dibujan una sola vez
       // para que el render de cada fotograma se concentre en los personajes.
-      const backdropCanvases = Array.from({ length: count }, (_, shotIndex) => {
+      const backdropCanvases = Array.from({ length: shotCount }, (_, shotIndex) => {
         const backdrop = document.createElement('canvas');
         backdrop.width = width; backdrop.height = height;
         drawFrutiBackdrop(backdrop.getContext('2d'), width, height, shotIndex, null, itemsByShot[shotIndex]?.items.map((item) => item.text).join(' ') || '');
@@ -212,8 +214,8 @@ export default function App() {
         const activeName = current?.voice;
         stage.clearRect(0, 0, width, height);
         stage.drawImage(backdropCanvases[index], 0, 0, width, height);
-        const shotPeople = [...new Set(plan.items.map((item) => item.voice).filter(Boolean))].slice(0, 2);
-        const people = activeName && !shotPeople.includes(activeName) ? [activeName, ...shotPeople].slice(0, 2) : shotPeople;
+        const shotPeople = [...new Set(plan.items.map((item) => item.voice).filter(Boolean))];
+        const people = activeName && !shotPeople.includes(activeName) ? [activeName, ...shotPeople] : shotPeople;
         if (riggedStage) {
           const modelStates = {};
           const composition = shotComposition(index, people.length, width / height);
@@ -288,7 +290,7 @@ export default function App() {
           canvasDisplay: getComputedStyle(canvas).display,
           canvasRect: (() => { const rect = canvas.getBoundingClientRect(); return { width: rect.width, height: rect.height, top: rect.top, bottom: rect.bottom }; })()
         };
-        const index = Math.min(count - 1, Math.max(0, itemsByShot.findIndex((shot) => time < shot.start + shot.duration)));
+        const index = Math.min(shotCount - 1, Math.max(0, itemsByShot.findIndex((shot) => time < shot.start + shot.duration)));
         // El fondo ya está cacheado; redibujar los personajes en cada tick
         // mantiene vivos parpadeos, gestos y caminatas a la cadencia de salida.
         drawShot(index, time);
@@ -432,13 +434,13 @@ export default function App() {
   const panel = { background: 'linear-gradient(145deg,rgba(30,27,43,.96),rgba(18,17,27,.98))', border: '1px solid rgba(255,255,255,.1)', borderRadius: 22, padding: 20, marginBottom: 18 };
   const button = { background: 'linear-gradient(135deg,#ffdf75,#ff9b69)', color: '#21131a', border: 0, borderRadius: 999, padding: '12px 18px', fontWeight: 800, cursor: 'pointer' };
   return <main style={{ maxWidth: 820, margin: '0 auto', padding: 22, color: '#fff', minHeight: '100vh', background: 'radial-gradient(ellipse at 12% 0%,rgba(130,62,125,.28),transparent 38%),#111018', fontFamily: 'system-ui,sans-serif' }}>
-    <h1>La Pauta VideoShot</h1>
+    <h1>La Pauta VideoShot</h1>\n    <section style={{ ...panel, border: '2px solid #ffd45c', background: 'linear-gradient(135deg,rgba(255,212,92,.16),rgba(255,111,156,.10))' }}><b style={{ color: '#ffd45c', fontSize: 17 }}>IMPORTANTE: PERSONAJES 2D TIPO CARICATURA</b><p style={{ marginBottom: 0, lineHeight: 1.6 }}>Todos los personajes deben ser caricaturas 2D. Cada uno habla solo cuando le corresponde según el guion. La aplicación no utiliza narrador ni voz en off. Puedes escribir guiones largos con tantas tomas y diálogos como necesites: no existe un límite fijo de tomas o líneas.</p></section>
     <p style={{ color: '#b9b6c4' }}>Sube las fotos, escribe los diálogos y crea una historia animada 2D con voz, movimientos y subtítulos karaoke.</p>
     <section style={panel}><b>Formato y tomas</b><p style={{ color: '#ffcf82', fontSize: 12, lineHeight: 1.5 }}>Perfil del dispositivo: {runtimeProfile.label}. {runtimeProfile.description} Resolución de salida: {dimensions[0]} × {dimensions[1]} · {runtimeProfile.frameRate} FPS.</p><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>{Object.keys(FORMATS).map((key) => <button key={key} style={{ ...button, background: format === key ? '#ffd45c' : '#33313d', color: format === key ? '#111' : '#fff' }} onClick={() => { setFormat(key); setVideo(''); }}>{key} {key === '9:16' ? 'vertical' : 'horizontal'}</button>)}{[2, 3, 6].map((number) => <button key={number} style={{ ...button, background: count === number ? '#ffd45c' : '#33313d', color: count === number ? '#111' : '#fff' }} onClick={() => { setCount(number); setVideo(''); }}>{number} tomas</button>)}</div></section>
-    <section style={panel}><b>Personajes</b><p style={{ color: '#ffcf82', fontSize: 13 }}>Cada fotografía sirve de referencia para preparar un personaje ilustrado 2D con movimientos y articulaciones. La foto se procesa localmente en tu navegador.</p><p style={{ color: '#b9b6c4' }}>Sube una foto por personaje. La página crea el cuerpo ilustrado con brazos y piernas articulados. Usa una foto clara del personaje, preferiblemente de frente. El escenario se genera automáticamente para evitar que aparezcan personajes duplicados detrás.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 }}>{characters.map((person, index) => <div key={index} style={{ padding: 12, background: '#211f2c', borderRadius: 14 }}><input value={person.name} disabled={busy} onChange={(event) => updateCharacter(index, { name: event.target.value })} placeholder="Nombre" style={{ width: '100%', boxSizing: 'border-box', padding: 9, background: '#111014', color: '#fff', border: '1px solid #494555', borderRadius: 8 }} /><button type="button" disabled={busy} onClick={() => setCharacters((old) => old.filter((_, i) => i !== index))} style={{ display: 'block', marginTop: 7, padding: '6px 9px', borderRadius: 7, border: '1px solid #69404a', background: '#2b1d25', color: '#ffb0bd', fontSize: 11 }}>Quitar personaje</button><label style={{ display: 'block', marginTop: 10, padding: 10, background: '#393247', borderRadius: 8, cursor: 'pointer' }}>📷 Elegir fotografía<input type="file" accept="image/*" disabled={busy} onChange={(event) => updateCharacter(index, { file: event.target.files?.[0] || null })} style={{ display: 'block', width: '100%', marginTop: 8 }} /></label>{person.file && <div style={{ color: '#83d67a', fontSize: 12, marginTop: 6 }}>Foto: {person.file.name}</div>}</div>)}</div><button style={{ ...button, marginTop: 12 }} disabled={busy} onClick={() => setCharacters((old) => [...old, { name: '', file: null }])}>+ Agregar personaje</button></section>
+    <section style={panel}><b>Personajes</b><p style={{ color: '#ffcf82', fontSize: 13 }}>Todos los personajes se generan como caricaturas 2D completas, con rostro dibujado, cabello, ropa y cuerpo articulado. La fotografía es solo referencia visual y no aparece pegada al dibujo.</p><p style={{ color: '#b9b6c4' }}>Sube una foto por personaje. La página crea el cuerpo ilustrado con brazos y piernas articulados. Usa una foto clara del personaje, preferiblemente de frente. El escenario se genera automáticamente para evitar que aparezcan personajes duplicados detrás.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 }}>{characters.map((person, index) => <div key={index} style={{ padding: 12, background: '#211f2c', borderRadius: 14 }}><input value={person.name} disabled={busy} onChange={(event) => updateCharacter(index, { name: event.target.value })} placeholder="Nombre" style={{ width: '100%', boxSizing: 'border-box', padding: 9, background: '#111014', color: '#fff', border: '1px solid #494555', borderRadius: 8 }} /><button type="button" disabled={busy} onClick={() => setCharacters((old) => old.filter((_, i) => i !== index))} style={{ display: 'block', marginTop: 7, padding: '6px 9px', borderRadius: 7, border: '1px solid #69404a', background: '#2b1d25', color: '#ffb0bd', fontSize: 11 }}>Quitar personaje</button><label style={{ display: 'block', marginTop: 10, padding: 10, background: '#393247', borderRadius: 8, cursor: 'pointer' }}>📷 Elegir fotografía<input type="file" accept="image/*" disabled={busy} onChange={(event) => updateCharacter(index, { file: event.target.files?.[0] || null })} style={{ display: 'block', width: '100%', marginTop: 8 }} /></label>{person.file && <div style={{ color: '#83d67a', fontSize: 12, marginTop: 6 }}>Foto: {person.file.name}</div>}</div>)}</div><button style={{ ...button, marginTop: 12 }} disabled={busy} onClick={() => setCharacters((old) => [...old, { name: '', file: null }])}>+ Agregar personaje</button></section>
     <section style={{ ...panel, borderColor: 'rgba(255,207,130,.42)' }}><b>Personajes 2D articulados desde una fotografía</b><p style={{ color: '#ffcf82', lineHeight: 1.55 }}>La página dibuja personajes 2D articulados y ligeros a partir de tus fotos. El fondo se crea automáticamente en cada toma; no necesitas subir imágenes de escena. Así evitamos que una foto que ya contiene personajes se mezcle con los personajes animados.</p><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Importante: el resultado es una ilustración 2D estilizada, no una reconstrucción exacta del cuerpo de la fotografía. El diseño prioriza el rendimiento en celulares modestos.</p></section>
-    <section style={panel}><b>Guion</b><p style={{ color: '#b9b6c4' }}>Usa TOMA 1, TOMA 2… y escribe PERSONAJE: diálogo. Los nombres se crean aquí y deben coincidir con los de las tarjetas.</p><textarea value={script} disabled={busy} onChange={(event) => { setScript(event.target.value); setVideo(''); const found = [...new Set([...event.target.value.matchAll(/^\s*([\p{L}][\p{L}0-9 _-]{0,29})\s*:/gimu)].map((match) => normalize(match[1].trim())))]; setCharacters((old) => { const known = new Set(old.map((item) => normalize(item.name.trim()))); return [...old, ...found.filter((name) => !known.has(name)).map((name) => ({ name, file: null }))]; }); }} rows={9} style={{ width: '100%', boxSizing: 'border-box', padding: 14, color: '#fff', background: '#111014', border: '1px solid #33313d', borderRadius: 12, font: '15px system-ui' }} /><div style={{ color: parsed.error ? '#ff6f9c' : '#83d67a', marginTop: 8 }}>{parsed.error || `${parsed.shots.reduce((sum, shot) => sum + shot.length, 0)} líneas · ${speakers.join(', ')}`}</div></section>
-    <section style={panel}><b>Motor de vídeo</b><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Los personajes 2D articulados reciben movimientos de caminar, hablar, saludar, señalar, girar y reaccionar. El director cambia el gesto, la posición y la actuación según cada toma. La boca se anima durante el diálogo, aunque no es sincronización fonética exacta.</p><p style={{ color: '#ffcf82' }}>Aviso: la síntesis de voz actual sigue usando Puter.js y requiere conexión a internet. La ilustración y la animación 2D se ejecutan localmente en el navegador.</p></section>
+    <section style={panel}><b>Guion sin límite fijo</b><p style={{ color: '#b9b6c4' }}>Escribe tantas tomas y líneas como necesites: no hay un máximo fijo. Usa TOMA 1, TOMA 2… y una línea PERSONAJE: diálogo por cada turno. No escribas narrador: solo hablan los personajes que aparecen nombrados en cada línea.</p><textarea value={script} disabled={busy} onChange={(event) => { setScript(event.target.value); setVideo(''); const found = [...new Set([...event.target.value.matchAll(/^\s*([\p{L}][\p{L}0-9 _-]{0,29})\s*:/gimu)].map((match) => normalize(match[1].trim())))]; setCharacters((old) => { const known = new Set(old.map((item) => normalize(item.name.trim()))); return [...old, ...found.filter((name) => !known.has(name)).map((name) => ({ name, file: null }))]; }); }} rows={9} style={{ width: '100%', boxSizing: 'border-box', padding: 14, color: '#fff', background: '#111014', border: '1px solid #33313d', borderRadius: 12, font: '15px system-ui' }} /><div style={{ color: parsed.error ? '#ff6f9c' : '#83d67a', marginTop: 8 }}>{parsed.error || `${parsed.shots.reduce((sum, shot) => sum + shot.length, 0)} líneas · ${speakers.join(', ')}`}</div></section>
+    <section style={panel}><b>Motor de vídeo</b><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Cada personaje habla únicamente en su turno, con su propia línea de diálogo y sin narrador. No se agrega voz en off. Los personajes 2D tipo caricatura reciben movimientos de caminar, hablar, saludar, señalar, girar y reaccionar. El director cambia el gesto, la posición y la actuación según cada toma. La boca se anima durante el diálogo, aunque no es sincronización fonética exacta.</p><p style={{ color: '#ffcf82' }}>Aviso: la síntesis de voz actual sigue usando Puter.js y requiere conexión a internet. La ilustración y la animación 2D se ejecutan localmente en el navegador.</p></section>
     <button onClick={generate} disabled={busy} style={{ ...button, width: '100%', fontSize: 16, opacity: busy ? .65 : 1 }}>{busy ? 'Generando…' : 'Generar video'}</button>
     {status && <p style={{ color: '#83d67a' }}>{status}</p>}{error && <p style={{ color: '#ff6f9c' }}>{error}</p>}
     <canvas ref={canvasRef} width={dimensions[0]} height={dimensions[1]} style={{ width: '100%', maxWidth: format === '9:16' ? 380 : '100%', aspectRatio: `${dimensions[0]}/${dimensions[1]}`, display: busy ? 'block' : 'none', margin: '16px auto', background: '#000' }} />
