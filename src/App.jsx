@@ -267,9 +267,6 @@ export default function App() {
       };
       // El escenario ahora es Canvas 2D articulado: es mucho más ligero que
       // WebGL y puede actualizarse a la misma cadencia que la captura móvil.
-      let lastSceneRenderAt = -Infinity;
-      let lastSceneIndex = -1;
-      const sceneRenderInterval = 1 / Math.max(6, runtimeProfile.frameRate);
       let renderCalls = 0;
       const render = (time) => {
         renderCalls += 1;
@@ -279,11 +276,9 @@ export default function App() {
           canvasRect: (() => { const rect = canvas.getBoundingClientRect(); return { width: rect.width, height: rect.height, top: rect.top, bottom: rect.bottom }; })()
         };
         const index = Math.min(count - 1, Math.max(0, itemsByShot.findIndex((shot) => time < shot.start + shot.duration)));
-        if (index !== lastSceneIndex || time - lastSceneRenderAt >= sceneRenderInterval) {
-          drawShot(index, time);
-          lastSceneRenderAt = time;
-          lastSceneIndex = index;
-        }
+        // El fondo ya está cacheado; redibujar los personajes en cada tick
+        // mantiene vivos parpadeos, gestos y caminatas a la cadencia de salida.
+        drawShot(index, time);
         ctx.clearRect(0, 0, width, height);
         ctx.drawImage(offscreen, 0, 0);
         const item = itemsByShot[index].items.find((candidate) => time - itemsByShot[index].start >= candidate.start && time - itemsByShot[index].start < candidate.end);
