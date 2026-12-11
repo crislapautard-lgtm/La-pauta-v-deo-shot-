@@ -301,13 +301,9 @@ export default function App() {
       };
 
       setStatus('Preparando grabación…');
-      let canvasStream = canvas.captureStream(0);
-      let canvasVideoTrack = canvasStream.getVideoTracks()[0];
-      if (typeof canvasVideoTrack?.requestFrame !== 'function') {
-        canvasStream.getTracks().forEach((track) => track.stop());
-        canvasStream = canvas.captureStream(runtimeProfile.frameRate);
-        canvasVideoTrack = canvasStream.getVideoTracks()[0];
-      }
+      // Usa captura automática del navegador: requestFrame() manual produce
+      // timestamps comprimidos/incompletos en algunos Chromium móviles/headless.
+      const canvasStream = canvas.captureStream(runtimeProfile.frameRate);
       const destination = audioContext.createMediaStreamDestination();
       stream = new MediaStream([...canvasStream.getVideoTracks(), ...destination.stream.getAudioTracks()]);
       const options = [
@@ -327,15 +323,13 @@ export default function App() {
         source.connect(destination); source.start(audioStart + shot.start + item.start);
       }));
       setStatus('Grabando escenas, voces y actuación sincronizadas… Mantén esta pestaña abierta.');
-      let lastCapturedFrameAt = -Infinity;
+      const recordingStartedAt = performance.now();
       await new Promise((resolve) => {
         const tick = () => {
-          const time = audioContext.currentTime - audioStart;
+          // El reloj monotónico controla la duración de imagen; AudioContext
+          // programa el sonido en tiempo real. Ambos avanzan en segundos reales.
+          const time = (performance.now() - recordingStartedAt) / 1000;
           render(Math.min(total - 0.001, Math.max(0, time)));
-          if (typeof canvasVideoTrack?.requestFrame === 'function' && (time - lastCapturedFrameAt >= 1 / runtimeProfile.frameRate || time >= total)) {
-            canvasVideoTrack.requestFrame();
-            lastCapturedFrameAt = time;
-          }
           if (time >= total) resolve();
           else raf = requestAnimationFrame(tick);
         };
