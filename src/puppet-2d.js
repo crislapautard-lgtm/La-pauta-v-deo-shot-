@@ -246,7 +246,7 @@ function drawActor(ctx, actor, state, time, index) {
   ctx.quadraticCurveTo(-headR * .4, -headR * .27, -headR * .82, -headR * .48);
   ctx.fill();
   // Rasgos vectoriales animados integrados en la cara dibujada.
-  const blink = Math.sin(t * 2.25 + index * 2.4) > .985;
+  const blink = Math.sin(t * 2.25 + index * 2.4 + pose.profile.blinkOffset) > .985;
   {
     ctx.strokeStyle = '#382c35'; ctx.lineWidth = 3.2 * scale; ctx.lineCap = 'round';
     ctx.beginPath();
