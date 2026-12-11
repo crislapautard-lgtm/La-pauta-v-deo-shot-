@@ -158,6 +158,7 @@ export default function App() {
     let riggedStage;
     let stream;
     let raf;
+    let originalCanvasStyle = null;
     let recorder;
     try {
       audioContext = new (window.AudioContext || window.webkitAudioContext)();
@@ -326,10 +327,11 @@ export default function App() {
       // El escenario 2D es ligero: usamos la captura nativa continua del
       // navegador. Evita que requestFrame manual deje la pista de vídeo corta
       // mientras el audio continúa hasta el final del guion.
-      // Mantener el canvas dentro del viewport evita que algunos navegadores
-      // suspendan la captura cuando el área de previsualización queda fuera
-      // de pantalla en páginas largas de móvil.
-      canvas.scrollIntoView({ block: 'center', behavior: 'auto' });
+      // Durante la grabación fijamos la previsualización dentro del viewport.
+      // Algunos móviles suspenden la captura de canvas cuando queda fuera de
+      // pantalla, aunque la pestaña siga activa.
+      originalCanvasStyle = canvas.getAttribute('style');
+      canvas.style.cssText += ';position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100vw,380px);height:auto;max-width:100vw;max-height:100vh;z-index:9999;background:#000;';
       const canvasStream = canvas.captureStream(runtimeProfile.frameRate);
       const destination = audioContext.createMediaStreamDestination();
       stream = new MediaStream([...canvasStream.getVideoTracks(), ...destination.stream.getAudioTracks()]);
@@ -365,6 +367,7 @@ export default function App() {
       await done;
       stream.getTracks().forEach((track) => track.stop());
       await audioContext.close();
+      if (originalCanvasStyle === null) canvas.removeAttribute('style'); else canvas.setAttribute('style', originalCanvasStyle);
       window.__PAUTA_CAPTURE_DEBUG__ = { ...(window.__PAUTA_CAPTURE_DEBUG__ || {}), renderCalls, finished: true, videoTrackState: canvasStream.getVideoTracks()[0]?.readyState };
       setVideo(URL.createObjectURL(new Blob(chunks, { type: mime })));
       setStatus(`Video listo · ${count} tomas · ${Math.round(total)} s · ${ext.toUpperCase()}.`);
