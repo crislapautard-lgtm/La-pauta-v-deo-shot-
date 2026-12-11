@@ -29,7 +29,7 @@ function loadPhoto(file) {
     const image = new Image();
     const url = URL.createObjectURL(file);
     image.onload = () => { URL.revokeObjectURL(url); resolve(image); };
-    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo abrir la fotografía del personaje.')); };
+    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo abrir la fotografía.')); };
     image.src = url;
   });
 }
