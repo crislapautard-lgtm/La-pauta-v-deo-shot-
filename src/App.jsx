@@ -256,9 +256,20 @@ export default function App() {
         }
 
       };
+      // El render WebGL es la parte más pesada. No lo ejecutamos en cada
+      // requestAnimationFrame: actualizamos la escena a una cadencia moderada
+      // y dejamos que el canvas 2D/subtítulo se componga entre esos cuadros.
+      // Así el hilo principal queda libre para la captura MediaRecorder.
+      let lastSceneRenderAt = -Infinity;
+      let lastSceneIndex = -1;
+      const sceneRenderInterval = 1 / Math.max(2, Math.min(4, runtimeProfile.frameRate / 2));
       const render = (time) => {
         const index = Math.min(count - 1, Math.max(0, itemsByShot.findIndex((shot) => time < shot.start + shot.duration)));
-        drawShot(index, time);
+        if (index !== lastSceneIndex || time - lastSceneRenderAt >= sceneRenderInterval) {
+          drawShot(index, time);
+          lastSceneRenderAt = time;
+          lastSceneIndex = index;
+        }
         ctx.clearRect(0, 0, width, height);
         ctx.drawImage(offscreen, 0, 0);
         const item = itemsByShot[index].items.find((candidate) => time - itemsByShot[index].start >= candidate.start && time - itemsByShot[index].start < candidate.end);
