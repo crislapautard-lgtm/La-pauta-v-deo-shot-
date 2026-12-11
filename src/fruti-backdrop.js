@@ -65,7 +65,12 @@ export function drawFrutiBackdrop(ctx, width, height, shotIndex, image = null, s
     return;
   }
 
-  if (/\\b(oficina|oficina|despacho|trabajo|jefe|secretaria|abogado|doctor|consulta|empresa|escritorio)\\b/i.test(sceneText)) {\n    drawOfficeBackdrop(ctx, width, height, shotIndex);\n    return;\n  }\n\n  const palettes = [
+  if (/\b(oficina|despacho|trabajo|jefe|secretaria|abogado|doctor|consulta|empresa|escritorio)\b/i.test(sceneText)) {
+    drawOfficeBackdrop(ctx, width, height, shotIndex);
+    return;
+  }
+
+  const palettes = [
     ['#48b9f5', '#ffe1a1', '#8bd34e', '#27843f'],
     ['#57c9f0', '#ffd28b', '#a2dc55', '#318b43'],
     ['#63c4ff', '#ffe7ad', '#83cf49', '#277d3b'],
