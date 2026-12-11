@@ -256,13 +256,11 @@ export default function App() {
         }
 
       };
-      // El render WebGL es la parte más pesada. No lo ejecutamos en cada
-      // requestAnimationFrame: actualizamos la escena a una cadencia moderada
-      // y dejamos que el canvas 2D/subtítulo se componga entre esos cuadros.
-      // Así el hilo principal queda libre para la captura MediaRecorder.
+      // El escenario ahora es Canvas 2D articulado: es mucho más ligero que
+      // WebGL y puede actualizarse a la misma cadencia que la captura móvil.
       let lastSceneRenderAt = -Infinity;
       let lastSceneIndex = -1;
-      const sceneRenderInterval = 1 / Math.max(2, Math.min(4, runtimeProfile.frameRate / 2));
+      const sceneRenderInterval = 1 / Math.max(6, runtimeProfile.frameRate);
       const render = (time) => {
         const index = Math.min(count - 1, Math.max(0, itemsByShot.findIndex((shot) => time < shot.start + shot.duration)));
         if (index !== lastSceneIndex || time - lastSceneRenderAt >= sceneRenderInterval) {
