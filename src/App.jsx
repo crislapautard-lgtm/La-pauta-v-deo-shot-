@@ -203,13 +203,13 @@ export default function App() {
       for (let index = 0; index < shotCount; index += 1) {
         let cursor = 0.25;
         const items = [];
-        for (const line of parsed.shots[index]) {
+        for (const [dialogueIndex, line] of parsed.shots[index].entries()) {
           for (const text of splitText(line.text)) {
             setStatus(`Generando voz de ${line.voice} (${assignedVoice(line.voice, characters, voiceAssignments).label})…`);
             const voiceConfig = assignedVoice(line.voice, characters, voiceAssignments);
             const buffer = await getVoice(puter, audioContext, voiceConfig, text);
             const rate = 1;
-            const item = { ...line, text, buffer, rate, env: makeEnvelope(buffer), start: cursor, end: cursor + buffer.duration / rate };
+            const item = { ...line, text, directorLineIndex: dialogueIndex, buffer, rate, env: makeEnvelope(buffer), start: cursor, end: cursor + buffer.duration / rate };
             items.push(item);
             cursor = item.end + 0.32;
           }
@@ -269,7 +269,8 @@ export default function App() {
               contextBefore,
               contextAfter,
             });
-            const plannedPerformance = activeItemIndex >= 0 ? directorPlan.shots[index]?.performances[activeItemIndex] : null;
+            const directorLineIndex = activeItem?.directorLineIndex;
+            const plannedPerformance = Number.isInteger(directorLineIndex) ? directorPlan.shots[index]?.performances[directorLineIndex] : null;
             if (plannedPerformance && isSpeaking) {
               const actionMap = { 'walk-away': 'exit', point: 'greet', hug: 'greet', wave: 'wave', 'sad-reaction': 'cry', 'soft-gesture': 'greet' };
               direction.action = actionMap[plannedPerformance.action] || plannedPerformance.action;
