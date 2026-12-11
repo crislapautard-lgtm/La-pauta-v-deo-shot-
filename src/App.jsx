@@ -5,6 +5,7 @@ import { directScene } from './scene-director.js';
 import { getMobileRuntimeProfile } from './mobile-runtime.js';
 import { drawFrutiBackdrop } from './fruti-backdrop.js';
 import { buildDirectorPlan, directorStatus } from './director-ai.js';
+import { buildProductionPayload, checkProductionServer, submitProductionJob, waitForProductionResult } from './production-api.js';
 
 const FORMATS = { '9:16': [720, 1280], '16:9': [1280, 720] };
 const VOICE_PRESETS = [
@@ -149,6 +150,11 @@ export default function App() {
   const [error, setError] = useState('');
   const [video, setVideo] = useState('');
   const [extension, setExtension] = useState('webm');
+  const [serverUrl, setServerUrl] = useState(() => {
+    try { return localStorage.getItem('pauta-videoshot-server') || ''; } catch { return ''; }
+  });
+  const [serverStatus, setServerStatus] = useState({ online: false, generationReady: false, message: 'Conecta tu servidor propio para habilitar la generación remota.' });
+  const [serverChecking, setServerChecking] = useState(false);
   const canvasRef = useRef(null);
   const runtimeProfile = useMemo(() => getMobileRuntimeProfile(), []);
   const dimensions = runtimeProfile.isConstrainedMobile
@@ -160,7 +166,58 @@ export default function App() {
   const directorPlan = useMemo(() => buildDirectorPlan(parsed.shots), [parsed.shots]);
   const directorSummary = useMemo(() => directorStatus(directorPlan), [directorPlan]);
 
-  useEffect(() => () => { if (video) URL.revokeObjectURL(video); }, [video]);
+  useEffect(() => () => { if (video.startsWith('blob:')) URL.revokeObjectURL(video); }, [video]);
+
+  useEffect(() => {
+    let active = true;
+    if (!serverUrl.trim()) {
+      setServerStatus({ online: false, generationReady: false, message: 'Aún no hay un servidor propio conectado.' });
+      return () => { active = false; };
+    }
+    checkProductionServer(serverUrl).then((status) => { if (active) setServerStatus(status); });
+    return () => { active = false; };
+  }, [serverUrl]);
+
+  async function verifyProductionServer() {
+    setServerChecking(true);
+    const status = await checkProductionServer(serverUrl);
+    setServerStatus(status);
+    setServerChecking(false);
+    try {
+      if (serverUrl.trim()) localStorage.setItem('pauta-videoshot-server', serverUrl.trim());
+      else localStorage.removeItem('pauta-videoshot-server');
+    } catch { /* El almacenamiento del navegador puede estar deshabilitado. */ }
+  }
+
+  async function generateOnOwnServer() {
+    setError(''); setStatus(''); setVideo('');
+    if (parsed.error) { setError(parsed.error); return; }
+    if (shotCount < 2 || shotCount > 6 || shotCount !== selectedTakes) { setError('Completa las 2 a 6 tomas seleccionadas antes de enviar el guion.'); return; }
+    if (!serverStatus.generationReady) { setError('El servidor está conectado o configurado, pero todavía no tiene un motor generativo real disponible.'); return; }
+    setBusy(true);
+    try {
+      setStatus('Preparando fotos y diálogos para el servidor propio…');
+      const payload = await buildProductionPayload({
+        characters: characters.map((person) => ({ ...person, normalizedName: normalize(person.name.trim()) })),
+        shots: parsed.shots,
+        format,
+        voiceAssignments,
+      });
+      const jobId = await submitProductionJob(serverUrl, payload);
+      setStatus('Trabajo enviado al servidor. Esperando la producción…');
+      const result = await waitForProductionResult(serverUrl, jobId, {
+        onProgress: (job) => setStatus(`Producción propia: ${job.phase || job.status} · ${Math.round(job.progress || 0)}%`),
+      });
+      setVideo(result.url);
+      setExtension((result.mimeType || '').includes('mp4') ? 'mp4' : 'webm');
+      setStatus('Vídeo terminado por el servidor propio.');
+    } catch (caught) {
+      setError(caught?.message || 'No se pudo completar la generación en el servidor.');
+      setStatus('');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function updateCharacter(index, changes) {
     setCharacters((old) => old.map((person, i) => i === index ? { ...person, ...changes } : person));
@@ -485,6 +542,18 @@ export default function App() {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}><span style={{ background: '#30283a', borderRadius: 20, padding: '6px 10px', fontSize: 11 }}>{directorSummary.shots} tomas</span><span style={{ background: '#30283a', borderRadius: 20, padding: '6px 10px', fontSize: 11 }}>{directorSummary.dialogueLines} diálogos</span><span style={{ background: '#30283a', borderRadius: 20, padding: '6px 10px', fontSize: 11 }}>{directorSummary.actors} personajes</span></div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 9 }}>{directorPlan.shots.map((shot) => <div key={shot.number} style={{ background: 'rgba(12,10,18,.55)', border: '1px solid rgba(255,255,255,.08)', borderRadius: 12, padding: 11 }}><b style={{ color: '#ffdf75', fontSize: 12 }}>TOMA {shot.number}</b><div style={{ color: '#fff', fontSize: 12, marginTop: 5 }}>{shot.summary}</div><div style={{ color: '#b9b6c4', fontSize: 11, marginTop: 6 }}>En escena: {shot.cast.join(', ') || '—'}</div>{shot.performances.map((p,j)=><div key={j} style={{ color: '#d7c8f2', fontSize: 10, marginTop: 5 }}>{p.speaker}: {p.emotion} · {p.action} · cámara {p.camera}</div>)}</div>)}</div>
       <p style={{ color: '#ffcf82', fontSize: 10, lineHeight: 1.5, marginBottom: 0 }}>Transparencia: esta primera versión es un motor propio de dirección por reglas y continuidad; todavía no es un modelo neuronal generativo ni crea imágenes nuevas por sí solo. No usa Runway, Kling ni otro generador externo.</p>
+    </section>
+    <section style={{ ...panel, border: '1px solid rgba(255,212,92,.5)' }}>
+      <b>Servidor propio de producción</b>
+      <p style={{ color: '#d2d0da', lineHeight: 1.5 }}>La página puede enviar las fotos y el guion a tu propio servidor. La dirección se guarda solo en este navegador. No escribas aquí contraseñas ni claves privadas.</p>
+      <input aria-label="Dirección del servidor propio" value={serverUrl} disabled={busy} onChange={(event) => setServerUrl(event.target.value)} placeholder="https://tu-servidor.com" style={{ width: '100%', boxSizing: 'border-box', padding: 11, borderRadius: 9, background: '#111014', color: '#fff', border: '1px solid #494555' }} />
+      <button type="button" disabled={busy || serverChecking} onClick={verifyProductionServer} style={{ ...button, marginTop: 10, background: '#393247', color: '#fff' }}>{serverChecking ? 'Comprobando…' : 'Comprobar servidor'}</button>
+      <p role="status" style={{ color: serverStatus.generationReady ? '#83d67a' : '#ffcf82', fontSize: 12, lineHeight: 1.5, marginBottom: 0 }}>
+        {serverStatus.online ? 'Servidor conectado. ' : ''}{serverStatus.message}
+      </p>
+      <button type="button" disabled={busy || !serverStatus.generationReady} onClick={generateOnOwnServer} style={{ ...button, width: '100%', marginTop: 12, opacity: serverStatus.generationReady ? 1 : .55 }}>
+        Generar en mi servidor propio
+      </button>
     </section>
     <section style={panel}><b>Motor de vídeo</b><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Cada personaje habla únicamente en su turno, con su propia línea de diálogo y sin narrador. No se agrega voz en off. Los personajes 2D tipo caricatura reciben movimientos de caminar, hablar, saludar, señalar, girar y reaccionar. El director cambia el gesto, la posición y la actuación según cada toma. Las fotos son referencias de color; el resultado es un dibujo 2D articulado. La boca se anima durante el diálogo, aunque no es sincronización fonética exacta.</p><p style={{ color: '#ffcf82' }}>Aviso: la síntesis de voz actual sigue usando Puter.js y requiere conexión a internet. La ilustración y la animación 2D se ejecutan localmente en el navegador.</p></section>
     <button onClick={generate} disabled={busy} style={{ ...button, width: '100%', fontSize: 16, opacity: busy ? .65 : 1 }}>{busy ? 'Generando…' : 'Generar video'}</button>
