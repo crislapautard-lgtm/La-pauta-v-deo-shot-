@@ -1,3 +1,4 @@
+import { getMotionProfile } from './animation/motion-library.js';
 export function getRigMotion(state = {}, time = 0, index = 0) {
   const action = String(state.action || 'listen').toLowerCase();
   const emotion = String(state.emotion || '').toLowerCase();
@@ -6,26 +7,27 @@ export function getRigMotion(state = {}, time = 0, index = 0) {
   const talking = state.isSpeaking === true || Number(state.speechLevel) > 0.018;
   const walking = ['walk','run','exit','farewell'].includes(action);
   const fast = action === 'run';
-  const phase = t * (walking ? (fast ? 12 : 7.5) : talking ? 3.6 : 2.1) + index * 1.7;
+  const profile = getMotionProfile({ action, emotion, shotIndex: state.shotIndex, actorIndex: index, characterName: state.characterName });
+  const phase = t * (walking ? (fast ? 12 : 7.5) : talking ? 3.6 : 2.1) * profile.gaitRate + index * 1.7 + profile.phaseOffset;
   const stride = walking ? Math.sin(phase) : 0;
-  const breath = Math.sin(t * 2.1 + index) * 3.5;
-  const talkGesture = talking ? (Math.sin(phase * 1.9 + index * 1.7) * 34 + 18) : 0;
+  const breath = Math.sin(t * 2.1 * profile.breathRate + index + profile.phaseOffset) * 3.5;
+  const talkGesture = talking ? (Math.sin(phase * 1.9 + index * 1.7) * 34 * profile.gestureScale + 18 + profile.armBias) : 0;
   const nod = action === 'nod' ? Math.max(0, Math.sin(t * 8 + index) * 10) : 0;
   const handOnChest = action === 'hand-on-chest';
-  const listenerGesture = Math.sin(phase + index) * 3;
+  const listenerGesture = Math.sin(phase + index) * 3 * profile.swayScale;
   const raised = ['greet','wave','reassure','hand-on-chest'].includes(action)
-    ? Math.sin(t * 2.2 + index) * 16
+    ? Math.sin(t * 2.2 * profile.gaitRate + index + profile.phaseOffset) * 16 * profile.gestureScale
     : talking ? talkGesture : listenerGesture;
   const armSwing = walking ? stride * 38 : talking
-    ? Math.sin(phase * 1.7 + index * 1.3) * 38
-    : Math.sin(phase * .8 + index) * 4;
+    ? Math.sin(phase * 1.7 + index * 1.3) * 38 * profile.gestureScale
+    : Math.sin(phase * .8 + index) * 4 * profile.swayScale;
   const travel = walking ? Math.min(0.42, actionTime * (fast ? .18 : .095)) : 0;
   const sad = /sad|cry|triste|llor/.test(emotion) || action === 'cry';
   const angry = /angry|anger|enoj|furia/.test(emotion) || action === 'angry';
   const happy = /happy|joy|alegr|laugh|enamor|confiad/.test(emotion) || ['happy','laugh','greet'].includes(action);
   const surprised = /surprise|sorpresa|afraid|asustad/.test(emotion) || action === 'surprise';
   return {
-    action, emotion, t, phase, talking, walking, stride, breath, raised, armSwing, travel,
+    action, emotion, t, phase, talking, walking, stride, breath, raised, armSwing, travel, profile,
     sad, angry, happy, surprised, nod, handOnChest,
     bodyBob: walking ? Math.abs(stride) * 18 : breath * .22,
     headTilt: (sad ? -.06 : angry ? .035 : surprised ? -.025 : 0) + Math.sin(t * .8 + index) * .045,
