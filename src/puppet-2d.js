@@ -184,33 +184,26 @@ function drawActor(ctx, actor, state, time, index) {
   ctx.translate(headX, headY);
   const tilt = (sad ? -.06 : angry ? .035 : 0) + Math.sin(t * .8 + index) * .045;
   ctx.rotate(tilt);
-  if (actor.photo) {
-    ctx.save();
-    ctx.beginPath(); ctx.ellipse(0, 0, headR * .88, headR * 1.08, 0, 0, Math.PI * 2); ctx.clip();
-    const image = actor.photo;
-    const cropSize = Math.min(image.width, image.height);
-    const cropX = Math.max(0, (image.width - cropSize) / 2);
-    const cropY = Math.max(0, Math.min(image.height - cropSize, image.height * .04));
-    ctx.filter = 'saturate(1.12) contrast(1.06)';
-    ctx.drawImage(image, cropX, cropY, cropSize, cropSize, -headR * .9, -headR * 1.1, headR * 1.8, headR * 2.2);
-    ctx.filter = 'none';
-    ctx.restore();
-  } else {
-    const face = ctx.createLinearGradient(-headR, -headR, headR, headR);
-    face.addColorStop(0, skin); face.addColorStop(1, '#a96e55');
-    ctx.fillStyle = face;
-    ctx.beginPath(); ctx.ellipse(0, 0, headR * .86, headR * 1.04, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = hair;
-    ctx.beginPath(); ctx.ellipse(0, -headR * .58, headR * .9, headR * .48, 0, Math.PI, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#302532';
-    ctx.beginPath(); ctx.ellipse(-headR * .32, -headR * .05, 5 * scale, 8 * scale, 0, 0, Math.PI * 2); ctx.ellipse(headR * .32, -headR * .05, 5 * scale, 8 * scale, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#75483d'; ctx.lineWidth = 3 * scale;
-    ctx.beginPath();
-    if (sad) ctx.arc(0, headR * .55, 16 * scale, Math.PI * 1.1, Math.PI * 1.9);
-    else if (angry) ctx.arc(0, headR * .55, 17 * scale, Math.PI * .15, Math.PI * .85);
-    else ctx.arc(0, headR * .35, 17 * scale, .15, Math.PI - .15);
-    ctx.stroke();
-  }
+  // Estilo caricatura 2D: el retrato subido se usa como referencia de color,
+  // nunca se pega como una fotografía circular sobre el cuerpo ilustrado.
+  const face = ctx.createLinearGradient(-headR, -headR, headR, headR);
+  face.addColorStop(0, skin); face.addColorStop(1, '#a96e55');
+  ctx.fillStyle = face;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, headR * .86, headR * 1.04, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = hair;
+  ctx.beginPath();
+  ctx.ellipse(0, -headR * .58, headR * .9, headR * .48, 0, Math.PI, Math.PI * 2);
+  ctx.fill();
+  // Flequillo y mechones para que la cabeza tenga silueta de personaje dibujado.
+  ctx.beginPath();
+  ctx.moveTo(-headR * .82, -headR * .48);
+  ctx.quadraticCurveTo(-headR * .32, -headR * 1.18, headR * .18, -headR * .94);
+  ctx.quadraticCurveTo(headR * .86, -headR * .94, headR * .82, -headR * .38);
+  ctx.quadraticCurveTo(headR * .38, -headR * .58, headR * .05, -headR * .43);
+  ctx.quadraticCurveTo(-headR * .4, -headR * .27, -headR * .82, -headR * .48);
+  ctx.fill();
   // Los rasgos se dibujan solo cuando no hay foto. Dibujarlos encima
   // de una cara ilustrada duplicaba ojos, cejas y nariz.
   const blink = Math.sin(t * 2.25 + index * 2.4) > .985;
