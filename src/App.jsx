@@ -311,22 +311,14 @@ export default function App() {
       };
 
       setStatus('Preparando grabación…');
-      // Captura bajo demanda: se solicita un cuadro solo cuando termina el render.
-      // Así el timestamp refleja el tiempo real y no una cadencia fija que el
-      // render WebGL del móvil no consigue sostener.
-      let canvasStream = canvas.captureStream(0);
-      let videoTrack = canvasStream.getVideoTracks()[0];
-      const manualFrameCapture = typeof videoTrack?.requestFrame === 'function';
-      if (!manualFrameCapture) {
-        canvasStream.getTracks().forEach((track) => track.stop());
-        canvasStream = canvas.captureStream(runtimeProfile.frameRate);
-        videoTrack = canvasStream.getVideoTracks()[0];
-      }
+      // El escenario 2D es ligero: usamos la captura nativa continua del
+      // navegador. Evita que requestFrame manual deje la pista de vídeo corta
+      // mientras el audio continúa hasta el final del guion.
+      const canvasStream = canvas.captureStream(runtimeProfile.frameRate);
       const destination = audioContext.createMediaStreamDestination();
       stream = new MediaStream([...canvasStream.getVideoTracks(), ...destination.stream.getAudioTracks()]);
       const options = [
-        ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'mp4'], ['video/mp4', 'mp4'],
-        ['video/webm;codecs=vp9,opus', 'webm'], ['video/webm;codecs=vp8,opus', 'webm'], ['video/webm', 'webm'],
+        ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'mp4'], ['video/webm;codecs=vp9,opus', 'webm'], ['video/webm;codecs=vp8,opus', 'webm'], ['video/webm', 'webm'],
       ].find(([type]) => MediaRecorder.isTypeSupported(type));
       if (!options) throw new Error('Este navegador no ofrece un formato de video compatible. Prueba Chrome o Safari actualizado.');
       const [mime, ext] = options; setExtension(ext);
@@ -335,14 +327,6 @@ export default function App() {
       recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
       const done = new Promise((resolve, reject) => { recorder.onstop = resolve; recorder.onerror = () => reject(new Error('Falló la grabación.')); });
       recorder.start(250);
-      // Mantener una cadencia de captura estable independiente del render WebGL.
-      // En móviles lentos se repite el último canvas disponible, sin acelerar
-      // la línea temporal del vídeo cuando el dibujo tarda más de un frame.
-      if (manualFrameCapture && videoTrack?.readyState === 'live') {
-        captureTimer = window.setInterval(() => {
-          if (recorder?.state === 'recording' && videoTrack?.readyState === 'live') videoTrack.requestFrame();
-        }, 1000 / runtimeProfile.frameRate);
-      }
       const audioStart = audioContext.currentTime + 0.15;
       itemsByShot.forEach((shot) => shot.items.forEach((item) => {
         const source = audioContext.createBufferSource(); source.buffer = item.buffer; source.playbackRate.value = item.rate;
@@ -361,7 +345,6 @@ export default function App() {
         };
         tick();
       });
-      if (captureTimer) { window.clearInterval(captureTimer); captureTimer = null; }
       if (recorder.state === 'recording') recorder.stop();
       await done;
       stream.getTracks().forEach((track) => track.stop());
@@ -371,7 +354,6 @@ export default function App() {
     } catch (caught) {
       console.error(caught);
       if (raf) cancelAnimationFrame(raf);
-      if (captureTimer) window.clearInterval(captureTimer);
       if (recorder?.state === 'recording') recorder.stop();
       stream?.getTracks().forEach((track) => track.stop());
       if (audioContext && audioContext.state !== 'closed') await audioContext.close();
