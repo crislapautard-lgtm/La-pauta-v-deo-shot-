@@ -189,9 +189,30 @@ function drawReferenceCharacter(ctx, actor, state, time, index) {
     ctx.beginPath(); ctx.ellipse(-drawW * 0.045, -drawH * 0.31, Math.max(2, drawW * .007), Math.max(5, drawH * .022), 0, 0, Math.PI * 2); ctx.fill();
   }
   if (talking) {
-    const openness = Math.max(0.25, Math.min(1, Number(state.speechLevel) * 2.1));
-    ctx.fillStyle = '#542b35';
-    ctx.beginPath(); ctx.ellipse(0, -drawH * 0.285, Math.max(4, drawW * 0.022), Math.max(3, drawH * 0.014 * openness), 0, 0, Math.PI * 2); ctx.fill();
+    // La forma de la boca sigue el visema calculado para el instante del diálogo.
+    // No es una alineación fonética perfecta, pero evita una boca que solo se
+    // abre al azar por volumen y permite distinguir A/E/I/O/U y consonantes.
+    const viseme = String(state.viseme || 'neutral').toUpperCase();
+    const level = Math.max(0, Math.min(1, Number(state.speechLevel) || 0));
+    const mouthX = 0;
+    const mouthY = -drawH * 0.285;
+    const baseW = Math.max(4, drawW * 0.022);
+    const baseH = Math.max(2, drawH * 0.009);
+    let mouthW = baseW;
+    let mouthH = baseH + level * drawH * 0.018;
+    if (viseme === 'A') { mouthW *= 0.82; mouthH = Math.max(mouthH, drawH * (0.027 + level * 0.012)); }
+    else if (viseme === 'O') { mouthW *= 0.78; mouthH = Math.max(mouthH, drawH * (0.024 + level * 0.01)); }
+    else if (viseme === 'U') { mouthW *= 0.62; mouthH = Math.max(mouthH, drawH * (0.016 + level * 0.008)); }
+    else if (viseme === 'E') { mouthW *= 1.28; mouthH = Math.max(mouthH, drawH * (0.012 + level * 0.006)); }
+    else if (viseme === 'I') { mouthW *= 1.12; mouthH = Math.max(mouthH, drawH * (0.008 + level * 0.004)); }
+    else if (viseme === 'TEETH') { mouthW *= 1.18; mouthH = Math.max(mouthH, drawH * 0.009); }
+    else if (viseme === 'CLOSED') { mouthW *= 0.86; mouthH = Math.max(1.5, drawH * 0.003); }
+    ctx.fillStyle = 'rgba(45,20,28,.96)';
+    ctx.beginPath(); ctx.ellipse(mouthX, mouthY, mouthW, mouthH, 0, 0, Math.PI * 2); ctx.fill();
+    if (viseme === 'TEETH' || viseme === 'E' || viseme === 'I') {
+      ctx.fillStyle = 'rgba(255,238,222,.96)';
+      ctx.beginPath(); ctx.ellipse(mouthX, mouthY - mouthH * 0.22, mouthW * 0.78, Math.max(1, mouthH * 0.24), 0, 0, Math.PI * 2); ctx.fill();
+    }
   }
   ctx.restore();
   return true;
