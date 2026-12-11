@@ -87,6 +87,13 @@ export function directScene({
       arrodillarse: 'kneel', arrodillate: 'kneel', salir: 'exit', girar: 'turn',
       sentarse: 'sit', levantate: 'stand', saludar: 'greet', abrazar: 'embrace',
       consolar: 'reassure', despedirse: 'farewell',
+      sorpresa: 'surprise', sorprender: 'surprise',
+      hablar: 'talk', dialogar: 'talk', conversacion: 'talk',
+      senalar: 'point', apuntar: 'point', caminar: 'walk', correr: 'run',
+      saludar: 'greet', llorar: 'cry', llorando: 'cry', enojarse: 'angry',
+      enojado: 'angry', reir: 'laugh', reirse: 'laugh', feliz: 'happy',
+      triste: 'sad', alejarse: 'exit', entrar: 'walk', salir: 'exit',
+      girar: 'turn', llamar: 'phone', usar_telefono: 'phone',
     };
     speakerAction = aliases[explicit] || speakerAction;
   }
