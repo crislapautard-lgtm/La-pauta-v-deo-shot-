@@ -204,10 +204,9 @@ function drawActor(ctx, actor, state, time, index) {
   ctx.quadraticCurveTo(headR * .38, -headR * .58, headR * .05, -headR * .43);
   ctx.quadraticCurveTo(-headR * .4, -headR * .27, -headR * .82, -headR * .48);
   ctx.fill();
-  // Los rasgos se dibujan solo cuando no hay foto. Dibujarlos encima
-  // de una cara ilustrada duplicaba ojos, cejas y nariz.
+  // Rasgos vectoriales animados integrados en la cara dibujada.
   const blink = Math.sin(t * 2.25 + index * 2.4) > .985;
-  if (!actor.photo) {
+  {
     ctx.strokeStyle = '#382c35'; ctx.lineWidth = 3.2 * scale; ctx.lineCap = 'round';
     ctx.beginPath();
     if (sad) { ctx.moveTo(-headR * .46, -headR * .27); ctx.lineTo(-headR * .18, -headR * .2); ctx.moveTo(headR * .18, -headR * .2); ctx.lineTo(headR * .46, -headR * .27); }
@@ -230,7 +229,7 @@ function drawActor(ctx, actor, state, time, index) {
   if (speech) {
     const mouth = Math.max(3, 5 + Number(state.speechLevel) * 15) * scale;
     ctx.fillStyle = '#572b36'; ctx.beginPath(); ctx.ellipse(0, headR * .47, 8 * scale, mouth, 0, 0, Math.PI * 2); ctx.fill();
-  } else if (!actor.photo) {
+  } else {
     ctx.strokeStyle = '#75483d'; ctx.lineWidth = 3 * scale; ctx.beginPath();
     if (sad) ctx.arc(0, headR * .58, 12 * scale, Math.PI * 1.12, Math.PI * 1.88);
     else if (angry) ctx.arc(0, headR * .58, 12 * scale, Math.PI * .12, Math.PI * .88);
