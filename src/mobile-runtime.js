@@ -11,7 +11,7 @@ export function getMobileRuntimeProfile(environment = {}) {
     label: 'Android ligero (3–4 GB estimados)',
     description: 'Render reducido para cuidar memoria, temperatura y batería.',
     verticalSize: [480, 854], horizontalSize: [854, 480],
-    frameRate: 20, pixelRatio: 0.75, videoBitsPerSecond: 1600000,
+    frameRate: 6, pixelRatio: 0.75, videoBitsPerSecond: 1600000,
     maxModelBytes: 20 * 1024 * 1024, estimatedDeviceMemory: memory || null,
   };
   return {
@@ -19,7 +19,7 @@ export function getMobileRuntimeProfile(environment = {}) {
     label: isMobile ? 'móvil estándar' : 'equipo de escritorio',
     description: 'Se utiliza la resolución normal de la aplicación.',
     verticalSize: [720, 1280], horizontalSize: [1280, 720],
-    frameRate: 30, pixelRatio: 1, videoBitsPerSecond: 4500000,
+    frameRate: 6, pixelRatio: 1, videoBitsPerSecond: 4500000,
     maxModelBytes: 100 * 1024 * 1024, estimatedDeviceMemory: memory || null,
   };
 }
