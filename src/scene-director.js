@@ -1,3 +1,5 @@
+import { planListenerReaction } from './animation/scene-behavior.js';
+
 const normalize = (value = '') => String(value)
   .normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '')
@@ -148,6 +150,18 @@ export function directScene({
   if (intent === 'farewell' && !isSpeaking && listenerAction === 'listen') {
     listenerAction = 'sad';
     reactionEmotion = 'sad';
+  }
+
+  if (!isSpeaking) {
+    const reaction = planListenerReaction({
+      speakerAction,
+      speakerEmotion,
+      listenerAction,
+      listenerEmotion: reactionEmotion,
+      intent,
+    });
+    listenerAction = reaction.action;
+    reactionEmotion = reaction.emotion;
   }
 
   return {
