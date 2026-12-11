@@ -29,7 +29,7 @@ const splitText = (text) => {
 
 function parseScript(text) {
   const headers = [...text.matchAll(/^TOMA\s*(\d+)\s*:??$/gim)].map((match) => Number(match[1]));
-  const count = Math.max(1, ...headers);
+  const count = headers.length ? Math.max(...headers) : (text.trim() ? 1 : 0);
   const shots = Array.from({ length: count }, () => []);
   let current = 0;
   for (const raw of text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)) {
