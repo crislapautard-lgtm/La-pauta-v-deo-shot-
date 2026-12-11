@@ -1,11 +1,11 @@
 const normalize = (value = '') => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9ñ ]/g, ' ').replace(/\s+/g, ' ').trim();
 
 const RULES = [
-  ['angry', /\b(furios[oa]s?|enojad[oa]s?|enfadad[oa]s?|rabia|odio|mentira|traicion|basta|callate|largate|no te soporto)\b/],
-  ['sad', /\b(trist[ea]s?|llor[oa]|llorando|lagrimas|dolor|perdoname|me duele|me abandonas|terminamos|se acabo|no te vayas|me voy para siempre)\b/],
-  ['surprise', /\b(en serio|de verdad|no puede ser|increible|que paso|que hiciste|sorpresa)\b/],
-  ['afraid', /\b(miedo|ayuda|peligro|cuidado|terror|asustad[oa])\b/],
-  ['happy', /\b(te amo|te quiero|feliz|alegria|jajaja|jejeje|gracias|genial|que alegria|te extrano|me encantas)\b/],
+  ['enojado', /\b(furios[oa]s?|enojad[oa]s?|enfadad[oa]s?|rabia|odio|mentira|traicion|basta|callate|largate|no te soporto)\b/],
+  ['triste', /\b(trist[ea]s?|llor[oa]|llorando|lagrimas|dolor|perdoname|me duele|me abandonas|terminamos|se acabo|no te vayas|me voy para siempre)\b/],
+  ['sorprendido', /\b(en serio|de verdad|no puede ser|increible|que paso|que hiciste|sorpresa)\b/],
+  ['asustado', /\b(miedo|ayuda|peligro|cuidado|terror|asustad[oa])\b/],
+  ['alegre', /\b(te amo|te quiero|feliz|alegria|jajaja|jejeje|gracias|genial|que alegria|te extrano|me encantas)\b/],
   ['enamorado', /\b(mi amor|corazon|beso|novi[oa]|enamorad[oa]|amor de mi vida)\b/],
 ];
 
