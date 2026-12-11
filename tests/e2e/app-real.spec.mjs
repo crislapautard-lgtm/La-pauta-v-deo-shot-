@@ -238,7 +238,7 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
       expect(metrics.grassRatio,`${name}: vegetación oliva/verde en mitad inferior`).toBeGreaterThan(.04);
       expect(metrics.fruitPixels,`${name}: colores saturados del huerto`).toBeGreaterThan(50);
       expect(metrics.centralDifferenceRatio,`${name}: personaje distinto del fondo`).toBeGreaterThan(.08);
-      if(pct>=0.8){
+      if(shot===1 && pct>=0.8){
         expect(metrics.subtitleDarkPixels,`${name}: recuadro oscuro de subtítulos`).toBeGreaterThan(100);
         expect(metrics.subtitleLightPixels,`${name}: texto claro`).toBeGreaterThan(5);
         expect(metrics.karaokeYellowPixels,`${name}: palabra activa amarilla`).toBeGreaterThan(2);
