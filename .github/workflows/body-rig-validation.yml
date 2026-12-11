@@ -1,4 +1,4 @@
-name: 2D articulated character validation
+name: 2D articulated character validation # includes uploaded reference sprite fix
 
 on:
   push:
@@ -7,6 +7,7 @@ on:
       - fix/escenario-fruti-novela
       - feature/2d-articulated-puppets
       - fix/duplicated-actors-and-script-defaults
+      - fix/preserve-uploaded-character-art
   pull_request:
     branches:
       - main

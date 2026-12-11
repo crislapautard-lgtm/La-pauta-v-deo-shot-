@@ -59,7 +59,21 @@ function removeEdgeWhiteBackground(image) {
     if (p + w < w * h) add(p + w);
   }
   ctx.putImageData(frame, 0, 0);
-  return canvas;
+  let minX = w, minY = h, maxX = -1, maxY = -1;
+  for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
+    if (pixels[(y * w + x) * 4 + 3] > 12) {
+      minX = Math.min(minX, x); minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+    }
+  }
+  if (maxX < minX || maxY < minY) return canvas;
+  const pad = Math.max(2, Math.round(Math.min(w, h) * 0.012));
+  minX = Math.max(0, minX - pad); minY = Math.max(0, minY - pad);
+  maxX = Math.min(w - 1, maxX + pad); maxY = Math.min(h - 1, maxY + pad);
+  const cropped = document.createElement('canvas');
+  cropped.width = maxX - minX + 1; cropped.height = maxY - minY + 1;
+  cropped.getContext('2d').drawImage(canvas, minX, minY, cropped.width, cropped.height, 0, 0, cropped.width, cropped.height);
+  return cropped;
 }
 
 function loadPhoto(file) {
@@ -90,7 +104,40 @@ function drawLimb(ctx, x1, y1, x2, y2, width, color, hand = false) {
   }
 }
 
+function drawReferenceCharacter(ctx, actor, state, time, index) {
+  const photo = actor.photo;
+  if (!photo) return false;
+  const W = ctx.canvas.width, H = ctx.canvas.height;
+  const action = String(state.action || '').toLowerCase();
+  const side = Math.sign(Number(state.x) || (index ? 1 : -1));
+  const walking = /walk|run|exit|farewell|alejar|acercar|salir|entrar/.test(action);
+  const t = Number(state.time) || time;
+  const phase = t * (walking ? 7.2 : 2.1) + index * 1.3;
+  const stride = walking ? Math.sin(phase) : 0;
+  const breathe = Math.sin(phase * 0.48) * H * 0.003;
+  const travel = walking ? Math.min(W * 0.13, Math.max(0, Number(state.actionTime) || 0) * W * 0.018) : 0;
+  const leaving = /exit|farewell|alejar|salir/.test(action) ? side * travel : 0;
+  const approaching = /walk|run|acercar|entrar/.test(action) ? -side * travel * 0.45 : 0;
+  const centerX = W * (0.5 + (Number(state.x) || 0) * 0.19) + leaving + approaching;
+  const maxWidth = W * 0.40; // deja margen lateral para dos personajes en vertical
+  const maxHeight = H * 0.69;
+  const fit = Math.min(maxWidth / photo.width, maxHeight / photo.height);
+  const drawW = photo.width * fit, drawH = photo.height * fit;
+  const floorY = H * 0.865;
+  const bob = walking ? Math.abs(stride) * H * 0.008 : breathe;
+  ctx.save();
+  ctx.translate(centerX, floorY - drawH / 2 + bob);
+  ctx.rotate(walking ? stride * 0.018 : Math.sin(phase) * 0.008);
+  const squash = walking ? 1 + Math.abs(stride) * 0.006 : 1;
+  ctx.scale(squash, 1 / squash);
+  // Sprite original: no se reemplazan rostro, vestuario, colores ni accesorios.
+  ctx.drawImage(photo, -drawW / 2, -drawH / 2, drawW, drawH);
+  ctx.restore();
+  return true;
+}
+
 function drawActor(ctx, actor, state, time, index) {
+  if (drawReferenceCharacter(ctx, actor, state, time, index)) return;
   const W = ctx.canvas.width, H = ctx.canvas.height;
   const scale = Math.min(W / 720, H / 1280) * 1.45;
   const action = String(state.action || '').toLowerCase();

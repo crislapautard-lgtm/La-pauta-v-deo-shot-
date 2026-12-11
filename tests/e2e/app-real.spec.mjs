@@ -345,7 +345,7 @@ test('Diagnóstico: resolución móvil reducida y un solo personaje',async({page
 test('Fase 1c: guion vacío muestra error claro y no se bloquea',async({page})=>{
   await page.goto('/'); await page.locator('textarea').fill('');
   const button=page.getByRole('button',{name:'Generar video'}); await button.click();
-  await expect(page.getByText('Cada toma debe tener al menos una línea.')).toBeVisible();
+  await expect(page.getByText(/Has elegido 2 tomas, pero el guion contiene 0/)).toBeVisible();
   await expect(button).toBeEnabled(); await expect(button).toHaveText('Generar video');
 });
 
