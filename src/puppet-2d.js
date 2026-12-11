@@ -146,10 +146,10 @@ function drawActor(ctx, actor, state, time, index) {
   // movimiento visible, sin convertir al personaje en una pose exagerada.
   const armSwing = walk
     ? stride * 38 * scale
-    : talking ? Math.sin(phase * 1.7 + index * 1.3) * 52 * scale : Math.sin(phase * .8 + index) * 4 * scale;
+    : talking ? Math.sin(phase * 1.7 + index * 1.3) * 38 * scale : Math.sin(phase * .8 + index) * 4 * scale;
   const raised = wave
-    ? Math.sin(t * 2.2 + index) * 18 * scale
-    : talking ? (Math.sin(phase * 1.9 + index * 1.7) * 46 + 24) * scale : Math.sin(phase + index) * 3 * scale;
+    ? Math.sin(t * 2.2 + index) * 16 * scale
+    : talking ? (Math.sin(phase * 1.9 + index * 1.7) * 34 + 18) * scale : Math.sin(phase + index) * 3 * scale;
   const leftHand = action === 'embrace' ? [-118, -245] : [-77 - armSwing, -125];
   const rightHand = action === 'point' ? [132, -205] : action === 'phone' ? [58, -285] : action === 'embrace' ? [118, -245] : [wave ? 96 : 78, -128 - raised];
   drawLimb(ctx, -48 * scale, -265 * scale, -83 * scale - armSwing, -190 * scale, 25 * scale, shirt, true);
