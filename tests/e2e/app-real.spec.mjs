@@ -187,6 +187,9 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
   await expect(page.locator('video')).toBeVisible({timeout:180000});
   const captureDebug=await page.evaluate(()=>window.__PAUTA_CAPTURE_DEBUG__ || null);
   console.log('PAUTA_CAPTURE_DEBUG='+JSON.stringify(captureDebug));
+  expect(captureDebug?.renderCalls,'el render debe mantener al menos 5 FPS durante el guion').toBeGreaterThan(expectedDuration*5);
+  expect(captureDebug?.canvasRect?.top,'canvas visible dentro del viewport').toBeGreaterThanOrEqual(0);
+  expect(captureDebug?.canvasRect?.bottom,'canvas visible dentro del viewport').toBeLessThanOrEqual(1000);
   await expect(page.locator('a[download]')).toBeVisible();
   const downloadPromise=page.waitForEvent('download');
   await page.locator('a[download]').click();
