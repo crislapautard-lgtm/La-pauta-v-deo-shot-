@@ -31,7 +31,7 @@ const EXPLICIT = {
 };
 
 export function inferSpanishAction(text = '', explicit = '') {
-  const cue = normalizeSpanish(explicit.replace(/^\[?\s*accion\s*:\s*/i, '').replace(/\]$/, ''));
+  const cue = normalizeSpanish(explicit).replace(/^accion\s*/, '').trim();
   if (cue && EXPLICIT[cue]) return EXPLICIT[cue];
   const value = normalizeSpanish(explicit || text);
   for (const [action, pattern] of RULES) if (pattern.test(value)) return action;
