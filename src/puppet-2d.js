@@ -127,7 +127,7 @@ function drawLimb(ctx, x1, y1, x2, y2, width, color, hand = false) {
   ctx.strokeStyle = color; ctx.lineWidth = width;
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   if (hand) {
-    ctx.fillStyle = '#d89b78';
+    ctx.fillStyle = color;
     ctx.beginPath(); ctx.arc(x2, y2, width * .31, 0, Math.PI * 2); ctx.fill();
   }
 }
