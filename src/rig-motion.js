@@ -1,0 +1,33 @@
+const WALK_ACTIONS = new Set(['walk','run','exit','farewell','recoil','turn','sit','stand','kneel','fall','getup','phone','point','greet','wave','embrace','cry','sad','angry','happy','laugh','surprise','reassure']);
+
+export function getRigMotion(state = {}, time = 0, index = 0) {
+  const action = String(state.action || 'listen').toLowerCase();
+  const emotion = String(state.emotion || '').toLowerCase();
+  const t = Number(state.time ?? time) || 0;
+  const actionTime = Math.max(0, Number(state.actionTime) || 0);
+  const talking = state.isSpeaking === true || Number(state.speechLevel) > 0.018;
+  const walking = ['walk','run','exit','farewell'].includes(action);
+  const fast = action === 'run';
+  const phase = t * (walking ? (fast ? 12 : 7.5) : talking ? 3.6 : 2.1) + index * 1.7;
+  const stride = walking ? Math.sin(phase) : 0;
+  const breath = Math.sin(t * 2.1 + index) * 3.5;
+  const talkGesture = talking ? (Math.sin(phase * 1.9 + index * 1.7) * 34 + 18) : 0;
+  const listenerGesture = Math.sin(phase + index) * 3;
+  const raised = ['greet','wave'].includes(action)
+    ? Math.sin(t * 2.2 + index) * 16
+    : talking ? talkGesture : listenerGesture;
+  const armSwing = walking ? stride * 38 : talking
+    ? Math.sin(phase * 1.7 + index * 1.3) * 38
+    : Math.sin(phase * .8 + index) * 4;
+  const travel = walking ? Math.min(0.42, actionTime * (fast ? .18 : .095)) : 0;
+  const sad = /sad|cry|triste|llor/.test(emotion) || action === 'cry';
+  const angry = /angry|anger|enoj|furia/.test(emotion) || action === 'angry';
+  const happy = /happy|joy|alegr|laugh/.test(emotion) || ['happy','laugh','greet'].includes(action);
+  const surprised = /surprise|sorpresa/.test(emotion) || action === 'surprise';
+  return {
+    action, emotion, t, phase, talking, walking, stride, breath, raised, armSwing, travel,
+    sad, angry, happy, surprised,
+    bodyBob: walking ? Math.abs(stride) * 18 : breath * .22,
+    headTilt: (sad ? -.06 : angry ? .035 : surprised ? -.025 : 0) + Math.sin(t * .8 + index) * .045,
+  };
+}
