@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { makeEnvelope, sampleEnvelope, visemeAt, shotComposition } from './acting-engine.js';
-import { createRiggedStage } from './rigged-stage.js';
+import { createPuppetStage } from './puppet-2d.js';
 import { directScene } from './scene-director.js';
 import { getMobileRuntimeProfile } from './mobile-runtime.js';
+import { drawFrutiBackdrop } from './fruti-backdrop.js';
 
 const FORMATS = { '9:16': [720, 1280], '16:9': [1280, 720] };
 const NAMES = ['RUBEN', 'LUISA', 'ALVARO', 'PLATANO'];
@@ -115,120 +116,6 @@ function imageFromFile(file) {
 }
 
 
-function drawSceneBackdrop(ctx, width, height, shotIndex, image = null) {
-  if (image) {
-    const scale = Math.max(width / image.width, height / image.height);
-    const drawWidth = image.width * scale;
-    const drawHeight = image.height * scale;
-    const cropShift = ((shotIndex % 4) - 1.5) * width * 0.035;
-    ctx.drawImage(image, (width - drawWidth) / 2 + cropShift, (height - drawHeight) / 2, drawWidth, drawHeight);
-    return;
-  }
-
-  const palettes = [
-    ['#48b9f5', '#ffe1a1', '#8bd34e', '#27843f'],
-    ['#57c9f0', '#ffd28b', '#a2dc55', '#318b43'],
-    ['#63c4ff', '#ffe7ad', '#83cf49', '#277d3b'],
-    ['#4eb8e8', '#ffd79a', '#9bd64d', '#287b3e'],
-    ['#56c8ed', '#ffe0a0', '#8fd24c', '#2c8742'],
-    ['#69c8f7', '#ffdc98', '#a1d957', '#347f3d'],
-  ];
-  const colors = palettes[Math.abs(shotIndex) % palettes.length];
-  const sky = ctx.createLinearGradient(0, 0, 0, height);
-  sky.addColorStop(0, colors[0]);
-  sky.addColorStop(0.62, colors[1]);
-  sky.addColorStop(0.63, colors[2]);
-  sky.addColorStop(1, colors[3]);
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, width, height);
-
-  const horizon = height * (0.57 + (shotIndex % 3) * 0.018);
-  ctx.fillStyle = '#b8c995';
-  ctx.beginPath();
-  ctx.moveTo(0, horizon);
-  ctx.quadraticCurveTo(width * 0.28, horizon - height * 0.07, width * 0.52, horizon + height * 0.005);
-  ctx.quadraticCurveTo(width * 0.78, horizon + height * 0.045, width, horizon - height * 0.045);
-  ctx.lineTo(width, height);
-  ctx.lineTo(0, height);
-  ctx.closePath();
-  ctx.fill();
-
-  const rowShift = ((shotIndex % 4) - 1.5) * width * 0.025;
-  for (let row = 0; row < 2; row += 1) {
-    const y = horizon - height * (0.04 + row * 0.12);
-    const count = row === 0 ? 7 : 6;
-    for (let i = 0; i < count; i += 1) {
-      const x = ((i + 0.5) / count) * width + (row ? rowShift : -rowShift);
-      const scale = row === 0 ? 0.72 : 1.08;
-      const trunkW = width * 0.012 * scale;
-      const trunkH = height * 0.10 * scale;
-      ctx.fillStyle = '#654a35';
-      ctx.fillRect(x - trunkW / 2, y, trunkW, trunkH);
-      ctx.fillStyle = row ? '#416c42' : '#5c8147';
-      ctx.beginPath();
-      ctx.arc(x, y - height * 0.025 * scale, width * 0.045 * scale, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#86a95b';
-      ctx.beginPath();
-      ctx.arc(x - width * 0.018 * scale, y - height * 0.042 * scale, width * 0.018 * scale, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  // Sol brillante, nubes suaves y frutas visibles para recuperar la identidad
-  // alegre del huerto de fruti-novela.
-  const sunX = width * (0.18 + (shotIndex % 3) * 0.25);
-  const sunY = height * 0.145;
-  const glow = ctx.createRadialGradient(sunX, sunY, width * 0.018, sunX, sunY, width * 0.15);
-  glow.addColorStop(0, 'rgba(255,250,190,.92)');
-  glow.addColorStop(1, 'rgba(255,220,110,0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(sunX - width * 0.16, sunY - width * 0.16, width * 0.32, width * 0.32);
-  ctx.fillStyle = '#fff3a6';
-  ctx.beginPath(); ctx.arc(sunX, sunY, width * 0.043, 0, Math.PI * 2); ctx.fill();
-
-  for (let cloud = 0; cloud < 3; cloud += 1) {
-    const cx = width * (0.12 + cloud * 0.36 + ((shotIndex + cloud) % 2) * 0.035);
-    const cy = height * (0.105 + (cloud % 2) * 0.09);
-    ctx.fillStyle = 'rgba(255,255,255,.72)';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, width * 0.052, height * 0.018, 0, 0, Math.PI * 2);
-    ctx.ellipse(cx - width * 0.025, cy + height * 0.002, width * 0.027, height * 0.019, 0, 0, Math.PI * 2);
-    ctx.ellipse(cx + width * 0.026, cy + height * 0.001, width * 0.03, height * 0.021, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Frutas de colores en los árboles: manzanas, naranjas y frutos tropicales.
-  const fruitColors = ['#ff4f68', '#ffb52e', '#e9438a', '#ffd83f'];
-  for (let row = 0; row < 2; row += 1) {
-    const y = horizon - height * (0.065 + row * 0.12);
-    const count = row === 0 ? 7 : 6;
-    for (let i = 0; i < count; i += 1) {
-      const x = ((i + 0.5) / count) * width + (row ? rowShift : -rowShift);
-      const r = width * (row ? 0.012 : 0.009);
-      ctx.fillStyle = fruitColors[(i + row + shotIndex) % fruitColors.length];
-      ctx.beginPath(); ctx.arc(x - r * 1.2, y, r, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fff0a8';
-      ctx.beginPath(); ctx.arc(x - r * 1.45, y - r * 0.32, r * 0.24, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-
-  // Flores grandes en primer plano para dar profundidad al huerto.
-  for (let i = 0; i < 9; i += 1) {
-    const x = width * (0.045 + i * 0.115);
-    const y = height * (0.91 + (i % 2) * 0.025);
-    const r = width * 0.012;
-    for (let petal = 0; petal < 5; petal += 1) {
-      const a = (petal / 5) * Math.PI * 2;
-      ctx.fillStyle = ['#ff79a7', '#fff0a0', '#a78bfa'][i % 3];
-      ctx.beginPath(); ctx.arc(x + Math.cos(a) * r * 0.78, y + Math.sin(a) * r * 0.78, r * 0.55, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.fillStyle = '#ffcf38';
-    ctx.beginPath(); ctx.arc(x, y, r * 0.38, 0, Math.PI * 2); ctx.fill();
-  }
-}
-
-
 export default function App() {
   const [format, setFormat] = useState('9:16');
   const [count, setCount] = useState(2);
@@ -263,14 +150,15 @@ export default function App() {
     const missingName = speakers.find((name) => !names.includes(name));
     if (missingName) { setError(`Agrega el personaje ${missingName} en la lista.`); return; }
     const missingPhoto = speakers.find((name) => !characters.find((person) => normalize(person.name.trim()) === name)?.file);
-    if (missingPhoto) { setError(`Falta la fotografía de ${missingPhoto}. Cada personaje necesita una foto para generar su cuerpo 3D automáticamente.`); return; }
+    if (missingPhoto) { setError(`Falta la fotografía de ${missingPhoto}. Cada personaje necesita una foto para preparar su personaje 2D.`); return; }
     if (!window.MediaRecorder || !canvasRef.current?.captureStream) { setError('Este navegador no permite grabar video. Prueba Chrome, Edge o Safari actualizado.'); return; }
 
     setBusy(true);
     let audioContext;
     let riggedStage;
     let stream;
-    let raf;
+    let renderTimer;
+    let originalCanvasStyle = null;
     let recorder;
     try {
       audioContext = new (window.AudioContext || window.webkitAudioContext)();
@@ -278,8 +166,8 @@ export default function App() {
       setStatus('Generando voces…');
       const puter = await getPuter();
       const shotImages = await Promise.all(shots.slice(0, count).map((file) => file ? imageFromFile(file) : Promise.resolve(null)));
-      setStatus('Preparando el escenario 3D…');
-      riggedStage = createRiggedStage({ width: dimensions[0], height: dimensions[1], pixelRatio: runtimeProfile.pixelRatio });
+      setStatus('Preparando el escenario 2D…');
+      riggedStage = createPuppetStage({ width: dimensions[0], height: dimensions[1] });
       for (const person of characters) {
         const name = normalize(person.name.trim());
         if (!name || !speakers.includes(name)) continue;
@@ -311,6 +199,14 @@ export default function App() {
       const offscreen = document.createElement('canvas');
       offscreen.width = width; offscreen.height = height;
       const stage = offscreen.getContext('2d');
+      // Los fondos no cambian dentro de una toma. Se dibujan una sola vez
+      // para que el render de cada fotograma se concentre en los personajes.
+      const backdropCanvases = shotImages.map((backgroundImage, shotIndex) => {
+        const backdrop = document.createElement('canvas');
+        backdrop.width = width; backdrop.height = height;
+        drawFrutiBackdrop(backdrop.getContext('2d'), width, height, shotIndex, backgroundImage);
+        return backdrop;
+      });
       const drawShot = (index, time) => {
         const plan = itemsByShot[index];
         const local = Math.max(0, time - plan.start);
@@ -318,7 +214,8 @@ export default function App() {
         const previous = [...plan.items].reverse().find((item) => item.end <= local);
         const activeName = current?.voice;
         const bg = shotImages[index];
-        drawSceneBackdrop(stage, width, height, index, bg);
+        stage.clearRect(0, 0, width, height);
+        stage.drawImage(backdropCanvases[index], 0, 0, width, height);
         const shotPeople = [...new Set(plan.items.map((item) => item.voice).filter(Boolean))].slice(0, 2);
         const people = activeName && !shotPeople.includes(activeName) ? [activeName, ...shotPeople].slice(0, 2) : shotPeople;
         if (riggedStage) {
@@ -368,8 +265,19 @@ export default function App() {
         }
 
       };
+      // El escenario ahora es Canvas 2D articulado: es mucho más ligero que
+      // WebGL y puede actualizarse a la misma cadencia que la captura móvil.
+      let renderCalls = 0;
       const render = (time) => {
+        renderCalls += 1;
+        window.__PAUTA_CAPTURE_DEBUG__ = {
+          renderCalls, lastTime: time,
+          canvasDisplay: getComputedStyle(canvas).display,
+          canvasRect: (() => { const rect = canvas.getBoundingClientRect(); return { width: rect.width, height: rect.height, top: rect.top, bottom: rect.bottom }; })()
+        };
         const index = Math.min(count - 1, Math.max(0, itemsByShot.findIndex((shot) => time < shot.start + shot.duration)));
+        // El fondo ya está cacheado; redibujar los personajes en cada tick
+        // mantiene vivos parpadeos, gestos y caminatas a la cadencia de salida.
         drawShot(index, time);
         ctx.clearRect(0, 0, width, height);
         ctx.drawImage(offscreen, 0, 0);
@@ -411,15 +319,28 @@ export default function App() {
             });
           });
         }
+        // Algunos navegadores omiten cuadros de canvas idénticos. Este píxel
+        // alterna dos tonos casi negros para mantener viva la pista de vídeo
+        // durante pausas de diálogo sin alterar visualmente la escena.
+        const capturePulse = Math.floor(time * runtimeProfile.frameRate) % 2 ? 2 : 3;
+        ctx.fillStyle = `rgb(${capturePulse},${capturePulse},${capturePulse})`;
+        ctx.fillRect(width - 1, height - 1, 1, 1);
       };
 
       setStatus('Preparando grabación…');
+      // El escenario 2D es ligero: usamos la captura nativa continua del
+      // navegador. Evita que requestFrame manual deje la pista de vídeo corta
+      // mientras el audio continúa hasta el final del guion.
+      // Durante la grabación fijamos la previsualización dentro del viewport.
+      // Algunos móviles suspenden la captura de canvas cuando queda fuera de
+      // pantalla, aunque la pestaña siga activa.
+      originalCanvasStyle = canvas.getAttribute('style');
+      canvas.style.cssText += ';position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100vw,380px);height:auto;max-width:100vw;max-height:100vh;z-index:9999;background:#000;';
       const canvasStream = canvas.captureStream(runtimeProfile.frameRate);
       const destination = audioContext.createMediaStreamDestination();
       stream = new MediaStream([...canvasStream.getVideoTracks(), ...destination.stream.getAudioTracks()]);
       const options = [
-        ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'mp4'], ['video/mp4', 'mp4'],
-        ['video/webm;codecs=vp9,opus', 'webm'], ['video/webm;codecs=vp8,opus', 'webm'], ['video/webm', 'webm'],
+        ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'mp4'], ['video/webm;codecs=vp9,opus', 'webm'], ['video/webm;codecs=vp8,opus', 'webm'], ['video/webm', 'webm'],
       ].find(([type]) => MediaRecorder.isTypeSupported(type));
       if (!options) throw new Error('Este navegador no ofrece un formato de video compatible. Prueba Chrome o Safari actualizado.');
       const [mime, ext] = options; setExtension(ext);
@@ -434,24 +355,33 @@ export default function App() {
         source.connect(destination); source.start(audioStart + shot.start + item.start);
       }));
       setStatus('Grabando escenas, voces y actuación sincronizadas… Mantén esta pestaña abierta.');
+      const recordingStartedAt = performance.now();
       await new Promise((resolve) => {
         const tick = () => {
-          const time = audioContext.currentTime - audioStart;
+          // Un temporizador a la cadencia de salida evita que requestAnimationFrame
+          // baje a 1–3 FPS cuando el navegador limita la pestaña o el móvil.
+          const time = (performance.now() - recordingStartedAt) / 1000;
           render(Math.min(total - 0.001, Math.max(0, time)));
-          if (time >= total) resolve();
-          else raf = requestAnimationFrame(tick);
+          if (time >= total) {
+            if (renderTimer) window.clearInterval(renderTimer);
+            renderTimer = null;
+            resolve();
+          }
         };
         tick();
+        renderTimer = window.setInterval(tick, 1000 / runtimeProfile.frameRate);
       });
       if (recorder.state === 'recording') recorder.stop();
       await done;
       stream.getTracks().forEach((track) => track.stop());
       await audioContext.close();
+      if (originalCanvasStyle === null) canvas.removeAttribute('style'); else canvas.setAttribute('style', originalCanvasStyle);
+      window.__PAUTA_CAPTURE_DEBUG__ = { ...(window.__PAUTA_CAPTURE_DEBUG__ || {}), renderCalls, finished: true, videoTrackState: canvasStream.getVideoTracks()[0]?.readyState };
       setVideo(URL.createObjectURL(new Blob(chunks, { type: mime })));
       setStatus(`Video listo · ${count} tomas · ${Math.round(total)} s · ${ext.toUpperCase()}.`);
     } catch (caught) {
       console.error(caught);
-      if (raf) cancelAnimationFrame(raf);
+      if (renderTimer) window.clearInterval(renderTimer);
       if (recorder?.state === 'recording') recorder.stop();
       stream?.getTracks().forEach((track) => track.stop());
       if (audioContext && audioContext.state !== 'closed') await audioContext.close();
@@ -463,13 +393,13 @@ export default function App() {
   const button = { background: 'linear-gradient(135deg,#ffdf75,#ff9b69)', color: '#21131a', border: 0, borderRadius: 999, padding: '12px 18px', fontWeight: 800, cursor: 'pointer' };
   return <main style={{ maxWidth: 820, margin: '0 auto', padding: 22, color: '#fff', minHeight: '100vh', background: 'radial-gradient(ellipse at 12% 0%,rgba(130,62,125,.28),transparent 38%),#111018', fontFamily: 'system-ui,sans-serif' }}>
     <h1>La Pauta VideoShot</h1>
-    <p style={{ color: '#b9b6c4' }}>Sube las fotos, escribe los diálogos y crea una historia 3D con voz, movimientos y subtítulos karaoke.</p>
+    <p style={{ color: '#b9b6c4' }}>Sube las fotos, escribe los diálogos y crea una historia animada 2D con voz, movimientos y subtítulos karaoke.</p>
     <section style={panel}><b>Formato y tomas</b><p style={{ color: '#ffcf82', fontSize: 12, lineHeight: 1.5 }}>Perfil del dispositivo: {runtimeProfile.label}. {runtimeProfile.description} Resolución de salida: {dimensions[0]} × {dimensions[1]} · {runtimeProfile.frameRate} FPS.</p><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>{Object.keys(FORMATS).map((key) => <button key={key} style={{ ...button, background: format === key ? '#ffd45c' : '#33313d', color: format === key ? '#111' : '#fff' }} onClick={() => { setFormat(key); setVideo(''); }}>{key} {key === '9:16' ? 'vertical' : 'horizontal'}</button>)}{[2, 3, 6].map((number) => <button key={number} style={{ ...button, background: count === number ? '#ffd45c' : '#33313d', color: count === number ? '#111' : '#fff' }} onClick={() => { setCount(number); setShots((old) => Array.from({ length: number }, (_, i) => old[i] || null)); setVideo(''); }}>{number} tomas</button>)}</div></section>
-    <section style={panel}><b>Personajes</b><p style={{ color: '#ffcf82', fontSize: 13 }}>Cada fotografía sirve de referencia para crear automáticamente un personaje 3D articulado y ligero. No necesitas subir modelos 3D ni enviar tu foto a un servidor.</p><p style={{ color: '#b9b6c4' }}>Sube una foto por personaje. La página construye el cuerpo 3D con piezas articuladas y toma de la foto una guía de colores. No descarga modelos de IA de cientos de MB ni necesita WebGPU; está pensado para consumir mucha menos memoria en celulares.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 }}>{characters.map((person, index) => <div key={index} style={{ padding: 12, background: '#211f2c', borderRadius: 14 }}><input value={person.name} disabled={busy} onChange={(event) => updateCharacter(index, { name: event.target.value })} placeholder="Nombre" style={{ width: '100%', boxSizing: 'border-box', padding: 9, background: '#111014', color: '#fff', border: '1px solid #494555', borderRadius: 8 }} /><button type="button" disabled={busy} onClick={() => setCharacters((old) => old.filter((_, i) => i !== index))} style={{ display: 'block', marginTop: 7, padding: '6px 9px', borderRadius: 7, border: '1px solid #69404a', background: '#2b1d25', color: '#ffb0bd', fontSize: 11 }}>Quitar personaje</button><label style={{ display: 'block', marginTop: 10, padding: 10, background: '#393247', borderRadius: 8, cursor: 'pointer' }}>📷 Elegir fotografía<input type="file" accept="image/*" disabled={busy} onChange={(event) => updateCharacter(index, { file: event.target.files?.[0] || null })} style={{ display: 'block', width: '100%', marginTop: 8 }} /></label>{person.file && <div style={{ color: '#83d67a', fontSize: 12, marginTop: 6 }}>Foto: {person.file.name}</div>}</div>)}</div><button style={{ ...button, marginTop: 12 }} disabled={busy} onClick={() => setCharacters((old) => [...old, { name: '', file: null }])}>+ Agregar personaje</button></section>
-    <section style={{ ...panel, borderColor: 'rgba(255,207,130,.42)' }}><b>Generación 3D ligera desde una fotografía</b><p style={{ color: '#ffcf82', lineHeight: 1.55 }}>La página construye un personaje tridimensional articulado con geometría procedural ligera. La foto sirve como referencia de colores para piel, cabello y ropa. No se descargan redes neuronales grandes, no se usa WebGPU y la fotografía permanece en tu dispositivo.</p><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Importante: este modo genera un personaje 3D estilizado, no reconstruye exactamente la cara ni el cuerpo de la foto. Está diseñado para funcionar en más celulares y equipos modestos, aunque el rendimiento depende del navegador y del dispositivo.</p></section>
-    <section style={panel}><b>Fotos de toma (opcionales)</b><p style={{ color: '#b9b6c4' }}>Si no cargas una imagen de escena, el motor crea un fondo nítido y cambia la composición del escenario entre tomas. La fotografía del personaje nunca se usa como fondo ni se pega detrás del cuerpo 3D.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 10 }}>{Array.from({ length: count }, (_, index) => <label key={index} style={{ padding: 10, background: '#211f2c', borderRadius: 12 }}>Toma {index + 1}<input type="file" accept="image/*" disabled={busy} onChange={(event) => setShots((old) => old.map((file, i) => i === index ? event.target.files?.[0] || null : file))} style={{ display: 'block', width: '100%', marginTop: 8 }} /></label>)}</div></section>
+    <section style={panel}><b>Personajes</b><p style={{ color: '#ffcf82', fontSize: 13 }}>Cada fotografía sirve de referencia para preparar un personaje ilustrado 2D con movimientos y articulaciones. La foto se procesa localmente en tu navegador.</p><p style={{ color: '#b9b6c4' }}>Sube una foto por personaje. La página crea el cuerpo ilustrado con brazos y piernas articulados. La fotografía se usa como referencia visual del rostro; no se envía a un servidor de generación.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 }}>{characters.map((person, index) => <div key={index} style={{ padding: 12, background: '#211f2c', borderRadius: 14 }}><input value={person.name} disabled={busy} onChange={(event) => updateCharacter(index, { name: event.target.value })} placeholder="Nombre" style={{ width: '100%', boxSizing: 'border-box', padding: 9, background: '#111014', color: '#fff', border: '1px solid #494555', borderRadius: 8 }} /><button type="button" disabled={busy} onClick={() => setCharacters((old) => old.filter((_, i) => i !== index))} style={{ display: 'block', marginTop: 7, padding: '6px 9px', borderRadius: 7, border: '1px solid #69404a', background: '#2b1d25', color: '#ffb0bd', fontSize: 11 }}>Quitar personaje</button><label style={{ display: 'block', marginTop: 10, padding: 10, background: '#393247', borderRadius: 8, cursor: 'pointer' }}>📷 Elegir fotografía<input type="file" accept="image/*" disabled={busy} onChange={(event) => updateCharacter(index, { file: event.target.files?.[0] || null })} style={{ display: 'block', width: '100%', marginTop: 8 }} /></label>{person.file && <div style={{ color: '#83d67a', fontSize: 12, marginTop: 6 }}>Foto: {person.file.name}</div>}</div>)}</div><button style={{ ...button, marginTop: 12 }} disabled={busy} onClick={() => setCharacters((old) => [...old, { name: '', file: null }])}>+ Agregar personaje</button></section>
+    <section style={{ ...panel, borderColor: 'rgba(255,207,130,.42)' }}><b>Personajes 2D articulados desde una fotografía</b><p style={{ color: '#ffcf82', lineHeight: 1.55 }}>La página dibuja un personaje 2D articulado y ligero. La fotografía se integra como referencia visual del rostro y el resto del cuerpo se ilustra con piezas animables. Todo el procesamiento visual se ejecuta localmente.</p><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Importante: el resultado es una ilustración 2D estilizada, no una reconstrucción exacta del cuerpo de la fotografía. El diseño prioriza el rendimiento en celulares modestos.</p></section>
+    <section style={panel}><b>Fotos de toma (opcionales)</b><p style={{ color: '#b9b6c4' }}>Si no cargas una imagen de escena, el motor crea un fondo nítido y cambia la composición del escenario entre tomas. La fotografía del personaje no se usa como fondo; se adapta al área de la cabeza del personaje ilustrado.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 10 }}>{Array.from({ length: count }, (_, index) => <label key={index} style={{ padding: 10, background: '#211f2c', borderRadius: 12 }}>Toma {index + 1}<input type="file" accept="image/*" disabled={busy} onChange={(event) => setShots((old) => old.map((file, i) => i === index ? event.target.files?.[0] || null : file))} style={{ display: 'block', width: '100%', marginTop: 8 }} /></label>)}</div></section>
     <section style={panel}><b>Guion</b><p style={{ color: '#b9b6c4' }}>Usa TOMA 1, TOMA 2… y escribe PERSONAJE: diálogo. Los nombres se crean aquí y deben coincidir con los de las tarjetas.</p><textarea value={script} disabled={busy} onChange={(event) => { setScript(event.target.value); setVideo(''); const found = [...new Set([...event.target.value.matchAll(/^\s*([\p{L}][\p{L}0-9 _-]{0,29})\s*:/gimu)].map((match) => normalize(match[1].trim())))]; setCharacters((old) => { const known = new Set(old.map((item) => normalize(item.name.trim()))); return [...old, ...found.filter((name) => !known.has(name)).map((name) => ({ name, file: null }))]; }); }} rows={9} style={{ width: '100%', boxSizing: 'border-box', padding: 14, color: '#fff', background: '#111014', border: '1px solid #33313d', borderRadius: 12, font: '15px system-ui' }} /><div style={{ color: parsed.error ? '#ff6f9c' : '#83d67a', marginTop: 8 }}>{parsed.error || `${parsed.shots.reduce((sum, shot) => sum + shot.length, 0)} líneas · ${speakers.join(', ')}`}</div></section>
-    <section style={panel}><b>Motor de vídeo</b><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Los personajes 3D ligeros reciben movimientos de caminar, correr, hablar, saludar, señalar, girar, sorprenderse, llorar, reír y mostrar alegría. Caminar y correr desplazan al personaje por el escenario; el director cambia encuadre y reacción según cada toma. La boca responde a la voz, pero no es sincronización fonética exacta.</p><p style={{ color: '#ffcf82' }}>Aviso: la síntesis de voz actual sigue usando Puter.js y requiere conexión a internet. La reconstrucción 3D y el rigging se ejecutan localmente en el navegador.</p></section>
+    <section style={panel}><b>Motor de vídeo</b><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Los personajes 2D articulados reciben movimientos de caminar, hablar, saludar, señalar, girar y reaccionar. El director cambia el gesto, la posición y la actuación según cada toma. La boca se anima durante el diálogo, aunque no es sincronización fonética exacta.</p><p style={{ color: '#ffcf82' }}>Aviso: la síntesis de voz actual sigue usando Puter.js y requiere conexión a internet. La ilustración y la animación 2D se ejecutan localmente en el navegador.</p></section>
     <button onClick={generate} disabled={busy} style={{ ...button, width: '100%', fontSize: 16, opacity: busy ? .65 : 1 }}>{busy ? 'Generando…' : 'Generar video'}</button>
     {status && <p style={{ color: '#83d67a' }}>{status}</p>}{error && <p style={{ color: '#ff6f9c' }}>{error}</p>}
     <canvas ref={canvasRef} width={dimensions[0]} height={dimensions[1]} style={{ width: '100%', maxWidth: format === '9:16' ? 380 : '100%', aspectRatio: `${dimensions[0]}/${dimensions[1]}`, display: busy ? 'block' : 'none', margin: '16px auto', background: '#000' }} />

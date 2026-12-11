@@ -209,9 +209,20 @@ export function createRiggedStage({ width, height, pixelRatio = 1, maxModelBytes
       const sceneTime = activeTimes.length ? Math.max(...activeTimes) : 0;
       const speakers = Object.values(states).filter((state) => Number(state?.speechLevel) > 0.035);
       const focus = speakers.sort((a, b) => (Number(b.speechLevel) || 0) - (Number(a.speechLevel) || 0))[0];
-      const targetX = focus && Number.isFinite(focus.x) ? focus.x * 0.42 : 0;
+      const visibleXs = Object.values(states)
+        .map((state) => state?.x)
+        .filter((value) => Number.isFinite(value));
+      const leftmostActor = visibleXs.length ? Math.min(...visibleXs) : 0;
+      const rightmostActor = visibleXs.length ? Math.max(...visibleXs) : 0;
+      const actorSpread = rightmostActor - leftmostActor;
+      // En planos de dos personajes, centrar el conjunto evita que la cámara
+      // siga solo al hablante y recorte al interlocutor del borde opuesto.
+      const targetX = visibleXs.length > 1
+        ? (leftmostActor + rightmostActor) / 2
+        : focus && Number.isFinite(focus.x) ? focus.x * 0.42 : 0;
       const firstState = Object.values(states)[0] || {};
-      const targetDistance = Number.isFinite(firstState.cameraDistance) ? firstState.cameraDistance : 9.15;
+      const requestedDistance = Number.isFinite(firstState.cameraDistance) ? firstState.cameraDistance : 9.15;
+      const targetDistance = Math.max(requestedDistance, visibleXs.length > 1 ? 8.3 + actorSpread * 1.05 : requestedDistance);
       const targetAngle = Number.isFinite(firstState.cameraAngle) ? firstState.cameraAngle : 0;
       const targetHeight = Number.isFinite(firstState.cameraHeight) ? firstState.cameraHeight : 2.12;
       const targetY = Number.isFinite(firstState.cameraTargetY) ? firstState.cameraTargetY : 1.02;

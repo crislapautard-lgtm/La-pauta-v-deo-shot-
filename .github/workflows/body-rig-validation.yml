@@ -1,9 +1,11 @@
-name: 3D character validation
+name: 2D articulated character validation
 
 on:
   push:
     branches:
       - main
+      - fix/escenario-fruti-novela
+      - feature/2d-articulated-puppets
   pull_request:
     branches:
       - main
@@ -25,14 +27,38 @@ jobs:
           node-version: 20
           cache: ''
 
-      - name: Install dependencies
-        run: npm install
+      - name: Generate lockfile and install dependencies
+        run: |
+          npm install --package-lock-only --ignore-scripts
+          npm ci
 
       - name: Run unit tests
         run: npm test
 
       - name: Build application
         run: npm run build
+      - name: Install Chromium for visual validation
+        run: npx playwright install --with-deps chromium
+
+      - name: Install ffmpeg for recording inspection
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Run visual and MediaRecorder tests
+        run: npm run test:visual
+
+      - name: Run production app end-to-end test
+        run: npx playwright test
+
+      - name: Upload visual frames, recording and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fase-1c-e2e-and-visual-proof
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Upload test build
         uses: actions/upload-artifact@v4

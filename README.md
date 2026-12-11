@@ -1,21 +1,26 @@
-# Pauta Video Shot
+# La Pauta VideoShot
 
-Aplicación web en español para crear vídeos con personajes 3D estilizados generados desde fotografías y un guion.
+Aplicación web en español para crear vídeos verticales u horizontales con personajes ilustrados 2D articulados, fotografías de referencia, guion por TOMAS, voces y subtítulos karaoke.
 
-## Generación de personajes 3D ligeros
+## Personajes 2D articulados
 
-La página recibe una fotografía por personaje y crea un humanoide 3D articulado mediante geometría procedural de Three.js. La imagen sirve como referencia cromática para adaptar piel, cabello y ropa. No se exige cargar archivos GLB, no se descargan modelos neuronales de cientos de MB y no se requiere WebGPU.
+La página prepara cada personaje en un escenario Canvas 2D ligero. La fotografía se procesa localmente y se usa como referencia visual para el rostro y el color de la ropa; el cuerpo ilustrado se dibuja por piezas para poder animar brazos, piernas, cabeza y torso. No se suben las fotografías a un servicio de generación y no se necesitan modelos GLB, WebGPU ni una GPU dedicada.
 
-Este enfoque reduce considerablemente el consumo de memoria y permite usar el generador en una gama más amplia de teléfonos y computadoras. El personaje resultante es un avatar 3D estilizado: no es una reconstrucción exacta de la identidad, el rostro ni la anatomía de la fotografía. La foto no se envía a un servidor de generación.
+**Importante:** no es una reconstrucción automática perfecta de la fotografía ni una animación de cada píxel original. El resultado es un personaje 2D estilizado con la foto integrada en el área de la cabeza y un cuerpo ilustrado articulado. Se recomienda un retrato claro, frontal y bien iluminado para que el rostro se integre mejor.
 
-- Se recomienda una fotografía clara y de cuerpo completo.
-- Las imágenes de personaje tienen un límite de 15 MB.
-- Los movimientos se calculan con articulaciones procedurales: caminar, correr, hablar, saludar, señalar, girar, llorar, reír, sentarse, arrodillarse, caer y levantarse.
-- El rendimiento final depende del navegador, WebGL y la memoria disponible; ningún sitio puede garantizar funcionamiento en absolutamente todos los dispositivos.
-- La voz web todavía utiliza Puter.js y necesita conexión a internet.
-- El vídeo se graba con las capacidades de MediaRecorder del navegador; el formato disponible depende del dispositivo.
+- Gestos: hablar, saludar, señalar, usar el teléfono, consolar y abrazar.
+- Movimiento: caminar, correr y salir de la escena; el director ajusta la actuación según el diálogo y la acción indicada.
+- Expresiones: neutral, alegría, tristeza, llanto, enojo y sorpresa, con parpadeo, boca animada y respiración.
+- Escenarios y subtítulos se componen en Canvas 2D; la captura se adapta a la cadencia del perfil móvil.
+- Los perfiles de bajo consumo reducen resolución y FPS. El rendimiento depende del navegador y la memoria disponible; no se puede garantizar compatibilidad absoluta con todos los dispositivos.
+- La voz web utiliza Puter.js y necesita conexión a internet. La prueba automatizada simula el servicio de voz, por lo que no demuestra la disponibilidad de Puter en todos los teléfonos.
+- El contenedor y los códecs de vídeo disponibles dependen del navegador. La aplicación utiliza MediaRecorder; en navegadores Android puede ofrecer WebM en vez de MP4.
 
-## Generar voces y video con audio desde consola
+## Guion
+
+Usa encabezados `TOMA 1`, `TOMA 2`, etc., y líneas con el formato `PERSONAJE: diálogo`. Puedes añadir una acción explícita al final, por ejemplo `[ACCIÓN: CAMINAR]`, `[ACCIÓN: LLORAR]` o `[ACCIÓN: SALIR]`. Los nombres del guion deben coincidir con los personajes añadidos en la página.
+
+## Generar voces y vídeo con audio desde consola
 
 El generador local `voice:generate` acepta las etiquetas `RUBEN:`, `LUISA:`, `ALVARO:` y `PLATANO:`. Consulta [VOCES_SIN_API.md](VOCES_SIN_API.md) para instalar eSpeak/FFmpeg y generar voces desde consola.
 
@@ -23,4 +28,13 @@ El generador local `voice:generate` acepta las etiquetas `RUBEN:`, `LUISA:`, `AL
 npm run voice:generate -- guion.txt --salida voz.mp3 --video video.mp4
 ```
 
-La validación de GitHub Actions comprueba dependencias, pruebas unitarias y compilación. No sustituye una prueba de grabación real en cada modelo de teléfono.
+## Validación
+
+```bash
+npm test
+npm run build
+npm run test:visual
+npm run test:e2e
+```
+
+GitHub Actions valida el build, el render 2D, la captura de vídeo y la presencia de audio. Las pruebas de voz automatizadas usan un WAV sintético; no sustituyen una prueba con Puter.js real en cada dispositivo.
