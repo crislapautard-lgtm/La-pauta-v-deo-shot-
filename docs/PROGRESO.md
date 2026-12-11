@@ -107,10 +107,11 @@ Completar render WebGL real en Chromium, comprobar píxeles y grabar/inspecciona
 - Estado: corrección subida a la rama; pendiente de nueva ejecución E2E. No se declara aprobada la Fase 1c hasta que ffprobe confirme duración de vídeo/audio dentro de 0,6 s y se revisen los seis fotogramas exportados.
 
 
-## Corrección de captura desacoplada — 2026-12-10
+## Corrección de timestamps de exportación — 2026-12-11
 
-- Se corrigieron las dos expectativas obsoletas de `src/mobile-runtime.test.js`: el perfil de salida ahora declara 24 FPS tanto en móvil como en escritorio.
-- `src/App.jsx` intenta usar `canvas.captureStream(0)` y `CanvasCaptureMediaStreamTrack.requestFrame()` con un temporizador de 24 FPS. Cuando el navegador no ofrece `requestFrame()`, usa `captureStream(24)` como alternativa.
-- La captura manual solicita el último cuadro disponible a intervalos regulares; si el render 3D se retrasa, puede repetir el cuadro anterior. Esto apunta a conservar la cadencia temporal del archivo sin exigir 24 renders 3D completos por segundo.
-- El temporizador se detiene al finalizar la grabación y también ante errores.
-- **No verificado todavía:** no se ha ejecutado una nueva prueba E2E con estos commits. El intento anterior de Actions falló antes del build por las dos expectativas antiguas (38/40 pruebas pasaron). No declarar resuelta la sincronización ni aprobada la Fase 1c hasta comprobar con ffprobe la duración de vídeo/audio y revisar fotogramas reales.
+- El run de Actions `48686340317` confirmó que `npm test`, `npm run build` y la prueba WebGL/MediaRecorder aislada pasan, pero la prueba E2E de la aplicación completa falla: la pista de vídeo mide **4,126 s** frente a una escena esperada de más de **10,5 s**.
+- La causa inmediata está en la captura manual `captureStream(0) + requestFrame()`: el navegador asigna timestamps según la cadencia declarada de 24 FPS, aunque el hilo principal solo alcanza a solicitar muchos menos cuadros. El resultado comprime el tiempo del vídeo.
+- Se eliminó la captura manual y se volvió a `canvas.captureStream(frameRate)`, dejando que el navegador genere los timestamps de captura.
+- Se ajustó la frecuencia máxima a **6 FPS en móviles restringidos** y **8 FPS en escritorio**. Es una solución de compatibilidad y sincronización; no equivale a 24 FPS fluidos.
+- Las pruebas unitarias ahora verifican ambos perfiles.
+- **Pendiente:** ejecutar Actions con este cambio y exigir que ffprobe confirme que vídeo, audio y contenedor duren dentro de 0,6 s del tiempo calculado del guion. No declarar aprobada la Fase 1c hasta que pase esa prueba y se revisen los seis fotogramas exportados.
