@@ -1,10 +1,11 @@
-name: 3D character validation
+name: 2D articulated character validation
 
 on:
   push:
     branches:
       - main
       - fix/escenario-fruti-novela
+      - feature/2d-articulated-puppets
   pull_request:
     branches:
       - main
@@ -44,7 +45,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg
 
-      - name: Run real WebGL and MediaRecorder test
+      - name: Run visual and MediaRecorder tests
         run: npm run test:visual
 
       - name: Run production app end-to-end test
