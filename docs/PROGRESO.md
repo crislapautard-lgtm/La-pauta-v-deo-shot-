@@ -115,3 +115,12 @@ Completar render WebGL real en Chromium, comprobar píxeles y grabar/inspecciona
 - Se ajustó la frecuencia máxima a **6 FPS en móviles restringidos** y **8 FPS en escritorio**. Es una solución de compatibilidad y sincronización; no equivale a 24 FPS fluidos.
 - Las pruebas unitarias ahora verifican ambos perfiles.
 - **Pendiente:** ejecutar Actions con este cambio y exigir que ffprobe confirme que vídeo, audio y contenedor duren dentro de 0,6 s del tiempo calculado del guion. No declarar aprobada la Fase 1c hasta que pase esa prueba y se revisen los seis fotogramas exportados.
+
+
+## Segundo ajuste de timestamps — 2026-12-11
+
+- El run `48689939777` volvió a fallar en la exportación integral: build, pruebas unitarias y WebGL aislado pasaron, pero la pista de vídeo quedó en **2,84 s** para una escena superior a **10,5 s**.
+- El flujo de captura automática por FPS fijo no resolvió el problema en el render WebGL lento.
+- Nuevo cambio en `src/App.jsx`: usar `canvas.captureStream(0)` y solicitar exactamente un fotograma después de cada render completado mediante `CanvasCaptureMediaStreamTrack.requestFrame()`. Esto evita solicitar cuadros en ráfagas por temporizadores y busca conservar el tiempo real entre renders.
+- Si el navegador no soporta `requestFrame()`, se mantiene la captura automática como compatibilidad.
+- **Pendiente de validación:** Actions debe confirmar duración de vídeo/audio dentro de 0,6 s y generar los seis fotogramas de inspección. No declarar lista la exportación hasta ese resultado.
