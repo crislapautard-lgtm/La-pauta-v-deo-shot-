@@ -93,53 +93,38 @@ async function getPuter() {
   return puterPromise;
 }
 
-async function getVoice(puter, context, name, text) {
-  const failures = [];
-  for (const voice of VOICES[name] || VOICES.LUISA) {
-    let audio;
-    try {
-      audio = await puter.ai.txt2speech(text, voice);
-    } catch (error) {
-      failures.push(`${voice.voice}: Puter no pudo sintetizar la voz (${error?.message || 'error de conexión'}).`);
-      continue;
-    }
-
-    const source = audio?.src || audio?.currentSrc;
-    if (!source) {
-      failures.push(`${voice.voice}: Puter devolvió el audio sin una dirección válida.`);
-      continue;
-    }
-
-    let response;
-    try {
-      response = await fetch(source);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    } catch (browserError) {
-      // Los audios alojados fuera del sitio pueden bloquear fetch por CORS.
-      // Puter.net.fetch obtiene el mismo recurso sin esa restricción.
-      if (/^https?:\/\//i.test(source) && typeof puter.net?.fetch === 'function') {
-        try {
-          response = await puter.net.fetch(source);
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        } catch (puterError) {
-          failures.push(`${voice.voice}: la voz se generó, pero no se pudo descargar el audio (navegador: ${browserError?.message || 'fallo de red'}; Puter: ${puterError?.message || 'fallo de red'}).`);
-          continue;
-        }
-      } else {
-        failures.push(`${voice.voice}: la voz se generó, pero el navegador no pudo leer el audio (${browserError?.message || 'fallo de red'}).`);
-        continue;
+async function getVoice(puter, context, voice, text) {
+  let audio;
+  try {
+    audio = await puter.ai.txt2speech(text, voice);
+  } catch (error) {
+    throw new Error(`No se pudo generar la voz asignada (${voice.label || voice.voice}): ${error?.message || 'error de conexión'}.`);
+  }
+  const source = audio?.src || audio?.currentSrc;
+  if (!source) throw new Error(`La voz ${voice.label || voice.voice} no devolvió un audio válido.`);
+  let response;
+  try {
+    response = await fetch(source);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  } catch (browserError) {
+    if (/^https?:\/\//i.test(source) && typeof puter.net?.fetch === 'function') {
+      try {
+        response = await puter.net.fetch(source);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      } catch (puterError) {
+        throw new Error(`La voz ${voice.label || voice.voice} se generó, pero no se pudo descargar (navegador: ${browserError?.message || 'fallo de red'}; Puter: ${puterError?.message || 'fallo de red'}).`);
       }
-    }
-
-    try {
-      const data = await response.arrayBuffer();
-      if (!data.byteLength) throw new Error('el archivo de audio llegó vacío');
-      return await context.decodeAudioData(data);
-    } catch (error) {
-      failures.push(`${voice.voice}: el audio descargado no se pudo decodificar (${error?.message || 'formato no válido'}).`);
+    } else {
+      throw new Error(`La voz ${voice.label || voice.voice} se generó, pero el navegador no pudo leer el audio (${browserError?.message || 'fallo de red'}).`);
     }
   }
-  throw new Error(failures.join(' ') || 'No se pudo generar la voz. Comprueba tu conexión e inténtalo de nuevo.');
+  const data = await response.arrayBuffer();
+  if (!data.byteLength) throw new Error(`El audio de ${voice.label || voice.voice} llegó vacío.`);
+  try {
+    return await context.decodeAudioData(data);
+  } catch (error) {
+    throw new Error(`El audio de ${voice.label || voice.voice} no se pudo decodificar: ${error?.message || 'formato no válido'}.`);
+  }
 }
 
 function imageFromFile(file) {
@@ -217,7 +202,8 @@ export default function App() {
         for (const line of parsed.shots[index]) {
           for (const text of splitText(line.text)) {
             setStatus(`Generando voz de ${line.voice} (${assignedVoice(line.voice, characters, voiceAssignments).label})…`);
-            const voiceConfig = assignedVoice(line.voice, characters, voiceAssignments);\n            const buffer = await getVoice(puter, audioContext, voiceConfig, text);
+            const voiceConfig = assignedVoice(line.voice, characters, voiceAssignments);
+            const buffer = await getVoice(puter, audioContext, voiceConfig, text);
             const rate = 1;
             const item = { ...line, text, buffer, rate, env: makeEnvelope(buffer), start: cursor, end: cursor + buffer.duration / rate };
             items.push(item);
