@@ -144,8 +144,12 @@ function drawActor(ctx, actor, state, time, index) {
   // El diálogo necesita gestos legibles incluso en el perfil móvil de 480 px.
   // Alternamos el balanceo y la elevación de brazos para que cada frase tenga
   // movimiento visible, sin convertir al personaje en una pose exagerada.
-  const armSwing = walk ? stride * 24 * scale : talking ? Math.sin(phase * 1.15 + index) * 22 * scale : 0;
-  const raised = wave ? Math.sin(t * 2.2 + index) * 8 * scale : talking ? (Math.sin(phase * 1.35 + index * 1.7) * 21 + 8) * scale : 0;
+  const armSwing = walk
+    ? stride * 34 * scale
+    : talking ? Math.sin(phase * 1.15 + index) * 36 * scale : 0;
+  const raised = wave
+    ? Math.sin(t * 2.2 + index) * 14 * scale
+    : talking ? (Math.sin(phase * 1.35 + index * 1.7) * 31 + 13) * scale : 0;
   const leftHand = action === 'embrace' ? [-118, -245] : [-77 - armSwing, -125];
   const rightHand = action === 'point' ? [132, -205] : action === 'phone' ? [58, -285] : action === 'embrace' ? [118, -245] : [wave ? 96 : 78, -128 - raised];
   drawLimb(ctx, -48 * scale, -265 * scale, -83 * scale - armSwing, -190 * scale, 25 * scale, shirt, true);
