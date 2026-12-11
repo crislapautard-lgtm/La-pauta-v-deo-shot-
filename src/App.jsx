@@ -37,6 +37,7 @@ function parseScript(text) {
     const line = raw.match(/^\[?\s*([\p{L}][\p{L}0-9 _-]{0,29})\s*\]?\s*:\s*(.+)$/iu);
     if (!line) return { shots, error: `Formato incorrecto: “${raw}”. Usa PERSONAJE: diálogo.` };
     if (/^(NARRADOR|NARRACION|VOZ EN OFF)$/i.test(normalize(line[1].trim()))) return { shots, error: 'No uses NARRADOR ni VOZ EN OFF. Escribe cada frase con el nombre del personaje que la dice.' };
+    const rawText = line[2].trim();
     const cue = rawText.match(/\[\s*(?:ACCI[ÓO]N\s*:\s*)?([^\]]+)\s*\]\s*$/i);
     const dialogue = cue ? rawText.slice(0, cue.index).trim() : rawText;
     if (!dialogue) return { shots, error: `Falta el diálogo de ${line[1]}.` };
