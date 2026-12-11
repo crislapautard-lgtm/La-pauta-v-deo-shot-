@@ -6,12 +6,22 @@ import { getMobileRuntimeProfile } from './mobile-runtime.js';
 import { drawFrutiBackdrop } from './fruti-backdrop.js';
 
 const FORMATS = { '9:16': [720, 1280], '16:9': [1280, 720] };
-const VOICES = {
-  RUBEN: [{ voice: 'Pedro', engine: 'neural', language: 'es-US' }, { voice: 'Miguel', engine: 'standard', language: 'es-US' }],
-  LUISA: [{ voice: 'Lupe', engine: 'neural', language: 'es-US' }, { voice: 'Penelope', engine: 'standard', language: 'es-US' }],
-  ALVARO: [{ voice: 'Sergio', engine: 'neural', language: 'es-ES' }, { voice: 'Enrique', engine: 'standard', language: 'es-ES' }],
-  PLATANO: [{ voice: 'Andres', engine: 'neural', language: 'es-MX' }, { voice: 'Miguel', engine: 'standard', language: 'es-US' }],
-};
+const VOICE_PRESETS = [
+  { id: 'Pedro', voice: 'Pedro', engine: 'neural', language: 'es-US', label: 'Pedro · Español latino' },
+  { id: 'Lupe', voice: 'Lupe', engine: 'neural', language: 'es-US', label: 'Lupe · Español latino' },
+  { id: 'Sergio', voice: 'Sergio', engine: 'neural', language: 'es-ES', label: 'Sergio · Español España' },
+  { id: 'Andres', voice: 'Andres', engine: 'neural', language: 'es-MX', label: 'Andrés · Español México' },
+  { id: 'Penelope', voice: 'Penelope', engine: 'standard', language: 'es-US', label: 'Penélope · Español latino' },
+  { id: 'Miguel', voice: 'Miguel', engine: 'standard', language: 'es-US', label: 'Miguel · Español latino' },
+  { id: 'Enrique', voice: 'Enrique', engine: 'standard', language: 'es-ES', label: 'Enrique · Español España' },
+];
+const DEFAULT_VOICES = ['Pedro', 'Lupe', 'Sergio', 'Penelope', 'Andres', 'Miguel'];
+function assignedVoice(name, characters, assignments) {
+  const selected = assignments[name];
+  if (selected) return VOICE_PRESETS.find((voice) => voice.id === selected) || VOICE_PRESETS[0];
+  const index = Math.max(0, characters.findIndex((person) => normalize(person.name.trim()) === name));
+  return VOICE_PRESETS.find((voice) => voice.id === (DEFAULT_VOICES[index % DEFAULT_VOICES.length])) || VOICE_PRESETS[0];
+}
 const COLORS = ['#ff9a42', '#ff6f9c', '#83d67a', '#ffd45c', '#78c8ff', '#c69bff'];
 const normalize = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
 const detectSpeakerNames = (script) => [...new Set([...script.matchAll(/^\s*([\p{L}][\p{L}0-9 _-]{0,29})\s*:/gimu)].map((match) => normalize(match[1].trim())))].filter((name) => !/^(NARRADOR|NARRACION|VOZ EN OFF)$/.test(name));
@@ -83,53 +93,38 @@ async function getPuter() {
   return puterPromise;
 }
 
-async function getVoice(puter, context, name, text) {
-  const failures = [];
-  for (const voice of VOICES[name] || VOICES.LUISA) {
-    let audio;
-    try {
-      audio = await puter.ai.txt2speech(text, voice);
-    } catch (error) {
-      failures.push(`${voice.voice}: Puter no pudo sintetizar la voz (${error?.message || 'error de conexión'}).`);
-      continue;
-    }
-
-    const source = audio?.src || audio?.currentSrc;
-    if (!source) {
-      failures.push(`${voice.voice}: Puter devolvió el audio sin una dirección válida.`);
-      continue;
-    }
-
-    let response;
-    try {
-      response = await fetch(source);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    } catch (browserError) {
-      // Los audios alojados fuera del sitio pueden bloquear fetch por CORS.
-      // Puter.net.fetch obtiene el mismo recurso sin esa restricción.
-      if (/^https?:\/\//i.test(source) && typeof puter.net?.fetch === 'function') {
-        try {
-          response = await puter.net.fetch(source);
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        } catch (puterError) {
-          failures.push(`${voice.voice}: la voz se generó, pero no se pudo descargar el audio (navegador: ${browserError?.message || 'fallo de red'}; Puter: ${puterError?.message || 'fallo de red'}).`);
-          continue;
-        }
-      } else {
-        failures.push(`${voice.voice}: la voz se generó, pero el navegador no pudo leer el audio (${browserError?.message || 'fallo de red'}).`);
-        continue;
+async function getVoice(puter, context, voice, text) {
+  let audio;
+  try {
+    audio = await puter.ai.txt2speech(text, voice);
+  } catch (error) {
+    throw new Error(`No se pudo generar la voz asignada (${voice.label || voice.voice}): ${error?.message || 'error de conexión'}.`);
+  }
+  const source = audio?.src || audio?.currentSrc;
+  if (!source) throw new Error(`La voz ${voice.label || voice.voice} no devolvió un audio válido.`);
+  let response;
+  try {
+    response = await fetch(source);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  } catch (browserError) {
+    if (/^https?:\/\//i.test(source) && typeof puter.net?.fetch === 'function') {
+      try {
+        response = await puter.net.fetch(source);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      } catch (puterError) {
+        throw new Error(`La voz ${voice.label || voice.voice} se generó, pero no se pudo descargar (navegador: ${browserError?.message || 'fallo de red'}; Puter: ${puterError?.message || 'fallo de red'}).`);
       }
-    }
-
-    try {
-      const data = await response.arrayBuffer();
-      if (!data.byteLength) throw new Error('el archivo de audio llegó vacío');
-      return await context.decodeAudioData(data);
-    } catch (error) {
-      failures.push(`${voice.voice}: el audio descargado no se pudo decodificar (${error?.message || 'formato no válido'}).`);
+    } else {
+      throw new Error(`La voz ${voice.label || voice.voice} se generó, pero el navegador no pudo leer el audio (${browserError?.message || 'fallo de red'}).`);
     }
   }
-  throw new Error(failures.join(' ') || 'No se pudo generar la voz. Comprueba tu conexión e inténtalo de nuevo.');
+  const data = await response.arrayBuffer();
+  if (!data.byteLength) throw new Error(`El audio de ${voice.label || voice.voice} llegó vacío.`);
+  try {
+    return await context.decodeAudioData(data);
+  } catch (error) {
+    throw new Error(`El audio de ${voice.label || voice.voice} no se pudo decodificar: ${error?.message || 'formato no válido'}.`);
+  }
 }
 
 function imageFromFile(file) {
@@ -146,6 +141,7 @@ export default function App() {
   const [format, setFormat] = useState('9:16');
   const [selectedTakes, setSelectedTakes] = useState(2);
   const [characters, setCharacters] = useState([{ name: 'CARLOS', file: null }, { name: 'ROCÍO', file: null }]);
+  const [voiceAssignments, setVoiceAssignments] = useState({});
   const [script, setScript] = useState('TOMA 1\nCARLOS: Rocío, tenemos que hablar. Últimamente siento que ya no eres la misma conmigo.\nROCÍO: Carlos, no empieces otra vez. Sabes que te quiero.\n\nTOMA 2\nCARLOS: Entonces dime quién es ese hombre que te escribe todas las noches.\nROCÍO: Está bien, Carlos. Hay alguien más en mi vida.\nCARLOS: ¿Después de todo lo que hice por ti? ¡No puedo creerlo!\nROCÍO: ¡Carlos, espera!');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -206,8 +202,9 @@ export default function App() {
         const items = [];
         for (const line of parsed.shots[index]) {
           for (const text of splitText(line.text)) {
-            setStatus(`Generando voz: ${line.voice}…`);
-            const buffer = await getVoice(puter, audioContext, line.voice, text);
+            setStatus(`Generando voz de ${line.voice} (${assignedVoice(line.voice, characters, voiceAssignments).label})…`);
+            const voiceConfig = assignedVoice(line.voice, characters, voiceAssignments);
+            const buffer = await getVoice(puter, audioContext, voiceConfig, text);
             const rate = 1;
             const item = { ...line, text, buffer, rate, env: makeEnvelope(buffer), start: cursor, end: cursor + buffer.duration / rate };
             items.push(item);
@@ -467,8 +464,8 @@ export default function App() {
     <section style={{ ...panel, border: '2px solid #ffd45c', background: 'linear-gradient(135deg,rgba(255,212,92,.16),rgba(255,111,156,.10))' }}><b style={{ color: '#ffd45c', fontSize: 17 }}>IMPORTANTE: PERSONAJES 2D TIPO CARICATURA</b><p style={{ marginBottom: 0, lineHeight: 1.6 }}>Todos los personajes deben ser caricaturas 2D. Cada uno habla solo cuando le corresponde según el guion. La aplicación no utiliza narrador ni voz en off. Elige de 2 a 6 tomas. En cada toma aparecen únicamente los personajes que participan en sus diálogos; puedes cambiar de escenario en cada toma.</p></section>
     <p style={{ color: '#b9b6c4' }}>Sube las fotos, escribe los diálogos y crea una historia animada 2D con voz, movimientos y subtítulos karaoke.</p>
     <section style={panel}><b>Formato y tomas</b><p style={{ color: '#ffcf82', fontSize: 12, lineHeight: 1.5 }}>Perfil del dispositivo: {runtimeProfile.label}. {runtimeProfile.description} Resolución de salida: {dimensions[0]} × {dimensions[1]} · {runtimeProfile.frameRate} FPS.</p><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>{Object.keys(FORMATS).map((key) => <button key={key} style={{ ...button, background: format === key ? '#ffd45c' : '#33313d', color: format === key ? '#111' : '#fff' }} onClick={() => { setFormat(key); setVideo(''); }}>{key} {key === '9:16' ? 'vertical' : 'horizontal'}</button>)}<label style={{ color: '#fff', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>Número de tomas <select value={selectedTakes} disabled={busy} onChange={(event) => { const count = Number(event.target.value); setSelectedTakes(count); setScript((old) => resizeScriptTakes(old, count)); setVideo(''); setError(''); }} style={{ padding: '8px 10px', borderRadius: 8, color: '#fff', background: '#211f2c', border: '1px solid #71677f' }}>{[2,3,4,5,6].map((count) => <option key={count} value={count}>{count} tomas</option>)}</select></label><span style={{ color: '#d2d0da', fontSize: 13 }}>Tomas del guion: {shotCount}/{selectedTakes}</span></div></section>
-    <section style={panel}><b>Personajes</b><p style={{ color: '#ffcf82', fontSize: 13 }}>Cada foto subida se conserva como la apariencia visual del personaje y se anima como un sprite 2D; no se sustituye por un personaje genérico.</p><p style={{ color: '#b9b6c4' }}>Sube una foto por personaje. Usa una imagen clara del personaje completo, preferiblemente de frente y con fondo sencillo. El escenario se genera automáticamente en cada toma.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 }}>{characters.map((person, index) => <div key={index} style={{ padding: 12, background: '#211f2c', borderRadius: 14 }}><input value={person.name} disabled={busy} onChange={(event) => updateCharacter(index, { name: event.target.value })} placeholder="Nombre" style={{ width: '100%', boxSizing: 'border-box', padding: 9, background: '#111014', color: '#fff', border: '1px solid #494555', borderRadius: 8 }} /><button type="button" disabled={busy} onClick={() => setCharacters((old) => old.filter((_, i) => i !== index))} style={{ display: 'block', marginTop: 7, padding: '6px 9px', borderRadius: 7, border: '1px solid #69404a', background: '#2b1d25', color: '#ffb0bd', fontSize: 11 }}>Quitar personaje</button><label style={{ display: 'block', marginTop: 10, padding: 10, background: '#393247', borderRadius: 8, cursor: 'pointer' }}>📷 Elegir fotografía<input type="file" accept="image/*" disabled={busy} onChange={(event) => updateCharacter(index, { file: event.target.files?.[0] || null })} style={{ display: 'block', width: '100%', marginTop: 8 }} /></label>{person.file && <div style={{ color: '#83d67a', fontSize: 12, marginTop: 6 }}>Foto: {person.file.name}</div>}</div>)}</div><button style={{ ...button, marginTop: 12 }} disabled={busy} onClick={() => setCharacters((old) => [...old, { name: '', file: null }])}>+ Agregar personaje</button></section>
-    <section style={{ ...panel, borderColor: 'rgba(255,207,130,.42)' }}><b>Personajes 2D animados desde una fotografía</b><p style={{ color: '#ffcf82', lineHeight: 1.55 }}>La página conserva la imagen de cada personaje como sprite 2D y le aplica movimiento. En cada toma aparecen solo los personajes que tienen diálogo en esa toma. El fondo se crea automáticamente y cambia entre tomas.</p><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Importante: esta versión anima la imagen subida como sprite 2D; todavía no convierte automáticamente una fotografía real en una caricatura nueva. El diseño prioriza el rendimiento en celulares modestos.</p></section>
+    <section style={panel}><b>Personajes</b><p style={{ color: '#ffcf82', fontSize: 13 }}>Cada personaje conserva su foto y tiene una voz seleccionable e independiente. La boca y los gestos se animan durante su turno.</p><p style={{ color: '#b9b6c4' }}>Sube una foto por personaje. Usa una imagen clara del personaje completo, preferiblemente de frente y con fondo sencillo. El escenario se genera automáticamente en cada toma.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 }}>{characters.map((person, index) => <div key={index} style={{ padding: 12, background: '#211f2c', borderRadius: 14 }}><input value={person.name} disabled={busy} onChange={(event) => updateCharacter(index, { name: event.target.value })} placeholder="Nombre" style={{ width: '100%', boxSizing: 'border-box', padding: 9, background: '#111014', color: '#fff', border: '1px solid #494555', borderRadius: 8 }} /><label style={{ display: 'block', marginTop: 8, color: '#d8d1e6', fontSize: 12 }}>Voz asignada<select value={voiceAssignments[normalize(person.name.trim())] || assignedVoice(normalize(person.name.trim()), characters, voiceAssignments).id} disabled={busy || !person.name.trim()} onChange={(event) => setVoiceAssignments((old) => ({ ...old, [normalize(person.name.trim())]: event.target.value }))} style={{ display: 'block', width: '100%', marginTop: 5, padding: 9, color: '#fff', background: '#111014', border: '1px solid #71677f', borderRadius: 8 }}>{VOICE_PRESETS.map((voice) => <option key={voice.id} value={voice.id}>{voice.label}</option>)}</select></label><button type="button" disabled={busy} onClick={() => setCharacters((old) => old.filter((_, i) => i !== index))} style={{ display: 'block', marginTop: 7, padding: '6px 9px', borderRadius: 7, border: '1px solid #69404a', background: '#2b1d25', color: '#ffb0bd', fontSize: 11 }}>Quitar personaje</button><label style={{ display: 'block', marginTop: 10, padding: 10, background: '#393247', borderRadius: 8, cursor: 'pointer' }}>📷 Elegir fotografía<input type="file" accept="image/*" disabled={busy} onChange={(event) => updateCharacter(index, { file: event.target.files?.[0] || null })} style={{ display: 'block', width: '100%', marginTop: 8 }} /></label>{person.file && <div style={{ color: '#83d67a', fontSize: 12, marginTop: 6 }}>Foto: {person.file.name}</div>}</div>)}</div><button style={{ ...button, marginTop: 12 }} disabled={busy} onClick={() => setCharacters((old) => [...old, { name: '', file: null }])}>+ Agregar personaje</button></section>
+    <section style={{ ...panel, borderColor: 'rgba(255,207,130,.42)' }}><b>Personajes 2D animados desde una fotografía</b><p style={{ color: '#ffcf82', lineHeight: 1.55 }}>Cada personaje tiene una voz asignada desde su tarjeta. Al hablar, solo ese personaje mueve la boca; los demás reaccionan. La foto se conserva y recibe movimiento corporal y gestos visibles. El fondo se crea automáticamente y cambia entre tomas.</p><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Importante: esta versión anima la imagen subida como sprite 2D; todavía no convierte automáticamente una fotografía real en una caricatura nueva. El diseño prioriza el rendimiento en celulares modestos.</p></section>
     <section style={panel}><b>Guion de {selectedTakes} tomas</b><p style={{ color: '#b9b6c4' }}>Completa las {selectedTakes} tomas que aparecen abajo. Usa una línea PERSONAJE: diálogo por cada turno. En cada toma aparecerán los personajes que tengan diálogo en esa toma; así puedes usar solo a los dos protagonistas o incluir un tercer personaje. El fondo cambia automáticamente entre tomas. No escribas narrador.</p><textarea value={script} disabled={busy} onChange={(event) => { setScript(event.target.value); setVideo(''); const found = detectSpeakerNames(event.target.value); setCharacters((old) => { const known = new Set(old.map((item) => normalize(item.name.trim()))); return [...old, ...found.filter((name) => !known.has(name)).map((name) => ({ name, file: null }))]; }); }} rows={9} style={{ width: '100%', boxSizing: 'border-box', padding: 14, color: '#fff', background: '#111014', border: '1px solid #33313d', borderRadius: 12, font: '15px system-ui' }} /><div style={{ color: parsed.error ? '#ff6f9c' : '#83d67a', marginTop: 8 }}>{parsed.error || `${parsed.shots.reduce((sum, shot) => sum + shot.length, 0)} líneas · ${speakers.join(', ')}`}</div></section>
     <section style={panel}><b>Motor de vídeo</b><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Cada personaje habla únicamente en su turno, con su propia línea de diálogo y sin narrador. No se agrega voz en off. Los personajes 2D tipo caricatura reciben movimientos de caminar, hablar, saludar, señalar, girar y reaccionar. El director cambia el gesto, la posición y la actuación según cada toma. La boca se anima durante el diálogo, aunque no es sincronización fonética exacta.</p><p style={{ color: '#ffcf82' }}>Aviso: la síntesis de voz actual sigue usando Puter.js y requiere conexión a internet. La ilustración y la animación 2D se ejecutan localmente en el navegador.</p></section>
     <button onClick={generate} disabled={busy} style={{ ...button, width: '100%', fontSize: 16, opacity: busy ? .65 : 1 }}>{busy ? 'Generando…' : 'Generar video'}</button>
