@@ -144,3 +144,19 @@ Completar render WebGL real en Chromium, comprobar píxeles y grabar/inspecciona
 - Las métricas actuales solo detectan colores, diferencia de píxeles y existencia de pistas; no miden calidad artística, semejanza con la referencia ni naturalidad de la actuación. No deben usarse como aprobación estética.
 - Próximas correcciones obligatorias antes de aprobar: (1) desacoplar de verdad la duración/timestamps del vídeo del render WebGL lento; (2) rediseñar los personajes para que tengan identidad frutal y siluetas/vestuario más elaborados, sin pegar recortes de fotos; (3) dar profundidad cinematográfica al huerto con filas de árboles, follaje y fruta reconocible, luz cálida, desenfoque y suelo con perspectiva; (4) revisar fotogramas reales exportados, no solo el test visual aislado.
 - **Estado de Fase 1c: NO aprobada.** Fase 2/3/5 no se declara completada ni se presenta la página como lista para generar vídeos finales.
+
+
+## Criterio creativo actualizado — estilo propio y vídeos publicables (2026-12-11)
+
+La referencia de vídeo compartida por el usuario es una guía de movimiento y actuación, no una plantilla estética que deba copiarse. La aplicación debe desarrollar una identidad visual 3D propia.
+
+### Objetivo de producto
+- Generar vídeos sencillos, atractivos y pegajosos, con acabado suficientemente cuidado para compartirlos con público en redes sociales.
+- No se exige replicar exactamente las fruti-novelas de referencia ni su diseño de personajes, paleta o escenario.
+- Sí se toma como referencia la intención de movimiento: diálogo corporal, gestos legibles, parpadeo, movimiento de cabeza, acciones con propósito y cambios de posición entre tomas.
+- Cada toma debe responder al guion y a la emoción de la escena; evitar poses y movimientos idénticos repetidos.
+- Priorizar personajes reconocibles, composición limpia, buena iluminación, escenarios agradables, ritmo visual y subtítulos legibles sobre complejidad técnica innecesaria.
+- Mantener el render ligero y adaptable a móviles modestos. No depender de servicios de generación de vídeo de pago ni de GPU.
+
+### Aceptación visual
+La revisión debe responder: «¿Se ve como un vídeo 3D sencillo pero atractivo que alguien compartiría?» y no «¿Copia exactamente la referencia?». Se debe inspeccionar el vídeo exportado completo y comprobar continuidad, legibilidad, encuadre, movimiento y acabado general. La aprobación técnica de build/exportación no sustituye esta revisión.
