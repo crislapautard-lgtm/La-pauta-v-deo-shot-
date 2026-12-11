@@ -201,7 +201,7 @@ export default function App() {
       const backdropCanvases = Array.from({ length: count }, (_, shotIndex) => {
         const backdrop = document.createElement('canvas');
         backdrop.width = width; backdrop.height = height;
-        drawFrutiBackdrop(backdrop.getContext('2d'), width, height, shotIndex, null);
+        drawFrutiBackdrop(backdrop.getContext('2d'), width, height, shotIndex, null, itemsByShot[shotIndex]?.items.map((item) => item.text).join(' ') || '');
         return backdrop;
       });
       const drawShot = (index, time) => {
