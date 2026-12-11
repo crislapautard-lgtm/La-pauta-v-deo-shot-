@@ -272,9 +272,10 @@ export default function App() {
             const directorLineIndex = activeItem?.directorLineIndex;
             const plannedPerformance = Number.isInteger(directorLineIndex) ? directorPlan.shots[index]?.performances[directorLineIndex] : null;
             if (plannedPerformance && isSpeaking) {
-              const actionMap = { 'walk-away': 'exit', point: 'greet', hug: 'greet', wave: 'wave', 'sad-reaction': 'cry', 'soft-gesture': 'greet' };
-              direction.action = actionMap[plannedPerformance.action] || plannedPerformance.action;
-              direction.emotion = plannedPerformance.emotion === 'enamorado' ? 'alegre' : plannedPerformance.emotion;
+              const actionMap = { walk: 'walk', 'walk-away': 'exit', point: 'point', hug: 'embrace', wave: 'wave', 'sad-reaction': 'cry', 'soft-gesture': 'reassure', gesture: 'talk', 'look-partner': 'turn', nod: 'nod', 'hand-on-chest': 'hand-on-chest' };
+              const emotionMap = { enamorado: 'happy', alegre: 'happy', enojado: 'angry', triste: 'sad', sorprendido: 'surprise', asustado: 'afraid', serio: 'neutral', confiado: 'happy', pensativo: 'neutral' };
+              direction.action = actionMap[plannedPerformance.action] || 'talk';
+              direction.emotion = emotionMap[plannedPerformance.emotion] || 'neutral';
               direction.intensity = plannedPerformance.intensity;
             }
             modelStates[name] = {

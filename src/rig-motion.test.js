@@ -31,3 +31,11 @@ test('emotional acting changes head tilt and expression flags', () => {
   assert.equal(angry.angry, true);
   assert.notEqual(sad.headTilt, angry.headTilt);
 });
+
+test('director gestures expose distinct nod and hand-on-chest poses', () => {
+  const nod = getRigMotion({ action: 'nod', time: 0.2 }, 0.2, 0);
+  const chest = getRigMotion({ action: 'hand-on-chest', time: 0.2 }, 0.2, 0);
+  assert.ok(Number.isFinite(nod.headNod));
+  assert.equal(chest.handOnChest, true);
+  assert.ok(chest.raised > 0);
+});
