@@ -8,6 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "voice:generate": "node scripts/generar-voz.mjs",
+    "server": "node server/index.js",
+    "test:server": "node --test server/*.test.js",
     "test": "node --test src/*.test.js",
     "test:visual": "playwright test --config=playwright.visual.config.mjs",
     "test:e2e": "playwright test --config=playwright.config.mjs"
