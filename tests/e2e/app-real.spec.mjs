@@ -290,6 +290,57 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
   console.log('FASE_1C_REPORT='+JSON.stringify(report));
 });
 
+
+test('Diagnóstico: resolución móvil reducida y un solo personaje',async({page})=>{
+  test.setTimeout(180000);
+  await page.setViewportSize({width:360,height:640});
+  await page.addInitScript(()=>{
+    try {
+      Object.defineProperty(navigator,'userAgent',{configurable:true,get:()=> 'Mozilla/5.0 (Linux; Android 12; Mobile) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36'});
+      Object.defineProperty(navigator,'deviceMemory',{configurable:true,get:()=>2});
+      Object.defineProperty(navigator,'hardwareConcurrency',{configurable:true,get:()=>4});
+      Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,get:()=>5});
+    } catch {}
+  });
+  await routeSyntheticPuter(page);
+  await page.goto('./');
+  await expect(page.getByText(/Android ligero/)).toBeVisible();
+  const nameInput=page.locator('input:not([type="file"])').first();
+  await nameInput.fill('RUBEN');
+  await page.getByRole('button',{name:'Quitar personaje'}).nth(1).click();
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name:'ruben-mobile.png',mimeType:'image/png',buffer:await pngPhoto(page,'#f07822','RUBEN')
+  });
+  await page.locator('textarea').fill('TOMA 1\\nRUBEN: Hola, esta es la prueba de un personaje.\\nTOMA 2\\nRUBEN: Ahora comprobamos el segundo escenario.');
+  await page.getByRole('button',{name:'Generar video'}).click();
+  await expect(page.locator('video')).toBeVisible({timeout:120000});
+  const debug=await page.evaluate(()=>window.__PAUTA_CAPTURE_DEBUG__||null);
+  expect(debug?.finished).toBe(true);
+  expect(debug?.renderSamplesMs?.length).toBe(debug?.renderCalls);
+  const downloadPromise=page.waitForEvent('download');
+  await page.locator('a[download]').click();
+  const download=await downloadPromise;
+  const file=path.join(videoDir,'diagnostico-mobile-1-personaje-'+download.suggestedFilename());
+  await download.saveAs(file);
+  const probe=probeVideo(file);
+  const videoStream=probe.streams.find(s=>s.codec_type==='video');
+  const audioStream=probe.streams.find(s=>s.codec_type==='audio');
+  const fpsParts=String(videoStream.avg_frame_rate||'0/1').split('/').map(Number);
+  const fps=fpsParts[1]?fpsParts[0]/fpsParts[1]:0;
+  const videoLastPtsTime=probeLastPtsTime(file,'v:0');
+  const audioLastPtsTime=probeLastPtsTime(file,'a:0');
+  const videoDuration=probePacketDuration(file,'v:0',fps);
+  const audioDuration=probePacketDuration(file,'a:0');
+  const report={profile:'Android ligero',viewport:[360,640],expectedCanvas:[480,854],videoSize:[videoStream.width,videoStream.height],duration:Number(probe.format.duration),videoDuration,audioDuration,videoLastPtsTime,audioLastPtsTime,renderCalls:debug.renderCalls,maxRenderMs:debug.maxRenderMs,maxMainThreadBlockMs:debug.maxMainThreadBlockMs,longTaskCount:debug.longTaskCount,renderSamplesMs:debug.renderSamplesMs};
+  await writeFile(path.join(root,'mobile-single-character-report.json'),JSON.stringify(report,null,2)+'\\n');
+  console.log('PAUTA_MOBILE_SINGLE_CHARACTER='+JSON.stringify(report));
+  expect(videoStream).toBeTruthy();
+  expect(audioStream).toBeTruthy();
+  expect(videoStream.width).toBe(480);
+  expect(videoStream.height).toBe(854);
+  expect(videoDuration,'el vídeo reducido debe cubrir las dos tomas').toBeGreaterThan(4.4);
+});
+
 test('Fase 1c: guion vacío muestra error claro y no se bloquea',async({page})=>{
   await page.goto('/'); await page.locator('textarea').fill('');
   const button=page.getByRole('button',{name:'Generar video'}); await button.click();
