@@ -4,9 +4,9 @@ Aplicación web en español para crear vídeos verticales u horizontales con per
 
 ## Personajes 2D articulados
 
-La página prepara cada personaje en un escenario Canvas 2D ligero. Todos los personajes se dibujan como caricaturas 2D completas. La fotografía se procesa localmente solo como referencia visual de color; no se pega como cara fotográfica. El rostro, cabello y cuerpo ilustrados se dibujan por piezas para poder animar brazos, piernas, cabeza y torso. No se suben las fotografías a un servicio de generación y no se necesitan modelos GLB, WebGPU ni una GPU dedicada.
+La página prepara cada personaje en un escenario Canvas 2D ligero. Todos los personajes se dibujan como caricaturas 2D completas. La fotografía se procesa localmente solo como referencia visual de color; no se pega como cara fotográfica. El rostro, cabello y cuerpo ilustrados se dibujan por piezas para poder animar brazos, piernas, cabeza y torso. La foto aporta una referencia aproximada de color para ropa, piel y cabello; no se conserva la identidad facial exacta. No se suben las fotografías a un servicio de generación y no se necesitan modelos GLB, WebGPU ni una GPU dedicada.
 
-**Importante:** no es una reconstrucción automática perfecta de la fotografía ni una animación de cada píxel original. El resultado es un personaje 2D estilizado con la foto integrada en el área de la cabeza y un cuerpo ilustrado articulado. Se recomienda un retrato claro, frontal y bien iluminado para que el rostro se integre mejor.
+**Importante:** no es una reconstrucción automática perfecta de la fotografía ni una animación de cada píxel original. El resultado es una caricatura 2D estilizada dibujada desde cero; la foto solo aporta referencia cromática. El rostro es ilustrado y puede no parecerse exactamente a la persona fotografiada. Se recomienda una foto clara y bien iluminada para extraer mejor los colores.
 
 - Gestos: hablar, saludar, señalar, usar el teléfono, consolar y abrazar.
 - Movimiento: caminar, correr y salir de la escena; el director ajusta la actuación según el diálogo y la acción indicada.
