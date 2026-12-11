@@ -268,7 +268,24 @@ export default function App() {
       // El escenario ahora es Canvas 2D articulado: es mucho más ligero que
       // WebGL y puede actualizarse a la misma cadencia que la captura móvil.
       let renderCalls = 0;
+      const renderDurationsMs = [];
+      let maxRenderMs = 0;
+      let maxMainThreadBlockMs = 0;
+      let longTaskCount = 0;
+      let longTaskObserver = null;
+      try {
+        if ('PerformanceObserver' in window) {
+          longTaskObserver = new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              longTaskCount += 1;
+              maxMainThreadBlockMs = Math.max(maxMainThreadBlockMs, Number(entry.duration) || 0);
+            }
+          });
+          longTaskObserver.observe({ entryTypes: ['longtask'] });
+        }
+      } catch { longTaskObserver = null; }
       const render = (time) => {
+        const renderStartedAt = performance.now();
         renderCalls += 1;
         window.__PAUTA_CAPTURE_DEBUG__ = {
           renderCalls, lastTime: time,
@@ -325,6 +342,22 @@ export default function App() {
         const capturePulse = Math.floor(time * runtimeProfile.frameRate) % 2 ? 2 : 3;
         ctx.fillStyle = `rgb(${capturePulse},${capturePulse},${capturePulse})`;
         ctx.fillRect(width - 1, height - 1, 1, 1);
+        const renderDurationMs = performance.now() - renderStartedAt;
+        renderDurationsMs.push(renderDurationMs);
+        maxRenderMs = Math.max(maxRenderMs, renderDurationMs);
+        window.__PAUTA_CAPTURE_DEBUG__ = {
+          ...(window.__PAUTA_CAPTURE_DEBUG__ || {}),
+          renderCalls,
+          lastTime: time,
+          lastRenderMs: renderDurationMs,
+          maxRenderMs,
+          averageRenderMs: renderDurationsMs.reduce((sum, value) => sum + value, 0) / renderDurationsMs.length,
+          renderSamplesMs: [...renderDurationsMs],
+          maxMainThreadBlockMs,
+          longTaskCount,
+          canvasDisplay: getComputedStyle(canvas).display,
+          canvasRect: (() => { const rect = canvas.getBoundingClientRect(); return { width: rect.width, height: rect.height, top: rect.top, bottom: rect.bottom }; })()
+        };
       };
 
       setStatus('Preparando grabación…');
@@ -376,7 +409,14 @@ export default function App() {
       stream.getTracks().forEach((track) => track.stop());
       await audioContext.close();
       if (originalCanvasStyle === null) canvas.removeAttribute('style'); else canvas.setAttribute('style', originalCanvasStyle);
-      window.__PAUTA_CAPTURE_DEBUG__ = { ...(window.__PAUTA_CAPTURE_DEBUG__ || {}), renderCalls, finished: true, videoTrackState: canvasStream.getVideoTracks()[0]?.readyState };
+      longTaskObserver?.disconnect();
+      window.__PAUTA_CAPTURE_DEBUG__ = {
+        ...(window.__PAUTA_CAPTURE_DEBUG__ || {}),
+        renderCalls, finished: true,
+        videoTrackState: canvasStream.getVideoTracks()[0]?.readyState,
+        maxRenderMs, maxMainThreadBlockMs, longTaskCount,
+        renderSamplesMs: [...renderDurationsMs]
+      };
       setVideo(URL.createObjectURL(new Blob(chunks, { type: mime })));
       setStatus(`Video listo · ${count} tomas · ${Math.round(total)} s · ${ext.toUpperCase()}.`);
     } catch (caught) {
