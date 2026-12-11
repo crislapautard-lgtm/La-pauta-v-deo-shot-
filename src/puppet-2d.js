@@ -50,7 +50,7 @@ function drawLimb(ctx, x1, y1, x2, y2, width, color, hand = false) {
 
 function drawActor(ctx, actor, state, time, index) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
-  const scale = Math.min(W / 720, H / 1280);
+  const scale = Math.min(W / 720, H / 1280) * 1.45;
   const action = String(state.action || '').toLowerCase();
   const actionTime = Math.max(0, Number(state.actionTime) || 0);
   const side = Math.sign(Number(state.x) || (index ? 1 : -1));
@@ -59,7 +59,7 @@ function drawActor(ctx, actor, state, time, index) {
   const towardCenter = /walk|run/.test(action) ? -side * travel * .55 : 0;
   const leaving = /exit|farewell|alejar|salir/.test(action) ? side * travel : 0;
   const centerX = W * (.5 + (Number(state.x) || 0) * .19 + towardCenter + leaving);
-  const floorY = H * .79 + (Number(state.z) || 0) * 14 * scale;
+  const floorY = H * .88 + (Number(state.z) || 0) * 14 * scale;
   const walk = /walk|run|exit|farewell|alejar|acercar|salir|entrar/i.test(action);
   const talking = /talk|speak|dialog|hablar/i.test(action) || Number(state.speechLevel) > .035;
   const wave = /wave|greet|point|phone|reassure|embrace|salud|saludar|señal|tel[eé]fono|abraz/i.test(action);
