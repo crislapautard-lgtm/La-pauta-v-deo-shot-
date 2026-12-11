@@ -185,6 +185,8 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
   const expectedDuration=shotDurations.reduce((a,b)=>a+b,0);
   await page.getByRole('button',{name:'Generar video'}).click();
   await expect(page.locator('video')).toBeVisible({timeout:180000});
+  const captureDebug=await page.evaluate(()=>window.__PAUTA_CAPTURE_DEBUG__ || null);
+  console.log('PAUTA_CAPTURE_DEBUG='+JSON.stringify(captureDebug));
   await expect(page.locator('a[download]')).toBeVisible();
   const downloadPromise=page.waitForEvent('download');
   await page.locator('a[download]').click();
@@ -258,7 +260,7 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
     extension:ext,container:probe.format.format_name,videoCodec:videoStream.codec_name,audioCodec:audioStream.codec_name,
     dimensions:[videoStream.width,videoStream.height],durationSeconds:duration,expectedDurationSeconds:expectedDuration,
     durationDifferenceSeconds:Math.abs(duration-expectedDuration),shotOneMotion,shotTwoMotion,betweenShots,frames:frameRows,
-    pageErrors,consoleErrors
+    pageErrors,consoleErrors,captureDebug
   };
   await writeFile(reportPath,JSON.stringify(report,null,2)+'\n');
   console.log('FASE_1C_REPORT='+JSON.stringify(report));
