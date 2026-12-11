@@ -169,3 +169,23 @@ La revisión debe responder: «¿Se ve como un vídeo 3D sencillo pero atractivo
 - Estas mejoras son una primera iteración estética, no una aprobación visual. Hay que inspeccionar fotogramas reales y ajustar si los detalles tapan el cuerpo, generan artefactos o no se perciben en móvil.
 - Mantener la dirección creativa original: vídeo 3D sencillo, atractivo y compartible, con identidad propia; el vídeo de referencia orienta el movimiento, no exige copiar su estilo.
 - Siguiente validación: unit tests, build, WebGL y E2E de exportación con duración y pistas de audio/vídeo; después revisar fotogramas de inicio, mitad y final.
+
+
+## Cambio de dirección aprobado — motor 2D articulado (2026-12-11)
+
+El usuario aprobó sustituir el render 3D pesado por una estética 2D articulada para priorizar compatibilidad con móviles modestos y vídeos sencillos, atractivos y publicables. La referencia visual sirve como orientación de acabado y actuación, no para copiar personajes ajenos.
+
+### Implementación inicial en rama aislada
+- Rama nueva: `feature/2d-articulated-puppets`, creada desde `fix/escenario-fruti-novela`. No se modifica `main` ni se integra ningún PR.
+- Se añadió `src/puppet-2d.js`: render Canvas 2D, cuerpo dibujado por piezas, brazos y piernas con oscilación, respiración, inclinación, parpadeo y boca animada durante el diálogo.
+- La fotografía se procesa en el navegador y se usa como referencia visual recortada para la cabeza; el resto del cuerpo es ilustración generada por el motor. No es reconstrucción automática perfecta ni rigging de la fotografía original.
+- `src/App.jsx` ahora crea el escenario 2D para la composición principal. Se conservan guion, director de escenas, síntesis de voz Puter.js, subtítulos karaoke y MediaRecorder.
+- Se añadió `tests/visual/puppet-2d.spec.mjs` para comprobar que aparecen dos personajes, que caminar cambia la pose y que no se recortan en los bordes.
+- El workflow de Actions se habilitó para esta rama.
+
+### Pendiente de validar
+- Build, pruebas unitarias, pruebas visuales y E2E de la aplicación real.
+- Inspeccionar fotogramas exportados para comprobar que el estilo 2D resulta agradable y que la foto queda bien integrada en la cabeza.
+- Confirmar duración y presencia de pistas de audio/vídeo con el flujo integral. La prueba E2E usa una voz WAV sintética simulada; no valida el servicio real de Puter.js.
+- Comprobar que los movimientos y expresiones cambian con cada TOMA y no se repiten mecánicamente.
+- No presentar la aplicación como terminada hasta que Actions y la revisión visual lo confirmen.
