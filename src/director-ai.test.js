@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import{buildDirectorPlan,directorStatus}from'./director-ai.js';
+test('cast per take',()=>{const p=buildDirectorPlan([[{voice:'CARLOS',text:'Te quiero'},{voice:'ROCIO',text:'Yo también'}],[{voice:'ROCIO',text:'Me voy, adiós'}]]);assert.deepEqual(p.shots[1].cast,['ROCIO']);assert.equal(p.shots[1].performances[0].action,'walk-away');});
+test('emotion and action cue',()=>{const p=buildDirectorPlan([[{voice:'ANA',text:'Estoy furiosa, es una mentira'},{voice:'LUIS',text:'Estoy triste',action:'[ACCIÓN: CAMINAR]'}]]);assert.equal(p.shots[0].performances[0].emotion,'enojado');assert.equal(p.shots[0].performances[1].action,'walk');});
+test('summary',()=>{assert.deepEqual(directorStatus(buildDirectorPlan([[{voice:'A',text:'Hola'}],[{voice:'B',text:'Adiós'}]])),{shots:2,dialogueLines:2,actors:2});});
