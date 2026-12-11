@@ -133,3 +133,14 @@ Completar render WebGL real en Chromium, comprobar píxeles y grabar/inspecciona
 - Cambio: la pista manual ahora solicita cuadros con un temporizador estable a la frecuencia del perfil del dispositivo, mientras el render actualiza el canvas cuando puede. Si el móvil renderiza lento, se conserva el último cuadro en vez de comprimir el tiempo total.
 - El temporizador se detiene antes de cerrar MediaRecorder y también en el manejo de errores.
 - Pendiente: E2E debe comprobar pista de vídeo/audio y duración final dentro de 0,6 s; inspección de fotogramas sigue siendo requisito independiente.
+
+
+## Resultado de validación y auditoría estética — 2026-12-11
+
+- El run de Actions `48768568686` terminó en **failure**. `npm install`, `npm test`, `npm run build` y la prueba aislada de WebGL/MediaRecorder pasaron; la prueba E2E de la aplicación real falló.
+- ffprobe midió una pista de vídeo de **1,950067 s**, cuando el guion/audio de prueba requiere más de **10,5 s**. Las tres pruebas negativas (guion vacío, foto ausente y archivo que no es imagen) sí pasaron.
+- La prueba visual aislada produjo un MP4 de 3,14 s con pistas VP9 y Opus, pero no sustituye la prueba E2E ni demuestra sincronía de la aplicación completa.
+- Se descargó e inspeccionó el artefacto `16514326654`. La captura real confirma que la composición sigue siendo demasiado básica para el objetivo: personajes humanoides genéricos con cabezas humanas, cuerpos cápsula y ropa lisa; el huerto es plano, con árboles esquemáticos y cielo azul uniforme. **No alcanza el estilo fruti-novela de referencia ni puede calificarse todavía como agradable/acabado.**
+- Las métricas actuales solo detectan colores, diferencia de píxeles y existencia de pistas; no miden calidad artística, semejanza con la referencia ni naturalidad de la actuación. No deben usarse como aprobación estética.
+- Próximas correcciones obligatorias antes de aprobar: (1) desacoplar de verdad la duración/timestamps del vídeo del render WebGL lento; (2) rediseñar los personajes para que tengan identidad frutal y siluetas/vestuario más elaborados, sin pegar recortes de fotos; (3) dar profundidad cinematográfica al huerto con filas de árboles, follaje y fruta reconocible, luz cálida, desenfoque y suelo con perspectiva; (4) revisar fotogramas reales exportados, no solo el test visual aislado.
+- **Estado de Fase 1c: NO aprobada.** Fase 2/3/5 no se declara completada ni se presenta la página como lista para generar vídeos finales.
