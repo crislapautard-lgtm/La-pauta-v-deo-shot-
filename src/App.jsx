@@ -157,7 +157,7 @@ export default function App() {
     let audioContext;
     let riggedStage;
     let stream;
-    let raf;
+    let renderTimer;
     let originalCanvasStyle = null;
     let recorder;
     try {
@@ -354,14 +354,18 @@ export default function App() {
       const recordingStartedAt = performance.now();
       await new Promise((resolve) => {
         const tick = () => {
-          // El reloj monotónico controla la duración de imagen; AudioContext
-          // programa el sonido en tiempo real. Ambos avanzan en segundos reales.
+          // Un temporizador a la cadencia de salida evita que requestAnimationFrame
+          // baje a 1–3 FPS cuando el navegador limita la pestaña o el móvil.
           const time = (performance.now() - recordingStartedAt) / 1000;
           render(Math.min(total - 0.001, Math.max(0, time)));
-          if (time >= total) resolve();
-          else raf = requestAnimationFrame(tick);
+          if (time >= total) {
+            if (renderTimer) window.clearInterval(renderTimer);
+            renderTimer = null;
+            resolve();
+          }
         };
         tick();
+        renderTimer = window.setInterval(tick, 1000 / runtimeProfile.frameRate);
       });
       if (recorder.state === 'recording') recorder.stop();
       await done;
@@ -373,7 +377,7 @@ export default function App() {
       setStatus(`Video listo · ${count} tomas · ${Math.round(total)} s · ${ext.toUpperCase()}.`);
     } catch (caught) {
       console.error(caught);
-      if (raf) cancelAnimationFrame(raf);
+      if (renderTimer) window.clearInterval(renderTimer);
       if (recorder?.state === 'recording') recorder.stop();
       stream?.getTracks().forEach((track) => track.stop());
       if (audioContext && audioContext.state !== 'closed') await audioContext.close();
