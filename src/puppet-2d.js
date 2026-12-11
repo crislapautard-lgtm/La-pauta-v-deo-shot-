@@ -152,7 +152,7 @@ function drawReferenceCharacter(ctx, actor, state, time, index) {
     const shirt = actor.shirt || '#704b63';
     const leftLift = waving ? -drawH * (0.12 + (Math.sin(armPhase) + 1) * 0.045)
       : talking ? -drawH * (0.045 + Math.max(0, Math.sin(armPhase + 0.7)) * 0.105)
-      : crying ? drawH * 0.055 : /angry|enoj/.test(action + emotion) ? -drawH * 0.075 : /surprise|sorpresa/.test(action + emotion) ? -drawH * 0.13 : /happy|alegr|laugh/.test(action + emotion) ? -drawH * 0.045 : walking ? stride * drawH * 0.045 : 0;
+      : crying ? drawH * 0.055 : /angry|enoj/.test(action + emotion) ? -drawH * 0.075 : /surprise|sorpresa/.test(action + emotion) ? -drawH * 0.13 : /happy|alegr|laugh/.test(action + emotion) ? -drawH * 0.045 : walking ? stride * drawH * 0.045 : Math.sin(armPhase) * drawH * 0.025;
     const rightLift = pointing ? -drawH * 0.16
       : phone ? -drawH * 0.13
       : embracing ? -drawH * 0.07
@@ -160,7 +160,7 @@ function drawReferenceCharacter(ctx, actor, state, time, index) {
       : /angry|enoj/.test(action + emotion) ? -drawH * 0.10
       : /surprise|sorpresa/.test(action + emotion) ? -drawH * 0.16
       : /reassure|happy|alegr/.test(action + emotion) ? -drawH * 0.08
-      : walking ? -stride * drawH * 0.045 : 0;
+      : walking ? -stride * drawH * 0.045 : Math.sin(armPhase + 1.4) * drawH * 0.025;
     const arms = [
       { sign: -1, lift: leftLift, reach: waving ? 0.31 : 0.25 },
       { sign: 1, lift: rightLift, reach: pointing || phone || embracing ? 0.34 : 0.25 },
