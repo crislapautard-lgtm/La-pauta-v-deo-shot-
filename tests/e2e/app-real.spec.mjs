@@ -144,6 +144,26 @@ function probeVideo(file) {
   return JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-show_format','-of','json',file],{encoding:'utf8'}));
 }
 
+function probePacketDuration(file, selector, fallbackRate = 0) {
+  const result = JSON.parse(execFileSync('ffprobe',[
+    '-v','error','-select_streams',selector,'-show_packets',
+    '-show_entries','packet=pts_time,duration_time','-of','json',file
+  ],{encoding:'utf8'}));
+  const packets = result.packets || [];
+  const points = packets.map(packet => Number(packet.pts_time)).filter(Number.isFinite);
+  if (!points.length) return NaN;
+  const maxPoint = Math.max(...points);
+  const ends = packets.map(packet => {
+    const pts = Number(packet.pts_time);
+    const duration = Number(packet.duration_time);
+    return Number.isFinite(pts) && Number.isFinite(duration) ? pts + duration : NaN;
+  }).filter(Number.isFinite);
+  const maxEnd = ends.length ? Math.max(...ends) : NaN;
+  return Number.isFinite(maxEnd) && maxEnd > maxPoint
+    ? maxEnd
+    : maxPoint + (fallbackRate > 0 ? 1 / fallbackRate : 0);
+}
+
 test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',async({page})=>{
   test.setTimeout(240000);
   await mkdir(framesDir,{recursive:true}); await mkdir(videoDir,{recursive:true});
@@ -189,8 +209,8 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
   const fpsParts=String(countedVideo.avg_frame_rate && countedVideo.avg_frame_rate !== '0/0' ? countedVideo.avg_frame_rate : countedVideo.r_frame_rate || '0/1').split('/').map(Number);
   const fps=fpsParts[1] ? fpsParts[0]/fpsParts[1] : 0;
   const videoFrames=Number(countedVideo.nb_read_frames);
-  const videoDuration=videoFrames && fps ? videoFrames/fps : Number(videoStream.duration);
-  const audioDuration=Number(countedAudio?.duration || audioStream.duration || duration);
+  const videoDuration=probePacketDuration(file,'v:0',fps);
+  const audioDuration=probePacketDuration(file,'a:0') || Number(countedAudio?.duration || audioStream.duration || duration);
   expect(duration,'duración real frente al guion/audio sintético').toBeGreaterThan(0);
   expect(Number.isFinite(videoDuration),'ffprobe debe contar fotogramas de vídeo').toBe(true);
   expect(videoDuration,'la pista de vídeo debe cubrir la escena completa').toBeGreaterThan(expectedDuration-.6);
