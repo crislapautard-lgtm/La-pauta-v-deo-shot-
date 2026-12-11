@@ -172,7 +172,7 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
   const file=path.join(videoDir,download.suggestedFilename());
   await download.saveAs(file);
   const probe=probeVideo(file);
-  const countedProbe=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=codec_type,codec_name,width,height,duration,avg_frame_rate,nb_read_frames','-show_entries','format=duration,format_name','-of','json',file],{encoding:'utf8'}));
+  const countedProbe=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=codec_type,codec_name,width,height,duration,avg_frame_rate,r_frame_rate,nb_read_frames','-show_entries','format=duration,format_name','-of','json',file],{encoding:'utf8'}));
   const videoStream=probe.streams.find(s=>s.codec_type==='video');
   const audioStream=probe.streams.find(s=>s.codec_type==='audio');
   const countedVideo=countedProbe.streams.find(s=>s.codec_type==='video');
@@ -186,7 +186,7 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
     execFileSync('ffmpeg',['-y','-i',file,'-c','copy',remux],{stdio:'ignore'});
     const remuxProbe=probeVideo(remux); duration=Number(remuxProbe.format.duration);
   }
-  const fpsParts=String(countedVideo.avg_frame_rate || '0/1').split('/').map(Number);
+  const fpsParts=String(countedVideo.avg_frame_rate && countedVideo.avg_frame_rate !== '0/0' ? countedVideo.avg_frame_rate : countedVideo.r_frame_rate || '0/1').split('/').map(Number);
   const fps=fpsParts[1] ? fpsParts[0]/fpsParts[1] : 0;
   const videoFrames=Number(countedVideo.nb_read_frames);
   const videoDuration=videoFrames && fps ? videoFrames/fps : Number(videoStream.duration);
