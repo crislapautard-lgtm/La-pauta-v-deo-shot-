@@ -188,24 +188,42 @@ function drawReferenceCharacter(ctx, actor, state, time, index) {
     ctx.fillStyle = 'rgba(91,190,235,.88)';
     ctx.beginPath(); ctx.ellipse(-drawW * 0.045, -drawH * 0.31, Math.max(2, drawW * .007), Math.max(5, drawH * .022), 0, 0, Math.PI * 2); ctx.fill();
   }
+  // Estima la zona facial según la proporción del retrato. En fotos de cuerpo
+  // entero la cara queda mucho más arriba que en un retrato de hombros; usar
+  // una coordenada fija colocaba la boca sobre el pecho y parecía que no hablaba.
+  const portraitRatio = photo.height / Math.max(1, photo.width);
+  const faceCenterY = -drawH * (portraitRatio > 1.55 ? 0.405 : portraitRatio > 1.15 ? 0.285 : 0.20);
+  const faceUnit = drawH * (portraitRatio > 1.55 ? 0.046 : portraitRatio > 1.15 ? 0.070 : 0.095);
+  // Parpadeo breve y periódico también en fotos subidas (no solo en el avatar vectorial).
+  const blinkPhase = ((t + index * 0.73) % 2.85 + 2.85) % 2.85;
+  if (blinkPhase > 2.70) {
+    ctx.strokeStyle = 'rgba(48,35,43,.95)';
+    ctx.lineWidth = Math.max(2, faceUnit * 0.10);
+    ctx.lineCap = 'round';
+    for (const eyeSide of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(eyeSide * faceUnit * 0.43, faceCenterY - faceUnit * 0.10);
+      ctx.lineTo(eyeSide * faceUnit * 0.13, faceCenterY - faceUnit * 0.10);
+      ctx.stroke();
+    }
+  }
   if (talking) {
-    // La forma de la boca sigue el visema calculado para el instante del diálogo.
-    // No es una alineación fonética perfecta, pero evita una boca que solo se
-    // abre al azar por volumen y permite distinguir A/E/I/O/U y consonantes.
+    // Visemas aproximados sincronizados con el turno de voz; la ubicación se
+    // adapta al formato del retrato para no dibujar la boca sobre el torso.
     const viseme = String(state.viseme || 'neutral').toUpperCase();
     const level = Math.max(0, Math.min(1, Number(state.speechLevel) || 0));
     const mouthX = 0;
-    const mouthY = -drawH * 0.285;
-    const baseW = Math.max(4, drawW * 0.022);
-    const baseH = Math.max(2, drawH * 0.009);
+    const mouthY = faceCenterY + faceUnit * 0.48;
+    const baseW = Math.max(4, faceUnit * 0.23);
+    const baseH = Math.max(2, faceUnit * 0.075);
     let mouthW = baseW;
-    let mouthH = baseH + level * drawH * 0.018;
-    if (viseme === 'A') { mouthW *= 0.82; mouthH = Math.max(mouthH, drawH * (0.027 + level * 0.012)); }
-    else if (viseme === 'O') { mouthW *= 0.78; mouthH = Math.max(mouthH, drawH * (0.024 + level * 0.01)); }
-    else if (viseme === 'U') { mouthW *= 0.62; mouthH = Math.max(mouthH, drawH * (0.016 + level * 0.008)); }
-    else if (viseme === 'E') { mouthW *= 1.28; mouthH = Math.max(mouthH, drawH * (0.012 + level * 0.006)); }
-    else if (viseme === 'I') { mouthW *= 1.12; mouthH = Math.max(mouthH, drawH * (0.008 + level * 0.004)); }
-    else if (viseme === 'TEETH') { mouthW *= 1.18; mouthH = Math.max(mouthH, drawH * 0.009); }
+    let mouthH = baseH + level * faceUnit * 0.24;
+    if (viseme === 'A') { mouthW *= 0.82; mouthH = Math.max(mouthH, faceUnit * (0.42 + level * 0.18)); }
+    else if (viseme === 'O') { mouthW *= 0.78; mouthH = Math.max(mouthH, faceUnit * (0.38 + level * 0.16)); }
+    else if (viseme === 'U') { mouthW *= 0.62; mouthH = Math.max(mouthH, faceUnit * (0.27 + level * 0.13)); }
+    else if (viseme === 'E') { mouthW *= 1.28; mouthH = Math.max(mouthH, faceUnit * (0.20 + level * 0.10)); }
+    else if (viseme === 'I') { mouthW *= 1.12; mouthH = Math.max(mouthH, faceUnit * (0.14 + level * 0.08)); }
+    else if (viseme === 'TEETH') { mouthW *= 1.18; mouthH = Math.max(mouthH, faceUnit * 0.18); }
     else if (viseme === 'CLOSED') { mouthW *= 0.86; mouthH = Math.max(1.5, drawH * 0.003); }
     ctx.fillStyle = 'rgba(45,20,28,.96)';
     ctx.beginPath(); ctx.ellipse(mouthX, mouthY, mouthW, mouthH, 0, 0, Math.PI * 2); ctx.fill();
