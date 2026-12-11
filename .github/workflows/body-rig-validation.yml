@@ -1,4 +1,4 @@
-name: 2D articulated character validation
+name: 2D articulated character validation # includes uploaded reference sprite fix
 
 on:
   push:
