@@ -137,7 +137,6 @@ function drawReferenceCharacter(ctx, actor, state, time, index) {
 }
 
 function drawActor(ctx, actor, state, time, index) {
-  const W = ctx.canvas.width, H = ctx.canvas.height;
   if (drawReferenceCharacter(ctx, actor, state, time, index)) return;
   const W = ctx.canvas.width, H = ctx.canvas.height;
   const scale = Math.min(W / 720, H / 1280) * 1.45;
