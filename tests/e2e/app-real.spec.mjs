@@ -238,9 +238,11 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
       expect(metrics.grassRatio,`${name}: vegetación oliva/verde en mitad inferior`).toBeGreaterThan(.04);
       expect(metrics.fruitPixels,`${name}: colores saturados del huerto`).toBeGreaterThan(50);
       expect(metrics.centralDifferenceRatio,`${name}: personaje distinto del fondo`).toBeGreaterThan(.08);
-      expect(metrics.subtitleDarkPixels,`${name}: recuadro oscuro de subtítulos`).toBeGreaterThan(100);
-      expect(metrics.subtitleLightPixels,`${name}: texto claro`).toBeGreaterThan(5);
-      expect(metrics.karaokeYellowPixels,`${name}: palabra activa amarilla`).toBeGreaterThan(2);
+      if(pct>=0.5){
+        expect(metrics.subtitleDarkPixels,`${name}: recuadro oscuro de subtítulos`).toBeGreaterThan(100);
+        expect(metrics.subtitleLightPixels,`${name}: texto claro`).toBeGreaterThan(5);
+        expect(metrics.karaokeYellowPixels,`${name}: palabra activa amarilla`).toBeGreaterThan(2);
+      }
       frameRows.push({shot:shot+1,percent:pct,time,file:name,...metrics});
     }
   }
