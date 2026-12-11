@@ -119,7 +119,7 @@ function drawReferenceCharacter(ctx, actor, state, time, index) {
   const leaving = /exit|farewell|alejar|salir/.test(action) ? side * travel : 0;
   const approaching = /walk|run|acercar|entrar/.test(action) ? -side * travel * 0.45 : 0;
   const centerX = W * (0.5 + (Number(state.x) || 0) * 0.19) + leaving + approaching;
-  const maxWidth = W * (W / H < 0.8 ? 0.72 : 0.40);
+  const maxWidth = W * 0.40; // deja margen lateral para dos personajes en vertical
   const maxHeight = H * 0.69;
   const fit = Math.min(maxWidth / photo.width, maxHeight / photo.height);
   const drawW = photo.width * fit, drawH = photo.height * fit;
