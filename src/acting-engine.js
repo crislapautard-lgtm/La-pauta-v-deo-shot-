@@ -41,15 +41,21 @@ export function shotComposition(index = 0, peopleCount = 2, aspectRatio = 16 / 9
   const layout = layouts[Math.abs(Math.trunc(index)) % layouts.length];
   const count = Math.max(1, Math.trunc(peopleCount) || 1);
   const spread = count === 1 ? 0 : Math.min(1.48, 1.1 + count * 0.055);
-  const positions = count === 1 ? [0] : Array.from({ length: count }, (_, i) => -spread + (2 * spread * i) / (count - 1));
-  const depths = positions.map((_, i) => ((i % 2) ? 1 : -1) * Math.min(.22, count * .025));
+  // Variación leve por toma: mantiene el encuadre de actores, pero evita
+  // repetir exactamente las mismas posiciones y planos en toda la historia.
+  const shotShift = [0, 0.16, -0.14, 0.10][Math.abs(Math.trunc(index)) % 4];
+  const positions = count === 1
+    ? [shotShift]
+    : Array.from({ length: count }, (_, i) => -spread + (2 * spread * i) / (count - 1) + shotShift);
+  const depthBase = [0, 0.07, -0.06, 0.11][Math.abs(Math.trunc(index)) % 4];
+  const depths = positions.map((_, i) => depthBase + ((i % 2) ? 1 : -1) * Math.min(.22, count * .025));
   const crowdDistance = count > 2 ? Math.min(16, layout.distance + (count - 2) * 1.05) : layout.distance;
   return {
     positions,
     depths,
     cameraAngle: layout.angle,
     cameraHeight: layout.height,
-    cameraDistance: crowdDistance * (aspectRatio < .8 && count > 1 ? 1.12 : 1),
+    cameraDistance: crowdDistance * (aspectRatio < .8 && count > 1 ? 1.19 : 1),
     cameraTargetY: layout.targetY,
   };
 }
