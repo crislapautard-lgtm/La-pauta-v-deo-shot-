@@ -124,3 +124,12 @@ Completar render WebGL real en Chromium, comprobar píxeles y grabar/inspecciona
 - Nuevo cambio en `src/App.jsx`: usar `canvas.captureStream(0)` y solicitar exactamente un fotograma después de cada render completado mediante `CanvasCaptureMediaStreamTrack.requestFrame()`. Esto evita solicitar cuadros en ráfagas por temporizadores y busca conservar el tiempo real entre renders.
 - Si el navegador no soporta `requestFrame()`, se mantiene la captura automática como compatibilidad.
 - **Pendiente de validación:** Actions debe confirmar duración de vídeo/audio dentro de 0,6 s y generar los seis fotogramas de inspección. No declarar lista la exportación hasta ese resultado.
+
+
+## Captura desacoplada del render WebGL — 2026-12-11
+
+- La validación `48701168505` confirmó que el parche de captura bajo demanda no bastó: build, pruebas unitarias y prueba WebGL aislada pasaron; E2E integral falló porque la pista de vídeo duró 2,106 s frente a una escena/audio de más de 10,5 s.
+- Diagnóstico: solicitar un cuadro únicamente al terminar cada render ata la cadencia/timestamps del vídeo a la velocidad variable del WebGL.
+- Cambio: la pista manual ahora solicita cuadros con un temporizador estable a la frecuencia del perfil del dispositivo, mientras el render actualiza el canvas cuando puede. Si el móvil renderiza lento, se conserva el último cuadro en vez de comprimir el tiempo total.
+- El temporizador se detiene antes de cerrar MediaRecorder y también en el manejo de errores.
+- Pendiente: E2E debe comprobar pista de vídeo/audio y duración final dentro de 0,6 s; inspección de fotogramas sigue siendo requisito independiente.
