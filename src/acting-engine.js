@@ -42,7 +42,7 @@ export function shotComposition(index = 0, peopleCount = 2, aspectRatio = 16 / 9
   ];
   const layout = layouts[Math.abs(Math.trunc(index)) % layouts.length];
   return {
-    positions: peopleCount > 1 ? [...layout.positions] : [layout.positions[0] * 0.42],
+    positions: peopleCount > 1 ? [...layout.positions] : [0],
     depths: peopleCount > 1 ? [...layout.depths] : [0],
     cameraAngle: layout.angle,
     cameraHeight: layout.height,
