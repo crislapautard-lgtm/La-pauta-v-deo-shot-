@@ -1,10 +1,72 @@
-export function drawFrutiBackdrop(ctx, width, height, shotIndex, image = null) {
+
+function drawOfficeBackdrop(ctx, width, height, shotIndex) {
+  const wall = ctx.createLinearGradient(0, 0, 0, height);
+  wall.addColorStop(0, '#9edbd2'); wall.addColorStop(1, '#78c6be');
+  ctx.fillStyle = wall; ctx.fillRect(0, 0, width, height);
+  // Suelo y zócalo
+  ctx.fillStyle = '#d9b18a'; ctx.fillRect(0, height * .79, width, height * .21);
+  ctx.fillStyle = '#b98258'; ctx.fillRect(0, height * .79, width, height * .018);
+  // Cuadros en la pared
+  for (let i = 0; i < 2; i++) {
+    const x = width * (.055 + i * .14), y = height * (.16 + (i % 2) * .07);
+    ctx.fillStyle = '#795347'; ctx.fillRect(x, y, width * .105, height * .19);
+    ctx.fillStyle = '#f7ecd8'; ctx.fillRect(x + width * .008, y + height * .009, width * .089, height * .172);
+    ctx.strokeStyle = '#d2c2a7'; ctx.lineWidth = Math.max(2, width * .002);
+    ctx.strokeRect(x + width * .02, y + height * .035, width * .065, height * .12);
+    ctx.beginPath(); ctx.moveTo(x + width * .025, y + height * .07); ctx.lineTo(x + width * .08, y + height * .07); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + width * .025, y + height * .095); ctx.lineTo(x + width * .075, y + height * .095); ctx.stroke();
+  }
+  // Estantería, archivadores y libros
+  ctx.fillStyle = '#9a6138'; ctx.fillRect(width * .66, height * .30, width * .27, height * .012);
+  ctx.fillStyle = '#55b94e'; ctx.fillRect(width * .70, height * .22, width * .075, height * .075);
+  ctx.fillStyle = '#4386b4'; ctx.fillRect(width * .70, height * .305, width * .075, height * .075);
+  for (let i = 0; i < 3; i++) {
+    ctx.fillStyle = ['#327eae', '#c84f63', '#d85a66'][i];
+    ctx.fillRect(width * (.80 + i * .035), height * .12, width * .028, height * .18);
+    ctx.fillStyle = 'rgba(255,255,255,.7)';
+    ctx.fillRect(width * (.80 + i * .035), height * .265, width * .028, height * .018);
+  }
+  // Silla de oficina detrás del personaje
+  ctx.fillStyle = '#34434a';
+  ctx.beginPath(); ctx.roundRect(width * .34, height * .31, width * .20, height * .43, width * .025); ctx.fill();
+  ctx.fillStyle = '#52636a';
+  ctx.beginPath(); ctx.roundRect(width * .36, height * .34, width * .16, height * .37, width * .02); ctx.fill();
+  // Escritorio en primer plano, con borde y panel frontal
+  ctx.fillStyle = '#a96738'; ctx.fillRect(0, height * .755, width, height * .035);
+  ctx.fillStyle = '#bd7b49'; ctx.fillRect(width * .04, height * .79, width * .92, height * .21);
+  ctx.fillStyle = '#9d6037'; ctx.fillRect(width * .12, height * .82, width * .76, height * .18);
+  // Portapapeles y libros sobre la mesa
+  ctx.fillStyle = '#f7f6f0'; ctx.fillRect(width * .30, height * .70, width * .16, height * .055);
+  ctx.fillStyle = '#e2ddd2'; ctx.fillRect(width * .31, height * .705, width * .14, height * .007);
+  ctx.fillStyle = '#f5f0e8'; ctx.fillRect(width * .83, height * .68, width * .045, height * .075);
+  for (let i = 0; i < 3; i++) {
+    ctx.fillStyle = ['#f0e6d2', '#314d59', '#9b455c'][i];
+    ctx.fillRect(width * .87, height * (.70 + i * .025), width * .12, height * .018);
+  }
+  // Portalápices
+  ctx.fillStyle = '#eee9db'; ctx.fillRect(width * .80, height * .68, width * .028, height * .075);
+  for (let i = 0; i < 3; i++) {
+    ctx.strokeStyle = ['#e2bd43', '#4c9eb4', '#d56c6c'][i];
+    ctx.lineWidth = Math.max(2, width * .004);
+    ctx.beginPath(); ctx.moveTo(width * (.808 + i * .008), height * .69); ctx.lineTo(width * (.805 + i * .008), height * .62); ctx.stroke();
+  }
+  // Variación sutil para que las tomas no sean copias idénticas
+  ctx.fillStyle = 'rgba(255,255,255,.035)';
+  ctx.fillRect(width * ((shotIndex % 3) * .02), 0, width * .3, height * .7);
+}
+
+export function drawFrutiBackdrop(ctx, width, height, shotIndex, image = null, sceneText = '') {
   if (image) {
     const scale = Math.max(width / image.width, height / image.height);
     const drawWidth = image.width * scale;
     const drawHeight = image.height * scale;
     const cropShift = ((shotIndex % 4) - 1.5) * width * 0.035;
     ctx.drawImage(image, (width - drawWidth) / 2 + cropShift, (height - drawHeight) / 2, drawWidth, drawHeight);
+    return;
+  }
+
+  if (/\b(oficina|despacho|trabajo|jefe|secretaria|abogado|doctor|consulta|empresa|escritorio)\b/i.test(sceneText)) {
+    drawOfficeBackdrop(ctx, width, height, shotIndex);
     return;
   }
 
@@ -26,7 +88,7 @@ export function drawFrutiBackdrop(ctx, width, height, shotIndex, image = null) {
   ctx.fillRect(0, 0, width, height);
 
   const horizon = height * (0.57 + (shotIndex % 3) * 0.018);
-  ctx.fillStyle = '#b8c995';
+  ctx.fillStyle = '#83bd55';
   ctx.beginPath();
   ctx.moveTo(0, horizon);
   ctx.quadraticCurveTo(width * 0.28, horizon - height * 0.07, width * 0.52, horizon + height * 0.005);
