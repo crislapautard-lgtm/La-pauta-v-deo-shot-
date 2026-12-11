@@ -158,6 +158,7 @@ export default function App() {
     let riggedStage;
     let stream;
     let raf;
+    let captureTimer;
     let recorder;
     try {
       audioContext = new (window.AudioContext || window.webkitAudioContext)();
@@ -325,6 +326,14 @@ export default function App() {
       recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
       const done = new Promise((resolve, reject) => { recorder.onstop = resolve; recorder.onerror = () => reject(new Error('Falló la grabación.')); });
       recorder.start(250);
+      // Mantener una cadencia de captura estable independiente del render WebGL.
+      // En móviles lentos se repite el último canvas disponible, sin acelerar
+      // la línea temporal del vídeo cuando el dibujo tarda más de un frame.
+      if (manualFrameCapture && videoTrack?.readyState === 'live') {
+        captureTimer = window.setInterval(() => {
+          if (recorder?.state === 'recording' && videoTrack?.readyState === 'live') videoTrack.requestFrame();
+        }, 1000 / runtimeProfile.frameRate);
+      }
       const audioStart = audioContext.currentTime + 0.15;
       itemsByShot.forEach((shot) => shot.items.forEach((item) => {
         const source = audioContext.createBufferSource(); source.buffer = item.buffer; source.playbackRate.value = item.rate;
@@ -338,12 +347,12 @@ export default function App() {
           // programa el sonido en tiempo real. Ambos avanzan en segundos reales.
           const time = (performance.now() - recordingStartedAt) / 1000;
           render(Math.min(total - 0.001, Math.max(0, time)));
-          if (manualFrameCapture && videoTrack?.readyState === 'live') videoTrack.requestFrame();
           if (time >= total) resolve();
           else raf = requestAnimationFrame(tick);
         };
         tick();
       });
+      if (captureTimer) { window.clearInterval(captureTimer); captureTimer = null; }
       if (recorder.state === 'recording') recorder.stop();
       await done;
       stream.getTracks().forEach((track) => track.stop());
@@ -353,6 +362,7 @@ export default function App() {
     } catch (caught) {
       console.error(caught);
       if (raf) cancelAnimationFrame(raf);
+      if (captureTimer) window.clearInterval(captureTimer);
       if (recorder?.state === 'recording') recorder.stop();
       stream?.getTracks().forEach((track) => track.stop());
       if (audioContext && audioContext.state !== 'closed') await audioContext.close();
