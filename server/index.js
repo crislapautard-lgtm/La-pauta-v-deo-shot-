@@ -1,0 +1,179 @@
+import { createServer as createHttpServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+
+const MAX_BODY_BYTES = 28 * 1024 * 1024;
+const MAX_IMAGE_CHARS = 6 * 1024 * 1024;
+const jobs = new Map();
+
+function send(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(body),
+    'cache-control': 'no-store',
+    'access-control-allow-origin': process.env.CORS_ORIGIN || 'http://localhost:5173',
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-headers': 'content-type, authorization',
+  });
+  res.end(body);
+}
+
+async function readJson(req) {
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) {
+      const error = new Error('La solicitud supera el límite de 28 MB.');
+      error.status = 413;
+      throw error;
+    }
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    const error = new Error('El cuerpo debe ser JSON válido.');
+    error.status = 400;
+    throw error;
+  }
+}
+
+export function validateJobPayload(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return 'El trabajo debe ser un objeto JSON.';
+  if (!Array.isArray(payload.characters) || payload.characters.length < 1 || payload.characters.length > 6) {
+    return 'Agrega entre 1 y 6 personajes.';
+  }
+  if (!Array.isArray(payload.takes) || payload.takes.length < 2 || payload.takes.length > 6) {
+    return 'El guion debe contener entre 2 y 6 tomas.';
+  }
+  if (!['9:16', '16:9'].includes(payload.format)) return 'El formato debe ser 9:16 o 16:9.';
+
+  const ids = new Set();
+  for (const person of payload.characters) {
+    if (!person || typeof person.id !== 'string' || !person.id.trim() || typeof person.name !== 'string' || !person.name.trim()) {
+      return 'Cada personaje necesita un id y un nombre.';
+    }
+    if (ids.has(person.id)) return 'Los identificadores de personajes deben ser únicos.';
+    ids.add(person.id);
+    const image = person.image;
+    if (!image || !/^image\/(png|jpeg|webp)$/.test(image.mimeType || '') || typeof image.dataUrl !== 'string') {
+      return `Falta una imagen PNG, JPEG o WebP válida para ${person.name}.`;
+    }
+    if (image.dataUrl.length > MAX_IMAGE_CHARS || !image.dataUrl.startsWith(`data:${image.mimeType};base64,`)) {
+      return `La imagen de ${person.name} supera el límite o no es una imagen base64 válida.`;
+    }
+  }
+
+  for (let i = 0; i < payload.takes.length; i += 1) {
+    const take = payload.takes[i];
+    if (take?.number !== i + 1 || !Array.isArray(take.dialogues) || take.dialogues.length === 0) {
+      return `La toma ${i + 1} debe tener su número correcto y al menos un diálogo.`;
+    }
+    for (const line of take.dialogues) {
+      if (!ids.has(line?.characterId) || typeof line?.text !== 'string' || !line.text.trim() || line.text.length > 2000) {
+        return `Hay un diálogo vacío, demasiado largo o asignado a un personaje inexistente en la toma ${i + 1}.`;
+      }
+    }
+  }
+  return '';
+}
+
+export function createVideoShotServer({ pipeline = null } = {}) {
+  return createHttpServer(async (req, res) => {
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, {
+        'access-control-allow-origin': process.env.CORS_ORIGIN || 'http://localhost:5173',
+        'access-control-allow-methods': 'GET, POST, OPTIONS',
+        'access-control-allow-headers': 'content-type, authorization',
+      });
+      res.end();
+      return;
+    }
+
+    const url = new URL(req.url || '/', 'http://localhost');
+    if (req.method === 'GET' && url.pathname === '/api/health') {
+      return send(res, 200, {
+        service: 'la-pauta-videoshot',
+        status: 'online',
+        generationReady: Boolean(pipeline?.process),
+        pipeline: pipeline?.name || 'not-configured',
+        message: pipeline?.process
+          ? 'El adaptador de producción está conectado.'
+          : 'La API está activa, pero todavía falta conectar los modelos propios de imagen, voz y render. No se aceptan trabajos falsos.',
+      });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/jobs') {
+      if (typeof pipeline?.process !== 'function') {
+        return send(res, 503, {
+          error: 'PIPELINE_NOT_CONFIGURED',
+          message: 'El servidor todavía no tiene conectados los modelos propios de caricatura, voz y render. No se ha generado ningún vídeo.',
+        });
+      }
+      try {
+        const payload = await readJson(req);
+        const invalid = validateJobPayload(payload);
+        if (invalid) return send(res, 400, { error: 'INVALID_JOB', message: invalid });
+        const id = randomUUID();
+        const job = { id, status: 'queued', phase: 'queued', progress: 0, createdAt: new Date().toISOString(), error: null, result: null };
+        jobs.set(id, job);
+        Promise.resolve().then(() => pipeline.process(payload, {
+          jobId: id,
+          reportProgress(update = {}) {
+            const current = jobs.get(id);
+            if (!current || current.status !== 'processing') return;
+            current.phase = String(update.phase || current.phase);
+            current.progress = Math.max(0, Math.min(99, Number(update.progress) || 0));
+          },
+        })).then((result) => {
+          const current = jobs.get(id);
+          if (!current) return;
+          if (!result || typeof result.url !== 'string' || !/^https?:\/\//.test(result.url)) {
+            throw new Error('El motor terminó sin entregar una URL de vídeo válida.');
+          }
+          current.status = 'completed';
+          current.phase = 'completed';
+          current.progress = 100;
+          current.result = { url: result.url, mimeType: result.mimeType || 'video/mp4', durationSeconds: Number(result.durationSeconds) || null };
+        }).catch((error) => {
+          const current = jobs.get(id);
+          if (!current) return;
+          current.status = 'failed';
+          current.phase = 'failed';
+          current.error = String(error?.message || 'Falló el motor de producción.');
+        });
+        job.status = 'processing';
+        return send(res, 202, { jobId: id, status: job.status, statusUrl: `/api/jobs/${id}` });
+      } catch (error) {
+        return send(res, error.status || 400, { error: 'BAD_REQUEST', message: error.message });
+      }
+    }
+
+    const match = url.pathname.match(/^\/api\/jobs\/([0-9a-f-]{36})(\/result)?$/i);
+    if (req.method === 'GET' && match) {
+      const job = jobs.get(match[1]);
+      if (!job) return send(res, 404, { error: 'JOB_NOT_FOUND', message: 'No existe ese trabajo.' });
+      if (match[2]) {
+        if (job.status !== 'completed') return send(res, 409, { error: 'RESULT_NOT_READY', status: job.status, message: 'El vídeo todavía no está listo.' });
+        return send(res, 200, job.result);
+      }
+      return send(res, 200, {
+        jobId: job.id, status: job.status, phase: job.phase, progress: job.progress,
+        error: job.error, createdAt: job.createdAt,
+      });
+    }
+
+    return send(res, 404, { error: 'NOT_FOUND', message: 'Ruta no encontrada.' });
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const port = Number(process.env.PORT || 8787);
+  const server = createVideoShotServer();
+  server.listen(port, '0.0.0.0', () => {
+    console.log(`La Pauta VideoShot API escuchando en el puerto ${port}. Modelos: no configurados.`);
+  });
+}
