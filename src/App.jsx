@@ -250,6 +250,7 @@ export default function App() {
               action: direction.action,
               actionTime: elapsedLine,
               time: local + index * 0.73,
+              isSpeaking,
               speechLevel: isSpeaking && item ? sampleEnvelope(item.env, elapsedLine, item.rate) : 0,
               viseme: isSpeaking && item ? visemeAt(item.text, elapsedLine, item.buffer.duration / item.rate) : 'rest',
               emotion: direction.emotion,
