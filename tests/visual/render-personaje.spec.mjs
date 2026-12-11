@@ -212,11 +212,26 @@ test('render 3D real de dos personajes y grabación con audio', async ({ page })
     const extracted = [];
     for (const [index, fraction] of [0.05, 0.5, 0.93].entries()) {
       const target = Math.min(duration - 0.04, Math.max(0.02, duration * fraction));
-      video.currentTime = target;
       await new Promise((resolve, reject) => {
-        video.onseeked = resolve;
-        video.onerror = () => reject(new Error('No se pudo extraer el fotograma ' + index));
+        const onSeeked = () => {
+          cleanup();
+          resolve();
+        };
+        const onError = () => {
+          cleanup();
+          reject(new Error('No se pudo extraer el fotograma ' + index));
+        };
+        const cleanup = () => {
+          video.removeEventListener('seeked', onSeeked);
+          video.removeEventListener('error', onError);
+        };
+        video.addEventListener('seeked', onSeeked, { once: true });
+        video.addEventListener('error', onError, { once: true });
+        video.currentTime = target;
       });
+      if (typeof video.requestVideoFrameCallback === 'function') {
+        await new Promise((resolve) => video.requestVideoFrameCallback(() => resolve()));
+      }
       const frameCanvas = document.createElement('canvas');
       frameCanvas.width = width;
       frameCanvas.height = height;
