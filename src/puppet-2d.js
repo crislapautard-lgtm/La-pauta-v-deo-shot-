@@ -61,6 +61,7 @@ function drawActor(ctx, actor, state, time, index) {
   const centerX = W * (.5 + (Number(state.x) || 0) * .19 + towardCenter + leaving);
   const floorY = H * .79 + (Number(state.z) || 0) * 14 * scale;
   const walk = /walk|run|exit|farewell|alejar|acercar|salir|entrar/i.test(action);
+  const talking = /talk|speak|dialog|hablar/i.test(action) || Number(state.speechLevel) > .035;
   const wave = /wave|greet|point|phone|reassure|embrace|salud|saludar|señal|tel[eé]fono|abraz/i.test(action);
   const sad = /sad|cry|llor|triste/i.test(state.emotion || '') || /sad|cry/.test(action);
   const angry = /angry|anger|enoj|furia/i.test(state.emotion || '') || action === 'angry';
@@ -69,7 +70,7 @@ function drawActor(ctx, actor, state, time, index) {
   const t = Number(state.time) || time;
   const phase = t * (walk ? 7.5 : 2.1) + index * 1.7;
   const stride = walk ? Math.sin(phase) : Math.sin(phase) * .035;
-  const breathe = Math.sin(t * 2.1 + index) * 2.2 * scale;
+  const breathe = Math.sin(t * 2.1 + index) * 3.5 * scale;
   const unit = Math.min(W, H) * .001;
   const bodyW = 118 * scale, bodyH = 206 * scale;
   const headR = 64 * scale;
@@ -80,7 +81,7 @@ function drawActor(ctx, actor, state, time, index) {
   const skin = actor.skin;
   const hair = actor.hair;
   ctx.save();
-  ctx.translate(centerX, floorY);
+  ctx.translate(centerX, floorY + breathe * .22);
   ctx.scale(1 + (walk ? Math.abs(stride) * .025 : 0), 1);
   // Ground shadow
   ctx.fillStyle = 'rgba(36,28,37,.17)';
@@ -98,8 +99,8 @@ function drawActor(ctx, actor, state, time, index) {
   rounded(ctx, -56 * scale + stride * 20 * scale, -17 * scale, 52 * scale, 19 * scale, 9 * scale);
   rounded(ctx, 7 * scale - stride * 20 * scale, -17 * scale, 52 * scale, 19 * scale, 9 * scale);
   // Arms behind torso
-  const armSwing = walk ? stride * 24 * scale : 0;
-  const raised = wave ? Math.sin(t * 2.2 + index) * 8 * scale : 0;
+  const armSwing = walk ? stride * 24 * scale : talking ? Math.sin(phase * .8) * 8 * scale : 0;
+  const raised = wave ? Math.sin(t * 2.2 + index) * 8 * scale : talking ? Math.sin(phase * .9 + index) * 6 * scale : 0;
   const leftHand = action === 'embrace' ? [-118, -245] : [-77 - armSwing, -125];
   const rightHand = action === 'point' ? [132, -205] : action === 'phone' ? [58, -285] : action === 'embrace' ? [118, -245] : [wave ? 96 : 78, -128 - raised];
   drawLimb(ctx, -48 * scale, -265 * scale, -83 * scale - armSwing, -190 * scale, 25 * scale, shirt, true);
@@ -132,7 +133,7 @@ function drawActor(ctx, actor, state, time, index) {
   // Head and face
   ctx.save();
   ctx.translate(headX, headY);
-  const tilt = (sad ? -.06 : angry ? .035 : 0) + Math.sin(t * .8 + index) * .025;
+  const tilt = (sad ? -.06 : angry ? .035 : 0) + Math.sin(t * .8 + index) * .045;
   ctx.rotate(tilt);
   if (actor.photo) {
     ctx.save();
