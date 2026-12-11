@@ -307,6 +307,12 @@ export default function App() {
             });
           });
         }
+        // Algunos navegadores omiten cuadros de canvas idénticos. Este píxel
+        // alterna dos tonos casi negros para mantener viva la pista de vídeo
+        // durante pausas de diálogo sin alterar visualmente la escena.
+        const capturePulse = Math.floor(time * runtimeProfile.frameRate) % 2 ? 2 : 3;
+        ctx.fillStyle = `rgb(${capturePulse},${capturePulse},${capturePulse})`;
+        ctx.fillRect(width - 1, height - 1, 1, 1);
       };
 
       setStatus('Preparando grabación…');
