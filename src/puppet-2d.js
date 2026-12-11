@@ -24,11 +24,53 @@ function colorFromPhoto(photo, fallback) {
   } catch { return fallback; }
 }
 
+function removeEdgeWhiteBackground(image) {
+  const canvas = document.createElement('canvas');
+  const ratio = Math.min(1, 640 / Math.max(image.width, image.height));
+  canvas.width = Math.max(1, Math.round(image.width * ratio));
+  canvas.height = Math.max(1, Math.round(image.height * ratio));
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const pixels = frame.data;
+  const w = canvas.width, h = canvas.height;
+  const seen = new Uint8Array(w * h);
+  const queue = new Int32Array(w * h);
+  let read = 0, write = 0;
+  const isBackground = (p) => {
+    const i = p * 4;
+    const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+    return pixels[i + 3] > 0 && Math.min(r, g, b) > 218 && Math.max(r, g, b) - Math.min(r, g, b) < 38;
+  };
+  const add = (p) => {
+    if (p < 0 || p >= w * h || seen[p] || !isBackground(p)) return;
+    seen[p] = 1;
+    queue[write++] = p;
+  };
+  for (let x = 0; x < w; x += 1) { add(x); add((h - 1) * w + x); }
+  for (let y = 1; y < h - 1; y += 1) { add(y * w); add(y * w + w - 1); }
+  while (read < write) {
+    const p = queue[read++];
+    pixels[p * 4 + 3] = 0;
+    const x = p % w;
+    if (x > 0) add(p - 1);
+    if (x + 1 < w) add(p + 1);
+    if (p >= w) add(p - w);
+    if (p + w < w * h) add(p + w);
+  }
+  ctx.putImageData(frame, 0, 0);
+  return canvas;
+}
+
 function loadPhoto(file) {
   return new Promise((resolve, reject) => {
     const image = new Image();
     const url = URL.createObjectURL(file);
-    image.onload = () => { URL.revokeObjectURL(url); resolve(image); };
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      try { resolve(removeEdgeWhiteBackground(image)); }
+      catch { resolve(image); }
+    };
     image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo abrir la fotografía.')); };
     image.src = url;
   });
@@ -149,8 +191,6 @@ function drawActor(ctx, actor, state, time, index) {
     ctx.drawImage(image, cropX, cropY, cropSize, cropSize, -headR * .9, -headR * 1.1, headR * 1.8, headR * 2.2);
     ctx.filter = 'none';
     ctx.restore();
-    ctx.strokeStyle = 'rgba(45,30,35,.3)'; ctx.lineWidth = 4 * scale;
-    ctx.beginPath(); ctx.ellipse(0, 0, headR * .88, headR * 1.08, 0, 0, Math.PI * 2); ctx.stroke();
   } else {
     const face = ctx.createLinearGradient(-headR, -headR, headR, headR);
     face.addColorStop(0, skin); face.addColorStop(1, '#a96e55');
@@ -167,32 +207,33 @@ function drawActor(ctx, actor, state, time, index) {
     else ctx.arc(0, headR * .35, 17 * scale, .15, Math.PI - .15);
     ctx.stroke();
   }
-  // Ojos, cejas, nariz y boca se dibujan por encima del retrato para
-  // mantener una lectura clara incluso cuando la foto es pequeña.
+  // Los rasgos se dibujan solo cuando no hay foto. Dibujarlos encima
+  // de una cara ilustrada duplicaba ojos, cejas y nariz.
   const blink = Math.sin(t * 2.25 + index * 2.4) > .985;
-  ctx.strokeStyle = '#382c35'; ctx.lineWidth = 3.2 * scale; ctx.lineCap = 'round';
-  ctx.beginPath();
-  if (sad) { ctx.moveTo(-headR * .46, -headR * .27); ctx.lineTo(-headR * .18, -headR * .2); ctx.moveTo(headR * .18, -headR * .2); ctx.lineTo(headR * .46, -headR * .27); }
-  else if (angry) { ctx.moveTo(-headR * .46, -headR * .24); ctx.lineTo(-headR * .18, -headR * .3); ctx.moveTo(headR * .18, -headR * .3); ctx.lineTo(headR * .46, -headR * .24); }
-  else { ctx.moveTo(-headR * .43, -headR * .22); ctx.lineTo(-headR * .2, -headR * .24); ctx.moveTo(headR * .2, -headR * .24); ctx.lineTo(headR * .43, -headR * .22); }
-  ctx.stroke();
-  if (blink) {
-    ctx.beginPath(); ctx.moveTo(-headR * .43, -headR * .1); ctx.lineTo(-headR * .2, -headR * .1); ctx.moveTo(headR * .2, -headR * .1); ctx.lineTo(headR * .43, -headR * .1); ctx.stroke();
-  } else {
-    for (const eyeX of [-headR * .31, headR * .31]) {
-      ctx.fillStyle = '#fff8ed'; ctx.beginPath(); ctx.ellipse(eyeX, -headR * .1, 6 * scale, 7 * scale, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#302532'; ctx.beginPath(); ctx.arc(eyeX, -headR * .09, 3.2 * scale, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(eyeX - 1 * scale, -headR * .12, 1.2 * scale, 0, Math.PI * 2); ctx.fill();
+  if (!actor.photo) {
+    ctx.strokeStyle = '#382c35'; ctx.lineWidth = 3.2 * scale; ctx.lineCap = 'round';
+    ctx.beginPath();
+    if (sad) { ctx.moveTo(-headR * .46, -headR * .27); ctx.lineTo(-headR * .18, -headR * .2); ctx.moveTo(headR * .18, -headR * .2); ctx.lineTo(headR * .46, -headR * .27); }
+    else if (angry) { ctx.moveTo(-headR * .46, -headR * .24); ctx.lineTo(-headR * .18, -headR * .3); ctx.moveTo(headR * .18, -headR * .3); ctx.lineTo(headR * .46, -headR * .24); }
+    else { ctx.moveTo(-headR * .43, -headR * .22); ctx.lineTo(-headR * .2, -headR * .24); ctx.moveTo(headR * .2, -headR * .24); ctx.lineTo(headR * .43, -headR * .22); }
+    ctx.stroke();
+    if (blink) {
+      ctx.beginPath(); ctx.moveTo(-headR * .43, -headR * .1); ctx.lineTo(-headR * .2, -headR * .1); ctx.moveTo(headR * .2, -headR * .1); ctx.lineTo(headR * .43, -headR * .1); ctx.stroke();
+    } else {
+      for (const eyeX of [-headR * .31, headR * .31]) {
+        ctx.fillStyle = '#fff8ed'; ctx.beginPath(); ctx.ellipse(eyeX, -headR * .1, 6 * scale, 7 * scale, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#302532'; ctx.beginPath(); ctx.arc(eyeX, -headR * .09, 3.2 * scale, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(eyeX - 1 * scale, -headR * .12, 1.2 * scale, 0, Math.PI * 2); ctx.fill();
+      }
     }
+    ctx.fillStyle = 'rgba(125,75,62,.35)';
+    ctx.beginPath(); ctx.ellipse(0, headR * .2, 3.5 * scale, 5 * scale, 0, 0, Math.PI * 2); ctx.fill();
   }
-  ctx.fillStyle = 'rgba(125,75,62,.35)';
-  ctx.beginPath(); ctx.ellipse(0, headR * .2, 3.5 * scale, 5 * scale, 0, 0, Math.PI * 2); ctx.fill();
   const speech = Number(state.speechLevel) > .035;
   if (speech) {
     const mouth = Math.max(3, 5 + Number(state.speechLevel) * 15) * scale;
     ctx.fillStyle = '#572b36'; ctx.beginPath(); ctx.ellipse(0, headR * .47, 8 * scale, mouth, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillRect(-3 * scale, headR * .47 - mouth * .45, 6 * scale, 2 * scale);
-  } else {
+  } else if (!actor.photo) {
     ctx.strokeStyle = '#75483d'; ctx.lineWidth = 3 * scale; ctx.beginPath();
     if (sad) ctx.arc(0, headR * .58, 12 * scale, Math.PI * 1.12, Math.PI * 1.88);
     else if (angry) ctx.arc(0, headR * .58, 12 * scale, Math.PI * .12, Math.PI * .88);
