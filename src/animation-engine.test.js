@@ -21,7 +21,7 @@ test('action planner understands explicit bracketed Spanish cues', () => {
 });
 
 test('character brain changes camera, movement and fallback acting between takes', () => {
-  const first = planCharacterPerformance({ voice: 'LUISA', text: 'Estoy aquí contigo' }, { shotIndex: 0, lineIndex: 0 });
+  const first = planCharacterPerformance({ voice: 'LUISA', text: 'Mañana veremos el camino' }, { shotIndex: 0, lineIndex: 0 });
   const second = planCharacterPerformance({ voice: 'LUISA', text: 'Estoy aquí contigo' }, { shotIndex: 1, lineIndex: 0 });
   assert.notEqual(first.action, second.action);
   assert.notEqual(first.camera, second.camera);
