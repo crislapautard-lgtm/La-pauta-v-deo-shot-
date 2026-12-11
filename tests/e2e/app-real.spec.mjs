@@ -249,7 +249,7 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
       const time=shotDurations.slice(0,shot).reduce((a,b)=>a+b,0)+shotDurations[shot]*pct;
       const name=`toma${shot+1}_${Math.round(pct*100)}.png`;
       const frame=path.join(framesDir,name);
-      execFileSync('ffmpeg',['-y','-ss',String(time),'-i',file,'-frames:v','1','-vf','scale=540:960',frame],{stdio:'ignore'});
+      execFileSync('ffmpeg',['-y','-i',file,'-ss',String(time),'-frames:v','1','-vf','scale=540:960',frame],{stdio:'ignore'});
       const metrics=await imageStats(page,frame,shot);
       expect(metrics.darkRatio,`${name}: píxeles oscuros <3%`).toBeLessThan(.03);
       expect(metrics.skyBlueRatio,`${name}: cielo azul en 10% superior`).toBeGreaterThan(.5);
