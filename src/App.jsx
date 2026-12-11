@@ -158,7 +158,6 @@ export default function App() {
     let riggedStage;
     let stream;
     let raf;
-    let captureTimer;
     let recorder;
     try {
       audioContext = new (window.AudioContext || window.webkitAudioContext)();
