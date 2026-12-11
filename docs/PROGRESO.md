@@ -97,3 +97,11 @@ Artefactos del run 48671733066:
 
 ## Siguiente paso
 Completar render WebGL real en Chromium, comprobar píxeles y grabar/inspeccionar un archivo de vídeo con pista de audio.
+
+## Incidencia de exportación — sincronización de captura (2026-12-10)
+
+- El run `48680948129` confirmó que la prueba WebGL aislada grabó audio/vídeo durante 3,14 s, pero la prueba integral produjo una pista de vídeo de solo 2,11 s frente a una escena esperada de aproximadamente 10,6 s.
+- Causa operativa observada: el render WebGL por software no sostiene los 20–30 FPS solicitados por `canvas.captureStream()`; el flujo de vídeo queda con una cadencia de fotogramas demasiado alta para la cantidad real de cuadros que puede entregar el render.
+- Mitigación aplicada en `src/mobile-runtime.js`: limitar temporalmente la cadencia de captura a 6 FPS para que el tiempo de los cuadros exportados no se comprima respecto al reloj de la escena.
+- **Límite explícito:** esta mitigación prioriza duración/sincronía y compatibilidad en dispositivos modestos; no satisface todavía el objetivo de 24 FPS fluidos. La calidad temporal debe mejorarse posteriormente con una composición desacoplada del render 3D (fotogramas 2D duplicados/interpolados) y volver a medirse en un dispositivo real.
+- Estado: corrección subida a la rama; pendiente de nueva ejecución E2E. No se declara aprobada la Fase 1c hasta que ffprobe confirme duración de vídeo/audio dentro de 0,6 s y se revisen los seis fotogramas exportados.
