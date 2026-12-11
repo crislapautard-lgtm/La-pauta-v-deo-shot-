@@ -160,3 +160,12 @@ La referencia de vídeo compartida por el usuario es una guía de movimiento y a
 
 ### Aceptación visual
 La revisión debe responder: «¿Se ve como un vídeo 3D sencillo pero atractivo que alguien compartiría?» y no «¿Copia exactamente la referencia?». Se debe inspeccionar el vídeo exportado completo y comprobar continuidad, legibilidad, encuadre, movimiento y acabado general. La aprobación técnica de build/exportación no sustituye esta revisión.
+
+
+## Primera mejora de acabado visual propio — 2026-12-11
+
+- Se añadieron detalles de vestuario por capas al personaje procedural (solapas, corbata, botones y mechones de cabello) para alejarlo de la silueta de cápsula lisa sin aumentar dependencias ni descargar modelos grandes.
+- Se enriqueció el fondo 2D con sendero en perspectiva, líneas de profundidad, brillos ambientales, follaje desenfocado en los bordes, luz cálida y viñeta suave. El centro queda despejado para la actuación.
+- Estas mejoras son una primera iteración estética, no una aprobación visual. Hay que inspeccionar fotogramas reales y ajustar si los detalles tapan el cuerpo, generan artefactos o no se perciben en móvil.
+- Mantener la dirección creativa original: vídeo 3D sencillo, atractivo y compartible, con identidad propia; el vídeo de referencia orienta el movimiento, no exige copiar su estilo.
+- Siguiente validación: unit tests, build, WebGL y E2E de exportación con duración y pistas de audio/vídeo; después revisar fotogramas de inicio, mitad y final.
