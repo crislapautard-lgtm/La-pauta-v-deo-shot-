@@ -20,7 +20,7 @@ const VISemeForChar = (char) => {
 
 /** Estima formas de boca a lo largo de la línea; no sustituye alineación fonética por audio. */
 export function visemeAt(text = '', seconds = 0, duration = 1) {
-  const chars = text.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().match(/[a-zñ]/g) || [];
+  const chars = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/[a-zñ]/g) || [];
   if (!chars.length || seconds < 0 || seconds >= duration) return 'rest';
   const weighted = chars.map((char) => ({ shape: VISemeForChar(char), weight: /[aeiou]/.test(char) ? 1.35 : 0.78 }));
   const totalWeight = weighted.reduce((sum, item) => sum + item.weight, 0);
