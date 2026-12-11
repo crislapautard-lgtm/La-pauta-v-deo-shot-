@@ -109,5 +109,55 @@ export function drawFrutiBackdrop(ctx, width, height, shotIndex, image = null) {
     ctx.fillStyle = '#ffcf38';
     ctx.beginPath(); ctx.arc(x, y, r * 0.38, 0, Math.PI * 2); ctx.fill();
   }
+  // Capas de profundidad y acabado visual, dibujadas en 2D para ahorrar GPU.
+  const groundTop = height * 0.66;
+  ctx.save();
+  ctx.fillStyle = 'rgba(103,72,43,.20)';
+  ctx.beginPath();
+  ctx.moveTo(width * 0.40, groundTop);
+  ctx.lineTo(width * 0.60, groundTop);
+  ctx.lineTo(width * 1.08, height);
+  ctx.lineTo(-width * 0.08, height);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,220,151,.22)';
+  ctx.lineWidth = Math.max(2, width * 0.003);
+  for (let line = 0; line < 7; line += 1) {
+    const x = width * (0.42 + line * 0.026);
+    ctx.beginPath();
+    ctx.moveTo(x, groundTop + height * 0.015);
+    ctx.lineTo(width * (0.08 + line * 0.14), height);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 18; i += 1) {
+    const x = width * (((i * 37 + shotIndex * 19) % 97) / 100);
+    const y = height * (0.12 + ((i * 23 + shotIndex * 11) % 53) / 100);
+    const radius = width * (0.003 + (i % 3) * 0.002);
+    ctx.fillStyle = i % 3 ? 'rgba(255,245,196,.30)' : 'rgba(255,190,100,.24)';
+    ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
+  }
+  // Follaje cercano desenfocado en los bordes; el centro queda libre para actuar.
+  ctx.filter = 'blur(' + Math.max(5, width * 0.012) + 'px)';
+  for (const side of [-1, 1]) {
+    const edgeX = side < 0 ? -width * 0.035 : width * 1.035;
+    for (let leaf = 0; leaf < 5; leaf += 1) {
+      const y = height * (0.24 + leaf * 0.12);
+      ctx.fillStyle = leaf % 2 ? 'rgba(35,104,55,.52)' : 'rgba(88,139,57,.50)';
+      ctx.beginPath();
+      ctx.ellipse(edgeX + side * leaf * width * 0.008, y, width * 0.065, height * 0.026, side * -0.42, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.filter = 'none';
+  const warmLight = ctx.createLinearGradient(0, 0, 0, height);
+  warmLight.addColorStop(0, 'rgba(255,238,190,.08)');
+  warmLight.addColorStop(0.58, 'rgba(255,181,93,.02)');
+  warmLight.addColorStop(1, 'rgba(44,28,22,.18)');
+  ctx.fillStyle = warmLight; ctx.fillRect(0, 0, width, height);
+  const vignette = ctx.createRadialGradient(width * 0.5, height * 0.48, width * 0.18, width * 0.5, height * 0.48, width * 0.78);
+  vignette.addColorStop(0, 'rgba(20,20,30,0)');
+  vignette.addColorStop(1, 'rgba(20,20,30,.24)');
+  ctx.fillStyle = vignette; ctx.fillRect(0, 0, width, height);
+  ctx.restore();
 }
 
