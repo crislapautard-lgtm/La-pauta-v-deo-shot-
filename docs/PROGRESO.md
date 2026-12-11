@@ -105,3 +105,12 @@ Completar render WebGL real en Chromium, comprobar píxeles y grabar/inspecciona
 - Mitigación aplicada en `src/mobile-runtime.js`: limitar temporalmente la cadencia de captura a 6 FPS para que el tiempo de los cuadros exportados no se comprima respecto al reloj de la escena.
 - **Límite explícito:** esta mitigación prioriza duración/sincronía y compatibilidad en dispositivos modestos; no satisface todavía el objetivo de 24 FPS fluidos. La calidad temporal debe mejorarse posteriormente con una composición desacoplada del render 3D (fotogramas 2D duplicados/interpolados) y volver a medirse en un dispositivo real.
 - Estado: corrección subida a la rama; pendiente de nueva ejecución E2E. No se declara aprobada la Fase 1c hasta que ffprobe confirme duración de vídeo/audio dentro de 0,6 s y se revisen los seis fotogramas exportados.
+
+
+## Corrección de captura desacoplada — 2026-12-10
+
+- Se corrigieron las dos expectativas obsoletas de `src/mobile-runtime.test.js`: el perfil de salida ahora declara 24 FPS tanto en móvil como en escritorio.
+- `src/App.jsx` intenta usar `canvas.captureStream(0)` y `CanvasCaptureMediaStreamTrack.requestFrame()` con un temporizador de 24 FPS. Cuando el navegador no ofrece `requestFrame()`, usa `captureStream(24)` como alternativa.
+- La captura manual solicita el último cuadro disponible a intervalos regulares; si el render 3D se retrasa, puede repetir el cuadro anterior. Esto apunta a conservar la cadencia temporal del archivo sin exigir 24 renders 3D completos por segundo.
+- El temporizador se detiene al finalizar la grabación y también ante errores.
+- **No verificado todavía:** no se ha ejecutado una nueva prueba E2E con estos commits. El intento anterior de Actions falló antes del build por las dos expectativas antiguas (38/40 pruebas pasaron). No declarar resuelta la sincronización ni aprobada la Fase 1c hasta comprobar con ffprobe la duración de vídeo/audio y revisar fotogramas reales.
