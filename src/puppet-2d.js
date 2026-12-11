@@ -51,12 +51,19 @@ function drawLimb(ctx, x1, y1, x2, y2, width, color, hand = false) {
 function drawActor(ctx, actor, state, time, index) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
   const scale = Math.min(W / 720, H / 1280);
-  const centerX = W * (.5 + (Number(state.x) || 0) * .19);
+  const action = String(state.action || '').toLowerCase();
+  const actionTime = Math.max(0, Number(state.actionTime) || 0);
+  const side = Math.sign(Number(state.x) || (index ? 1 : -1));
+  const traveling = /walk|run|exit|farewell|alejar|acercar|salir|entrar/.test(action);
+  const travel = traveling ? Math.min(.42, actionTime * (action === 'run' ? .18 : .095)) : 0;
+  const towardCenter = /walk|run/.test(action) ? -side * travel * .55 : 0;
+  const leaving = /exit|farewell|alejar|salir/.test(action) ? side * travel : 0;
+  const centerX = W * (.5 + (Number(state.x) || 0) * .19 + towardCenter + leaving);
   const floorY = H * .79 + (Number(state.z) || 0) * 14 * scale;
-  const walk = /walk|run|alejar|acercar|salir|entrar/i.test(state.action || '');
-  const wave = /wave|salud|saludar|point|señal|phone|tel[eé]fono|embrace|abraz/i.test(state.action || '');
-  const sad = /sad|cry|llor|triste/i.test(state.emotion || '');
-  const angry = /angry|anger|enoj|furia/i.test(state.emotion || '');
+  const walk = /walk|run|exit|farewell|alejar|acercar|salir|entrar/i.test(action);
+  const wave = /wave|greet|point|phone|reassure|embrace|salud|saludar|señal|tel[eé]fono|abraz/i.test(action);
+  const sad = /sad|cry|llor|triste/i.test(state.emotion || '') || /sad|cry/.test(action);
+  const angry = /angry|anger|enoj|furia/i.test(state.emotion || '') || action === 'angry';
   const happy = /happy|joy|alegr|laugh|r[ií]e/i.test(state.emotion || '');
   const t = Number(state.time) || time;
   const phase = t * (walk ? 7.5 : 2.1) + index * 1.7;
@@ -149,7 +156,14 @@ function drawActor(ctx, actor, state, time, index) {
     else ctx.arc(0, headR * .35, 17 * scale, .15, Math.PI - .15);
     ctx.stroke();
   }
-  // Animated eyelids and mouth overlay, also visible over the uploaded portrait.
+  // Animated eyelids, emotion cues and mouth overlay, also visible over the uploaded portrait.
+  if (sad || angry || surprised) {
+    ctx.strokeStyle = '#382c35'; ctx.lineWidth = 4 * scale; ctx.lineCap = 'round';
+    ctx.beginPath();
+    if (sad) { ctx.moveTo(-headR * .46, -headR * .27); ctx.lineTo(-headR * .18, -headR * .2); ctx.moveTo(headR * .18, -headR * .2); ctx.lineTo(headR * .46, -headR * .27); }
+    else { ctx.moveTo(-headR * .46, -headR * .24); ctx.lineTo(-headR * .18, -headR * .3); ctx.moveTo(headR * .18, -headR * .3); ctx.lineTo(headR * .46, -headR * .24); }
+    ctx.stroke();
+  }
   const blink = (Math.sin(t * 2.25 + index * 2.4) > .985);
   if (blink) {
     ctx.strokeStyle = '#382c35'; ctx.lineWidth = 4 * scale;
