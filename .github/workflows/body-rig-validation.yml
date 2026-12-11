@@ -37,6 +37,9 @@ jobs:
       - name: Run unit tests
         run: npm test
 
+      - name: Run own server API tests
+        run: npm run test:server
+
       - name: Build application
         run: npm run build
       - name: Install Chromium for visual validation
