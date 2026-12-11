@@ -99,10 +99,12 @@ function drawActor(ctx, actor, state, time, index) {
   // Arms behind torso
   const armSwing = walk ? stride * 24 * scale : 0;
   const raised = wave ? Math.sin(t * 2.2 + index) * 8 * scale : 0;
+  const leftHand = action === 'embrace' ? [-118, -245] : [-77 - armSwing, -125];
+  const rightHand = action === 'point' ? [132, -205] : action === 'phone' ? [58, -285] : action === 'embrace' ? [118, -245] : [wave ? 96 : 78, -128 - raised];
   drawLimb(ctx, -48 * scale, -265 * scale, -83 * scale - armSwing, -190 * scale, 25 * scale, shirt, true);
-  drawLimb(ctx, -83 * scale - armSwing, -190 * scale, -77 * scale - armSwing, -125 * scale, 19 * scale, skin, true);
+  drawLimb(ctx, -83 * scale - armSwing, -190 * scale, leftHand[0] * scale, leftHand[1] * scale, 19 * scale, skin, true);
   drawLimb(ctx, 48 * scale, -265 * scale, 83 * scale + armSwing, -190 * scale - raised, 25 * scale, shirt, true);
-  drawLimb(ctx, 83 * scale + armSwing, -190 * scale - raised, wave ? 96 * scale : 78 * scale, -128 * scale - raised, 19 * scale, skin, true);
+  drawLimb(ctx, 83 * scale + armSwing, -190 * scale - raised, rightHand[0] * scale, rightHand[1] * scale, 19 * scale, skin, true);
   // Torso with soft highlight
   const grad = ctx.createLinearGradient(-bodyW / 2, -290 * scale, bodyW / 2, -80 * scale);
   grad.addColorStop(0, shirt); grad.addColorStop(.52, shirt); grad.addColorStop(1, 'rgba(20,20,35,.28)');
@@ -156,23 +158,42 @@ function drawActor(ctx, actor, state, time, index) {
     else ctx.arc(0, headR * .35, 17 * scale, .15, Math.PI - .15);
     ctx.stroke();
   }
-  // Animated eyelids, emotion cues and mouth overlay, also visible over the uploaded portrait.
-  if (sad || angry || surprised) {
-    ctx.strokeStyle = '#382c35'; ctx.lineWidth = 4 * scale; ctx.lineCap = 'round';
-    ctx.beginPath();
-    if (sad) { ctx.moveTo(-headR * .46, -headR * .27); ctx.lineTo(-headR * .18, -headR * .2); ctx.moveTo(headR * .18, -headR * .2); ctx.lineTo(headR * .46, -headR * .27); }
-    else { ctx.moveTo(-headR * .46, -headR * .24); ctx.lineTo(-headR * .18, -headR * .3); ctx.moveTo(headR * .18, -headR * .3); ctx.lineTo(headR * .46, -headR * .24); }
+  // Ojos, cejas, nariz y boca se dibujan por encima del retrato para
+  // mantener una lectura clara incluso cuando la foto es pequeña.
+  const blink = Math.sin(t * 2.25 + index * 2.4) > .985;
+  ctx.strokeStyle = '#382c35'; ctx.lineWidth = 3.2 * scale; ctx.lineCap = 'round';
+  ctx.beginPath();
+  if (sad) { ctx.moveTo(-headR * .46, -headR * .27); ctx.lineTo(-headR * .18, -headR * .2); ctx.moveTo(headR * .18, -headR * .2); ctx.lineTo(headR * .46, -headR * .27); }
+  else if (angry) { ctx.moveTo(-headR * .46, -headR * .24); ctx.lineTo(-headR * .18, -headR * .3); ctx.moveTo(headR * .18, -headR * .3); ctx.lineTo(headR * .46, -headR * .24); }
+  else { ctx.moveTo(-headR * .43, -headR * .22); ctx.lineTo(-headR * .2, -headR * .24); ctx.moveTo(headR * .2, -headR * .24); ctx.lineTo(headR * .43, -headR * .22); }
+  ctx.stroke();
+  if (blink) {
+    ctx.beginPath(); ctx.moveTo(-headR * .43, -headR * .1); ctx.lineTo(-headR * .2, -headR * .1); ctx.moveTo(headR * .2, -headR * .1); ctx.lineTo(headR * .43, -headR * .1); ctx.stroke();
+  } else {
+    for (const eyeX of [-headR * .31, headR * .31]) {
+      ctx.fillStyle = '#fff8ed'; ctx.beginPath(); ctx.ellipse(eyeX, -headR * .1, 6 * scale, 7 * scale, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#302532'; ctx.beginPath(); ctx.arc(eyeX, -headR * .09, 3.2 * scale, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(eyeX - 1 * scale, -headR * .12, 1.2 * scale, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.fillStyle = 'rgba(125,75,62,.35)';
+  ctx.beginPath(); ctx.ellipse(0, headR * .2, 3.5 * scale, 5 * scale, 0, 0, Math.PI * 2); ctx.fill();
+  const speech = Number(state.speechLevel) > .035;
+  if (speech) {
+    const mouth = Math.max(3, 5 + Number(state.speechLevel) * 15) * scale;
+    ctx.fillStyle = '#572b36'; ctx.beginPath(); ctx.ellipse(0, headR * .47, 8 * scale, mouth, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillRect(-3 * scale, headR * .47 - mouth * .45, 6 * scale, 2 * scale);
+  } else {
+    ctx.strokeStyle = '#75483d'; ctx.lineWidth = 3 * scale; ctx.beginPath();
+    if (sad) ctx.arc(0, headR * .58, 12 * scale, Math.PI * 1.12, Math.PI * 1.88);
+    else if (angry) ctx.arc(0, headR * .58, 12 * scale, Math.PI * .12, Math.PI * .88);
+    else ctx.arc(0, headR * .38, 14 * scale, .18, Math.PI - .18);
     ctx.stroke();
   }
-  const blink = (Math.sin(t * 2.25 + index * 2.4) > .985);
-  if (blink) {
-    ctx.strokeStyle = '#382c35'; ctx.lineWidth = 4 * scale;
-    ctx.beginPath(); ctx.moveTo(-headR * .43, -headR * .1); ctx.lineTo(-headR * .2, -headR * .1); ctx.moveTo(headR * .2, -headR * .1); ctx.lineTo(headR * .43, -headR * .1); ctx.stroke();
-  }
-  if (Number(state.speechLevel) > .035) {
-    const mouth = Math.max(3, 5 + Number(state.speechLevel) * 15) * scale;
-    ctx.fillStyle = '#572b36';
-    ctx.beginPath(); ctx.ellipse(0, headR * .47, 8 * scale, mouth, 0, 0, Math.PI * 2); ctx.fill();
+  if (sad || action === 'cry') {
+    ctx.fillStyle = 'rgba(94,190,235,.9)';
+    ctx.beginPath(); ctx.ellipse(-headR * .34, headR * .08, 2.5 * scale, 7 * scale, -.18, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(headR * .34, headR * .08, 2.5 * scale, 7 * scale, .18, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
 }
