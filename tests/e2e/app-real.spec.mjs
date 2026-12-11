@@ -257,7 +257,7 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
   expect(pageErrors,'errores JS inesperados').toEqual([]);
   expect(consoleErrors,'errores de consola inesperados').toEqual([]);
   const report={
-    phase:'1c',branch:'fix/escenario-fruti-novela',
+    phase:'2D-articulated',branch:'feature/2d-articulated-puppets',
     app:'Vite production build served by vite preview',
     syntheticDoubles:['solo stub de https://js.puter.com/v2/ que devuelve .src con WAV mono PCM 16-bit 22050 Hz; fotos PNG generadas localmente en test'],
     realPuterVoiceTested:false,realPuterVoiceNote:'La voz real de Puter NO se probó.',
