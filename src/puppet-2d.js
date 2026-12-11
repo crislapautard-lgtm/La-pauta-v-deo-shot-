@@ -1,3 +1,5 @@
+import { getRigMotion } from './rig-motion.js';
+
 const PALETTE = ['#f39a54', '#df668b', '#6d9ed8', '#72aa83', '#aa83cf', '#d6a64d'];
 
 function rounded(ctx, x, y, w, h, r) {
@@ -236,14 +238,16 @@ function drawReferenceCharacter(ctx, actor, state, time, index) {
   return true;
 }
 function drawActor(ctx, actor, state, time, index) {
-  if (drawReferenceCharacter(ctx, actor, state, time, index)) return;
+  // Todos los personajes subidos se renderizan como caricaturas vectoriales
+  // articuladas; la foto sirve de referencia cromática, no como sprite plano.
   const W = ctx.canvas.width, H = ctx.canvas.height;
   const scale = Math.min(W / 720, H / 1280) * 1.45;
-  const action = String(state.action || '').toLowerCase();
+  const pose = getRigMotion(state, time, index);
+  const action = pose.action;
   const actionTime = Math.max(0, Number(state.actionTime) || 0);
   const side = Math.sign(Number(state.x) || (index ? 1 : -1));
   const traveling = /walk|run|exit|farewell|alejar|acercar|salir|entrar/.test(action);
-  const travel = traveling ? Math.min(.42, actionTime * (action === 'run' ? .18 : .095)) : 0;
+  const travel = traveling ? pose.travel : 0;
   const towardCenter = /walk|run/.test(action) ? -side * travel * .55 : 0;
   const leaving = /exit|farewell|alejar|salir/.test(action) ? side * travel : 0;
   const centerX = W * (.5 + (Number(state.x) || 0) * .19 + towardCenter + leaving);
@@ -251,14 +255,14 @@ function drawActor(ctx, actor, state, time, index) {
   const walk = /walk|run|exit|farewell|alejar|acercar|salir|entrar/i.test(action);
   const talking = state.isSpeaking === true || /talk|speak|dialog|hablar/i.test(action) || Number(state.speechLevel) > .015;
   const wave = /wave|greet|point|phone|reassure|embrace|salud|saludar|señal|tel[eé]fono|abraz/i.test(action);
-  const sad = /sad|cry|llor|triste/i.test(state.emotion || '') || /sad|cry/.test(action);
-  const angry = /angry|anger|enoj|furia/i.test(state.emotion || '') || action === 'angry';
-  const happy = /happy|joy|alegr|laugh|r[ií]e/i.test(state.emotion || '') || /happy|laugh|greet/.test(action);
-  const surprised = /surprise|sorpresa/i.test(state.emotion || '') || action === 'surprise';
-  const t = Number(state.time) || time;
-  const phase = t * (walk ? 7.5 : 2.1) + index * 1.7;
-  const stride = walk ? Math.sin(phase) : Math.sin(phase) * .035;
-  const breathe = Math.sin(t * 2.1 + index) * 3.5 * scale;
+  const sad = pose.sad;
+  const angry = pose.angry;
+  const happy = pose.happy;
+  const surprised = pose.surprised;
+  const t = pose.t;
+  const phase = pose.phase;
+  const stride = pose.walking ? pose.stride : Math.sin(phase) * .035;
+  const breathe = pose.breath * scale;
   const unit = Math.min(W, H) * .001;
   const bodyW = 118 * scale, bodyH = 206 * scale;
   const headR = 64 * scale;
@@ -290,12 +294,8 @@ function drawActor(ctx, actor, state, time, index) {
   // El diálogo necesita gestos legibles incluso en el perfil móvil de 480 px.
   // Alternamos el balanceo y la elevación de brazos para que cada frase tenga
   // movimiento visible, sin convertir al personaje en una pose exagerada.
-  const armSwing = walk
-    ? stride * 38 * scale
-    : talking ? Math.sin(phase * 1.7 + index * 1.3) * 38 * scale : Math.sin(phase * .8 + index) * 4 * scale;
-  const raised = wave
-    ? Math.sin(t * 2.2 + index) * 16 * scale
-    : talking ? (Math.sin(phase * 1.9 + index * 1.7) * 34 + 18) * scale : Math.sin(phase + index) * 3 * scale;
+  const armSwing = pose.armSwing * scale;
+  const raised = pose.raised * scale;
   const leftHand = action === 'embrace' ? [-118, -245] : [-77 - armSwing, -125];
   const rightHand = action === 'point' ? [132, -205] : action === 'phone' ? [58, -285] : action === 'embrace' ? [118, -245] : [wave ? 96 : 78, -128 - raised];
   drawLimb(ctx, -48 * scale, -265 * scale, -83 * scale - armSwing, -190 * scale, 25 * scale, shirt, true);
@@ -328,7 +328,7 @@ function drawActor(ctx, actor, state, time, index) {
   // Head and face
   ctx.save();
   ctx.translate(headX, headY);
-  const tilt = (sad ? -.06 : angry ? .035 : 0) + Math.sin(t * .8 + index) * .045;
+  const tilt = pose.headTilt;
   ctx.rotate(tilt);
   // Estilo caricatura 2D: el retrato subido se usa como referencia de color,
   // nunca se pega como una fotografía circular sobre el cuerpo ilustrado.
@@ -399,7 +399,7 @@ export function createPuppetStage({ width, height }) {
     canvas,
     async addPhotoCharacter(name, file, onProgress) {
       if (disposed) throw new Error('El escenario 2D ya fue cerrado.');
-      if (onProgress) onProgress('Preparando ilustración 2D y fotografía de referencia…');
+      if (onProgress) onProgress('Analizando colores de la foto y construyendo caricatura 2D articulada…');
       const photo = file ? await loadPhoto(file) : null;
       const index = actors.size;
       const actor = {
@@ -410,8 +410,8 @@ export function createPuppetStage({ width, height }) {
         hair: '#302532'
       };
       actors.set(name, actor);
-      if (onProgress) onProgress('Personaje 2D articulado preparado.');
-      return { name, generated: true, rigged: true, hasAnimations: true, animations: ['Idle', 'Walk', 'Talk', 'Wave', 'Point', 'Turn', 'Cry', 'Laugh', 'Phone', 'Embrace'] };
+      if (onProgress) onProgress('Caricatura 2D articulada lista: cuerpo, brazos, piernas, cabeza y cara animables.');
+      return { name, generated: true, rigged: true, hasAnimations: true, style: '2D vector caricature from photo color reference', animations: ['Idle', 'Walk', 'Talk', 'Wave', 'Point', 'Turn', 'Cry', 'Laugh', 'Phone', 'Embrace'] };
     },
     render(states = {}) {
       if (disposed) return;
