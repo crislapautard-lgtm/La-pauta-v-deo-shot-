@@ -4,7 +4,7 @@ import path from 'node:path';
 
 test('personajes 2D articulados: rostro, cuerpo completo y movimiento', async ({ page }) => {
   await mkdir(path.resolve('test-results/2d'), { recursive: true });
-  await page.goto('http://127.0.0.1:4173/La-pauta-v-deo-shot-/');
+  await page.goto('http://127.0.0.1:4173/', { waitUntil: 'load' });
   const result = await page.evaluate(async () => {
     const { createPuppetStage } = await import('/La-pauta-v-deo-shot-/src/puppet-2d.js');
     const width = 540, height = 960;
