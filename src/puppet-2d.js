@@ -273,7 +273,7 @@ function drawActor(ctx, actor, state, time, index) {
   const skin = actor.skin;
   const hair = actor.hair;
   ctx.save();
-  ctx.translate(centerX, floorY + breathe * .22);
+  ctx.translate(centerX, floorY + breathe * .22 + pose.bodyBob * scale);
   ctx.scale(1 + (walk ? Math.abs(stride) * .025 : 0), 1);
   // Ground shadow
   ctx.fillStyle = 'rgba(36,28,37,.17)';
@@ -371,10 +371,25 @@ function drawActor(ctx, actor, state, time, index) {
     ctx.fillStyle = 'rgba(125,75,62,.35)';
     ctx.beginPath(); ctx.ellipse(0, headR * .2, 3.5 * scale, 5 * scale, 0, 0, Math.PI * 2); ctx.fill();
   }
-  const speech = Number(state.speechLevel) > .035;
+  const speech = Number(state.speechLevel) > .025;
+  const viseme = String(state.viseme || 'neutral').toUpperCase();
   if (speech) {
-    const mouth = Math.max(3, 5 + Number(state.speechLevel) * 15) * scale;
-    ctx.fillStyle = '#572b36'; ctx.beginPath(); ctx.ellipse(0, headR * .47, 8 * scale, mouth, 0, 0, Math.PI * 2); ctx.fill();
+    const energy = Math.max(0, Math.min(1, Number(state.speechLevel) || 0));
+    let mouthW = 8 * scale;
+    let mouthH = Math.max(3, 5 + energy * 13) * scale;
+    if (viseme === 'A') { mouthW *= .95; mouthH = Math.max(mouthH, 15 * scale); }
+    else if (viseme === 'O') { mouthW *= .72; mouthH = Math.max(mouthH, 13 * scale); }
+    else if (viseme === 'U') { mouthW *= .62; mouthH = Math.max(mouthH, 9 * scale); }
+    else if (viseme === 'E') { mouthW *= 1.35; mouthH = Math.max(mouthH, 8 * scale); }
+    else if (viseme === 'I') { mouthW *= 1.22; mouthH = Math.max(mouthH, 6 * scale); }
+    else if (viseme === 'TEETH') { mouthW *= 1.2; mouthH = Math.max(mouthH, 7 * scale); }
+    else if (viseme === 'CLOSED') mouthH = Math.max(1.5, 2 * scale);
+    ctx.fillStyle = '#572b36';
+    ctx.beginPath(); ctx.ellipse(0, headR * .47, mouthW, mouthH, 0, 0, Math.PI * 2); ctx.fill();
+    if (['TEETH','E','I'].includes(viseme)) {
+      ctx.fillStyle = '#fff1df';
+      ctx.beginPath(); ctx.ellipse(0, headR * .47 - mouthH * .22, mouthW * .72, Math.max(1, mouthH * .22), 0, 0, Math.PI * 2); ctx.fill();
+    }
   } else {
     ctx.strokeStyle = '#75483d'; ctx.lineWidth = 3 * scale; ctx.beginPath();
     if (sad) ctx.arc(0, headR * .58, 12 * scale, Math.PI * 1.12, Math.PI * 1.88);
