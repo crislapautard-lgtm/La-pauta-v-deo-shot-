@@ -1,0 +1,6 @@
+name = "la-pauta-videoshot-ai"
+main = "src/index.js"
+compatibility_date = "2026-12-11"
+
+[vars]
+# Add production and preview origins only when intentionally deploying them.
