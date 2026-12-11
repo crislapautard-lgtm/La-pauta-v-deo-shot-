@@ -1,4 +1,4 @@
-const n=s=>String(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();
+const n=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const rules=[['enojado',['furioso','odio','mentira','basta','traicion','rabia']],['triste',['lloro','lagrimas','triste','adios','dolor','perdoname']],['enamorado',['amor','beso','corazon','te quiero','te amo','querida','querido']],['sorprendido',['sorpresa','enserio','de verdad','no puedo creer']],['alegre',['feliz','jajaja','gracias','genial','fiesta']],['asustado',['miedo','ayuda','peligro','cuidado']]];
 const actions=[['walk',['camina','caminar','acercate','entra']],['walk-away',['vete','me voy','alejate','salir','se va','adios']],['point',['mira','señala','apunta']],['hug',['abrazo','abrazame']],['wave',['hola','adios','saluda']]];
 const scenes=[['noche-romantica',['noche','luna','cita','amor','beso']],['drama-lluvia',['lluvia','lloro','lagrimas','triste','adios']],['confrontacion',['mentira','traicion','furioso','basta']],['celebracion',['fiesta','feliz','cumpleaños']],['misterio',['secreto','misterio','oscuro','descubri']]];
