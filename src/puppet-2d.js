@@ -157,6 +157,9 @@ function drawReferenceCharacter(ctx, actor, state, time, index) {
       : phone ? -drawH * 0.13
       : embracing ? -drawH * 0.07
       : talking ? -drawH * (0.035 + Math.max(0, Math.sin(armPhase + 2.2)) * 0.10)
+      : /angry|enoj/.test(action + emotion) ? -drawH * 0.10
+      : /surprise|sorpresa/.test(action + emotion) ? -drawH * 0.16
+      : /reassure|happy|alegr/.test(action + emotion) ? -drawH * 0.08
       : walking ? -stride * drawH * 0.045 : 0;
     const arms = [
       { sign: -1, lift: leftLift, reach: waving ? 0.31 : 0.25 },
