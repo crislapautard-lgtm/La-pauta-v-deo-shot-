@@ -245,7 +245,7 @@ export default function App() {
               lookAtX: partnerX,
               action: direction.action,
               actionTime: elapsedLine,
-              time: elapsedLine + index * 0.73,
+              time: local + index * 0.73,
               speechLevel: isSpeaking && item ? sampleEnvelope(item.env, elapsedLine, item.rate) : 0,
               viseme: isSpeaking && item ? visemeAt(item.text, elapsedLine, item.buffer.duration / item.rate) : 'rest',
               emotion: direction.emotion,
