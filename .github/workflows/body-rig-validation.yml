@@ -41,10 +41,14 @@ jobs:
       - name: Install Chromium for visual validation
         run: npx playwright install --with-deps chromium
 
-      - name: Install ffmpeg for recording inspection
+      - name: Ensure ffmpeg is available for recording inspection
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          if command -v ffmpeg >/dev/null 2>&1; then
+            ffmpeg -version | head -n 1
+          else
+            timeout 8m bash -c 'sudo apt-get update -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 && sudo apt-get install -y ffmpeg'
+            ffmpeg -version | head -n 1
+          fi
 
       - name: Run visual and MediaRecorder tests
         run: npm run test:visual
