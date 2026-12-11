@@ -118,6 +118,7 @@ function drawReferenceCharacter(ctx, actor, state, time, index) {
   const phone = /phone|tel[eé]fono|llamar/.test(action);
   const embracing = /embrace|abraz/.test(action);
   const crying = /cry|llor/.test(action) || /sad|triste/.test(emotion);
+  const reacting = /sad|triste|angry|enoj|happy|alegr|surprise|sorpresa|reassure|recoil|laugh/.test(action + ' ' + emotion);
   const t = Number(state.time) || time;
   const phase = t * (walking ? 7.2 : 2.8) + index * 1.3;
   const stride = walking ? Math.sin(phase) : 0;
@@ -132,7 +133,7 @@ function drawReferenceCharacter(ctx, actor, state, time, index) {
   const drawW = photo.width * fit, drawH = photo.height * fit;
   const floorY = H * 0.865;
   const bob = walking ? Math.abs(stride) * H * 0.014 : breathe + (talking ? Math.abs(Math.sin(phase * 1.8)) * H * 0.008 : 0);
-  const tilt = walking ? stride * 0.045 : Math.sin(phase * 0.65) * (talking ? 0.026 : 0.012);
+  const tilt = walking ? stride * 0.045 : action === 'recoil' ? -side * 0.075 : action === 'turn' ? Math.sin(phase) * 0.11 : Math.sin(phase * 0.65) * (talking ? 0.026 : reacting ? 0.035 : 0.012);
   const squash = walking ? 1 + Math.abs(stride) * 0.018 : 1 + Math.sin(phase) * 0.008;
   ctx.save();
   ctx.translate(centerX, floorY - drawH / 2 + bob);
@@ -143,7 +144,7 @@ function drawReferenceCharacter(ctx, actor, state, time, index) {
   // La foto completa se conserva como base. Estos brazos superpuestos aportan
   // gestos visibles sin reemplazar la cara, el vestuario ni los accesorios.
   const armPhase = phase * 1.65;
-  const gesture = talking || waving || pointing || phone || embracing || walking || crying;
+  const gesture = talking || waving || pointing || phone || embracing || walking || crying || reacting;
   if (gesture) {
     const shoulderY = drawH * 0.015;
     const sleeve = Math.max(7, drawW * 0.045);
@@ -151,7 +152,7 @@ function drawReferenceCharacter(ctx, actor, state, time, index) {
     const shirt = actor.shirt || '#704b63';
     const leftLift = waving ? -drawH * (0.12 + (Math.sin(armPhase) + 1) * 0.045)
       : talking ? -drawH * (0.045 + Math.max(0, Math.sin(armPhase + 0.7)) * 0.105)
-      : crying ? drawH * 0.025 : walking ? stride * drawH * 0.045 : 0;
+      : crying ? drawH * 0.055 : /angry|enoj/.test(action + emotion) ? -drawH * 0.075 : /surprise|sorpresa/.test(action + emotion) ? -drawH * 0.13 : /happy|alegr|laugh/.test(action + emotion) ? -drawH * 0.045 : walking ? stride * drawH * 0.045 : 0;
     const rightLift = pointing ? -drawH * 0.16
       : phone ? -drawH * 0.13
       : embracing ? -drawH * 0.07
