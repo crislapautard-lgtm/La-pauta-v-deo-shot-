@@ -158,6 +158,18 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
   hair.position.y = 0.075;
   hair.scale.set(0.9, 0.88, 0.94);
   head.add(hair);
+  // Mechones laterales y volumen superior para evitar el aspecto de casco liso.
+  for (const side of [-1, 1]) {
+    const lock = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), dark);
+    lock.scale.set(0.72, 1.8, 0.72);
+    lock.position.set(side * 0.17, -0.075, 0.09);
+    lock.rotation.z = side * -0.18;
+    head.add(lock);
+  }
+  const hairCurl = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), dark);
+  hairCurl.position.set(-0.055, 0.19, 0.105);
+  hairCurl.scale.set(1.45, 0.72, 0.85);
+  head.add(hairCurl);
   const brows = [];
   const eyes = [];
   for (const side of [-1, 1]) {
@@ -195,13 +207,28 @@ export function createProceduralCharacter(name, seed = 0, referencePhoto = null,
   collar.rotation.x = Math.PI / 2;
   body.add(collar);
   // Detalles de vestuario para que el cuerpo no parezca una cápsula lisa.
-  const trim = new THREE.MeshStandardMaterial({ color: '#ffe36b', emissive: '#ffb52e', emissiveIntensity: 0.22, roughness: 0.38 });
-  const chestStripe = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.47, 0.018), trim);
-  chestStripe.position.set(0, 1.22, 0.294);
-  body.add(chestStripe);
+  const trim = new THREE.MeshStandardMaterial({ color: '#ffe36b', emissive: '#ffb52e', emissiveIntensity: 0.16, roughness: 0.38 });
+  const accent = mat(seed % 2 ? '#fff0bd' : '#f8d5e1');
+  // Vestuario con capas y silueta propia: solapas, corbata y botones.
+  const lapelShape = new THREE.Shape();
+  lapelShape.moveTo(0, 0.20); lapelShape.lineTo(0.16, 0.34); lapelShape.lineTo(0.12, 0.02); lapelShape.lineTo(0.025, -0.17); lapelShape.closePath();
+  const lapelGeometry = new THREE.ShapeGeometry(lapelShape);
+  for (const side of [-1, 1]) {
+    const lapel = new THREE.Mesh(lapelGeometry, accent);
+    lapel.position.set(side * 0.035, 1.28, 0.292);
+    lapel.scale.x = side;
+    body.add(lapel);
+  }
+  const tie = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.32, 4), trim);
+  tie.position.set(0, 1.20, 0.315);
+  tie.rotation.z = Math.PI;
+  body.add(tie);
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.047, 10, 8), trim);
+  knot.position.set(0, 1.42, 0.315);
+  body.add(knot);
   for (let button = 0; button < 3; button += 1) {
-    const detail = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), trim);
-    detail.position.set(0.09, 1.38 - button * 0.15, 0.292);
+    const detail = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), trim);
+    detail.position.set(0.19, 1.35 - button * 0.14, 0.276);
     body.add(detail);
   }
 
