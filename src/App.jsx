@@ -199,6 +199,14 @@ export default function App() {
       const offscreen = document.createElement('canvas');
       offscreen.width = width; offscreen.height = height;
       const stage = offscreen.getContext('2d');
+      // Los fondos no cambian dentro de una toma. Se dibujan una sola vez
+      // para que el render de cada fotograma se concentre en los personajes.
+      const backdropCanvases = shotImages.map((backgroundImage, shotIndex) => {
+        const backdrop = document.createElement('canvas');
+        backdrop.width = width; backdrop.height = height;
+        drawFrutiBackdrop(backdrop.getContext('2d'), width, height, shotIndex, backgroundImage);
+        return backdrop;
+      });
       const drawShot = (index, time) => {
         const plan = itemsByShot[index];
         const local = Math.max(0, time - plan.start);
@@ -206,7 +214,8 @@ export default function App() {
         const previous = [...plan.items].reverse().find((item) => item.end <= local);
         const activeName = current?.voice;
         const bg = shotImages[index];
-        drawFrutiBackdrop(stage, width, height, index, bg);
+        stage.clearRect(0, 0, width, height);
+        stage.drawImage(backdropCanvases[index], 0, 0, width, height);
         const shotPeople = [...new Set(plan.items.map((item) => item.voice).filter(Boolean))].slice(0, 2);
         const people = activeName && !shotPeople.includes(activeName) ? [activeName, ...shotPeople].slice(0, 2) : shotPeople;
         if (riggedStage) {
