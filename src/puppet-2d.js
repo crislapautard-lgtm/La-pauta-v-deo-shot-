@@ -138,8 +138,12 @@ function drawActor(ctx, actor, state, time, index) {
     ctx.save();
     ctx.beginPath(); ctx.ellipse(0, 0, headR * .88, headR * 1.08, 0, 0, Math.PI * 2); ctx.clip();
     const image = actor.photo;
-    const cropH = image.height * .44;
-    ctx.drawImage(image, 0, 0, image.width, cropH, -headR * .9, -headR * 1.1, headR * 1.8, headR * 2.2);
+    const cropSize = Math.min(image.width, image.height);
+    const cropX = Math.max(0, (image.width - cropSize) / 2);
+    const cropY = Math.max(0, Math.min(image.height - cropSize, image.height * .04));
+    ctx.filter = 'saturate(1.12) contrast(1.06)';
+    ctx.drawImage(image, cropX, cropY, cropSize, cropSize, -headR * .9, -headR * 1.1, headR * 1.8, headR * 2.2);
+    ctx.filter = 'none';
     ctx.restore();
     ctx.strokeStyle = 'rgba(45,30,35,.3)'; ctx.lineWidth = 4 * scale;
     ctx.beginPath(); ctx.ellipse(0, 0, headR * .88, headR * 1.08, 0, 0, Math.PI * 2); ctx.stroke();
