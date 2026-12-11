@@ -191,7 +191,7 @@ function drawActor(ctx, actor, state, time, index) {
   // movimiento visible, sin convertir al personaje en una pose exagerada.
   const armSwing = pose.armSwing * scale;
   const raised = pose.raised * scale;
-  const leftHand = action === 'embrace' ? [-118, -245] : [-77 - armSwing, -125];
+  const leftHand = action === 'embrace' ? [-118, -245] : action === 'hand-on-chest' ? [-30, -215] : [-77 - armSwing, -125];
   const rightHand = action === 'point' ? [132, -205] : action === 'phone' ? [58, -285] : action === 'embrace' ? [118, -245] : [wave ? 96 : 78, -128 - raised];
   drawLimb(ctx, -48 * scale, -265 * scale, -83 * scale - armSwing, -190 * scale, 25 * scale, shirt, true);
   drawLimb(ctx, -83 * scale - armSwing, -190 * scale, leftHand[0] * scale, leftHand[1] * scale, 19 * scale, skin, true);
@@ -222,7 +222,7 @@ function drawActor(ctx, actor, state, time, index) {
 
   // Head and face
   ctx.save();
-  ctx.translate(headX, headY);
+  ctx.translate(headX, headY + (pose.headNod || 0) * scale);
   const tilt = pose.headTilt;
   ctx.rotate(tilt);
   // Estilo caricatura 2D: el retrato subido se usa como referencia de color,
