@@ -1,5 +1,3 @@
-const WALK_ACTIONS = new Set(['walk','run','exit','farewell','recoil','turn','sit','stand','kneel','fall','getup','phone','point','greet','wave','embrace','cry','sad','angry','happy','laugh','surprise','reassure']);
-
 export function getRigMotion(state = {}, time = 0, index = 0) {
   const action = String(state.action || 'listen').toLowerCase();
   const emotion = String(state.emotion || '').toLowerCase();
