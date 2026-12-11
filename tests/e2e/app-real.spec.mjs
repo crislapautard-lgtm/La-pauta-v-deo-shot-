@@ -311,7 +311,7 @@ test('Diagnóstico: resolución móvil reducida y un solo personaje',async({page
   await page.locator('input[type="file"]').first().setInputFiles({
     name:'ruben-mobile.png',mimeType:'image/png',buffer:await pngPhoto(page,'#f07822','RUBEN')
   });
-  await page.locator('textarea').fill('TOMA 1\\nRUBEN: Hola, esta es la prueba de un personaje.\\nTOMA 2\\nRUBEN: Ahora comprobamos el segundo escenario.');
+  await page.locator('textarea').fill('TOMA 1\nRUBEN: Hola, esta es la prueba de un personaje.\nTOMA 2\nRUBEN: Ahora comprobamos el segundo escenario.');
   await page.getByRole('button',{name:'Generar video'}).click();
   await expect(page.locator('video')).toBeVisible({timeout:120000});
   const debug=await page.evaluate(()=>window.__PAUTA_CAPTURE_DEBUG__||null);
@@ -332,7 +332,7 @@ test('Diagnóstico: resolución móvil reducida y un solo personaje',async({page
   const videoDuration=probePacketDuration(file,'v:0',fps);
   const audioDuration=probePacketDuration(file,'a:0');
   const report={profile:'Android ligero',viewport:[360,640],expectedCanvas:[480,854],videoSize:[videoStream.width,videoStream.height],duration:Number(probe.format.duration),videoDuration,audioDuration,videoLastPtsTime,audioLastPtsTime,renderCalls:debug.renderCalls,maxRenderMs:debug.maxRenderMs,maxMainThreadBlockMs:debug.maxMainThreadBlockMs,longTaskCount:debug.longTaskCount,renderSamplesMs:debug.renderSamplesMs};
-  await writeFile(path.join(root,'mobile-single-character-report.json'),JSON.stringify(report,null,2)+'\\n');
+  await writeFile(path.join(root,'mobile-single-character-report.json'),JSON.stringify(report,null,2)+'\n');
   console.log('PAUTA_MOBILE_SINGLE_CHARACTER='+JSON.stringify(report));
   expect(videoStream).toBeTruthy();
   expect(audioStream).toBeTruthy();
