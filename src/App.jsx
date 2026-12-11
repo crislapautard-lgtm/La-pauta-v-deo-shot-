@@ -319,6 +319,10 @@ export default function App() {
       // El escenario 2D es ligero: usamos la captura nativa continua del
       // navegador. Evita que requestFrame manual deje la pista de vídeo corta
       // mientras el audio continúa hasta el final del guion.
+      // Mantener el canvas dentro del viewport evita que algunos navegadores
+      // suspendan la captura cuando el área de previsualización queda fuera
+      // de pantalla en páginas largas de móvil.
+      canvas.scrollIntoView({ block: 'center', behavior: 'auto' });
       const canvasStream = canvas.captureStream(runtimeProfile.frameRate);
       const destination = audioContext.createMediaStreamDestination();
       stream = new MediaStream([...canvasStream.getVideoTracks(), ...destination.stream.getAudioTracks()]);
