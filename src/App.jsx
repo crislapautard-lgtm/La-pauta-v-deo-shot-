@@ -119,7 +119,7 @@ export default function App() {
   const [format, setFormat] = useState('9:16');
   const [count, setCount] = useState(2);
   const [characters, setCharacters] = useState([{ name: 'CARLOS', file: null }, { name: 'ROCÍO', file: null }]);
-  const [script, setScript] = useState('TOMA 1\\nCARLOS: Rocío, tenemos que hablar. Últimamente siento que ya no eres la misma conmigo.\\nROCÍO: Carlos, no empieces otra vez. Sabes que te quiero.\\n\\nTOMA 2\\nCARLOS: Entonces dime quién es ese hombre que te escribe todas las noches.\\nROCÍO: Está bien, Carlos. Hay alguien más en mi vida.\\nCARLOS: ¿Después de todo lo que hice por ti? ¡No puedo creerlo!\\nROCÍO: ¡Carlos, espera!');
+  const [script, setScript] = useState('TOMA 1\nCARLOS: Rocío, tenemos que hablar. Últimamente siento que ya no eres la misma conmigo.\nROCÍO: Carlos, no empieces otra vez. Sabes que te quiero.\n\nTOMA 2\nCARLOS: Entonces dime quién es ese hombre que te escribe todas las noches.\nROCÍO: Está bien, Carlos. Hay alguien más en mi vida.\nCARLOS: ¿Después de todo lo que hice por ti? ¡No puedo creerlo!\nROCÍO: ¡Carlos, espera!');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
