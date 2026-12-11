@@ -260,7 +260,14 @@ export default function App() {
       let lastSceneRenderAt = -Infinity;
       let lastSceneIndex = -1;
       const sceneRenderInterval = 1 / Math.max(6, runtimeProfile.frameRate);
+      let renderCalls = 0;
       const render = (time) => {
+        renderCalls += 1;
+        window.__PAUTA_CAPTURE_DEBUG__ = {
+          renderCalls, lastTime: time,
+          canvasDisplay: getComputedStyle(canvas).display,
+          canvasRect: (() => { const rect = canvas.getBoundingClientRect(); return { width: rect.width, height: rect.height, top: rect.top, bottom: rect.bottom }; })()
+        };
         const index = Math.min(count - 1, Math.max(0, itemsByShot.findIndex((shot) => time < shot.start + shot.duration)));
         if (index !== lastSceneIndex || time - lastSceneRenderAt >= sceneRenderInterval) {
           drawShot(index, time);
@@ -358,6 +365,7 @@ export default function App() {
       await done;
       stream.getTracks().forEach((track) => track.stop());
       await audioContext.close();
+      window.__PAUTA_CAPTURE_DEBUG__ = { ...(window.__PAUTA_CAPTURE_DEBUG__ || {}), renderCalls, finished: true, videoTrackState: canvasStream.getVideoTracks()[0]?.readyState };
       setVideo(URL.createObjectURL(new Blob(chunks, { type: mime })));
       setStatus(`Video listo · ${count} tomas · ${Math.round(total)} s · ${ext.toUpperCase()}.`);
     } catch (caught) {
