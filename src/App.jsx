@@ -140,7 +140,8 @@ function imageFromFile(file) {
 export default function App() {
   const [format, setFormat] = useState('9:16');
   const [selectedTakes, setSelectedTakes] = useState(2);
-  const [characters, setCharacters] = useState([{ name: 'CARLOS', file: null }, { name: 'ROCÍO', file: null }]);\n  const [voiceAssignments, setVoiceAssignments] = useState({});
+  const [characters, setCharacters] = useState([{ name: 'CARLOS', file: null }, { name: 'ROCÍO', file: null }]);
+  const [voiceAssignments, setVoiceAssignments] = useState({});
   const [script, setScript] = useState('TOMA 1\nCARLOS: Rocío, tenemos que hablar. Últimamente siento que ya no eres la misma conmigo.\nROCÍO: Carlos, no empieces otra vez. Sabes que te quiero.\n\nTOMA 2\nCARLOS: Entonces dime quién es ese hombre que te escribe todas las noches.\nROCÍO: Está bien, Carlos. Hay alguien más en mi vida.\nCARLOS: ¿Después de todo lo que hice por ti? ¡No puedo creerlo!\nROCÍO: ¡Carlos, espera!');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
