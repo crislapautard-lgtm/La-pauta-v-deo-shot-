@@ -103,7 +103,7 @@ function drawActor(ctx, actor, state, time, index) {
   const centerX = W * (.5 + (Number(state.x) || 0) * .19 + towardCenter + leaving);
   const floorY = H * .88 + (Number(state.z) || 0) * 14 * scale;
   const walk = /walk|run|exit|farewell|alejar|acercar|salir|entrar/i.test(action);
-  const talking = /talk|speak|dialog|hablar/i.test(action) || Number(state.speechLevel) > .035;
+  const talking = state.isSpeaking === true || /talk|speak|dialog|hablar/i.test(action) || Number(state.speechLevel) > .015;
   const wave = /wave|greet|point|phone|reassure|embrace|salud|saludar|señal|tel[eé]fono|abraz/i.test(action);
   const sad = /sad|cry|llor|triste/i.test(state.emotion || '') || /sad|cry/.test(action);
   const angry = /angry|anger|enoj|furia/i.test(state.emotion || '') || action === 'angry';
@@ -145,11 +145,11 @@ function drawActor(ctx, actor, state, time, index) {
   // Alternamos el balanceo y la elevación de brazos para que cada frase tenga
   // movimiento visible, sin convertir al personaje en una pose exagerada.
   const armSwing = walk
-    ? stride * 34 * scale
-    : talking ? Math.sin(phase * 1.15 + index) * 36 * scale : 0;
+    ? stride * 38 * scale
+    : talking ? Math.sin(phase * 1.7 + index * 1.3) * 52 * scale : Math.sin(phase * .8 + index) * 4 * scale;
   const raised = wave
-    ? Math.sin(t * 2.2 + index) * 14 * scale
-    : talking ? (Math.sin(phase * 1.35 + index * 1.7) * 31 + 13) * scale : 0;
+    ? Math.sin(t * 2.2 + index) * 18 * scale
+    : talking ? (Math.sin(phase * 1.9 + index * 1.7) * 46 + 24) * scale : Math.sin(phase + index) * 3 * scale;
   const leftHand = action === 'embrace' ? [-118, -245] : [-77 - armSwing, -125];
   const rightHand = action === 'point' ? [132, -205] : action === 'phone' ? [58, -285] : action === 'embrace' ? [118, -245] : [wave ? 96 : 78, -128 - raised];
   drawLimb(ctx, -48 * scale, -265 * scale, -83 * scale - armSwing, -190 * scale, 25 * scale, shirt, true);
