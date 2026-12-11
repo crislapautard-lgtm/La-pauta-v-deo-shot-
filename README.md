@@ -4,7 +4,7 @@ Aplicación web en español para crear vídeos verticales u horizontales con per
 
 ## Personajes 2D articulados
 
-La página prepara cada personaje en un escenario Canvas 2D ligero. La fotografía se procesa localmente y se usa como referencia visual para el rostro y el color de la ropa; el cuerpo ilustrado se dibuja por piezas para poder animar brazos, piernas, cabeza y torso. No se suben las fotografías a un servicio de generación y no se necesitan modelos GLB, WebGPU ni una GPU dedicada.
+La página prepara cada personaje en un escenario Canvas 2D ligero. Todos los personajes se dibujan como caricaturas 2D completas. La fotografía se procesa localmente solo como referencia visual de color; no se pega como cara fotográfica. El rostro, cabello y cuerpo ilustrados se dibujan por piezas para poder animar brazos, piernas, cabeza y torso. No se suben las fotografías a un servicio de generación y no se necesitan modelos GLB, WebGPU ni una GPU dedicada.
 
 **Importante:** no es una reconstrucción automática perfecta de la fotografía ni una animación de cada píxel original. El resultado es un personaje 2D estilizado con la foto integrada en el área de la cabeza y un cuerpo ilustrado articulado. Se recomienda un retrato claro, frontal y bien iluminado para que el rostro se integre mejor.
 
@@ -18,7 +18,7 @@ La página prepara cada personaje en un escenario Canvas 2D ligero. La fotograf�
 
 ## Guion
 
-Usa encabezados `TOMA 1`, `TOMA 2`, etc., y líneas con el formato `PERSONAJE: diálogo`. Puedes añadir una acción explícita al final, por ejemplo `[ACCIÓN: CAMINAR]`, `[ACCIÓN: LLORAR]` o `[ACCIÓN: SALIR]`. Los nombres del guion deben coincidir con los personajes añadidos en la página.
+Usa tantos encabezados `TOMA 1`, `TOMA 2`, etc., como necesites, y líneas con el formato `PERSONAJE: diálogo`. No existe un máximo fijo de tomas ni de líneas. Cada línea se convierte en el turno hablado por ese personaje; no se añade narrador ni voz en off. Puedes añadir una acción explícita al final, por ejemplo `[ACCIÓN: CAMINAR]`, `[ACCIÓN: LLORAR]` o `[ACCIÓN: SALIR]`. Los nombres del guion deben coincidir con los personajes añadidos en la página.
 
 ## Generar voces y vídeo con audio desde consola
 
