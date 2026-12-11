@@ -251,6 +251,7 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
   const shotOneMotion=await comparePngs(page,path.join(framesDir,'toma1_20.png'),path.join(framesDir,'toma1_85.png'));
   const shotTwoMotion=await comparePngs(page,path.join(framesDir,'toma2_20.png'),path.join(framesDir,'toma2_85.png'));
   const betweenShots=await comparePngs(page,path.join(framesDir,'toma1_50.png'),path.join(framesDir,'toma2_50.png'));
+  expect(shotOneMotion.centralDifference,'gestos visibles durante la toma de diálogo').toBeGreaterThan(.01);
   expect(shotTwoMotion.centralDifference,'movimiento visible dentro de toma 2').toBeGreaterThan(.01);
   expect(betweenShots.wholeDifference,'cambio de fondo/composición entre tomas').toBeGreaterThan(.12);
   expect(pageErrors,'errores JS inesperados').toEqual([]);
