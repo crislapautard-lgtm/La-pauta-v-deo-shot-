@@ -78,6 +78,32 @@ function removeEdgeWhiteBackground(image) {
   return cropped;
 }
 
+
+function photoTone(photo, fallback, kind) {
+  if (!photo || typeof document === 'undefined') return fallback;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 40; c.height = 40;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(photo, 0, 0, 40, 40);
+    const data = g.getImageData(0, 0, 40, 40).data;
+    let r = 0, green = 0, b = 0, count = 0;
+    for (let y = 0; y < 40; y += 1) for (let x = 0; x < 40; x += 1) {
+      const i = (y * 40 + x) * 4;
+      const red = data[i], gr = data[i + 1], blue = data[i + 2];
+      const light = (red + gr + blue) / 3;
+      const warmSkin = red > gr + 7 && gr > blue + 3 && red > 65 && light < 238;
+      const darkHair = light < 105 && y < 22 && Math.max(red, gr, blue) - Math.min(red, gr, blue) > 8;
+      if ((kind === 'skin' && warmSkin) || (kind === 'hair' && darkHair)) {
+        r += red; green += gr; b += blue; count += 1;
+      }
+    }
+    if (!count) return fallback;
+    const factor = kind === 'hair' ? .78 : 1.08;
+    return `rgb(${Math.min(255, Math.round(r / count * factor))},${Math.min(255, Math.round(green / count * factor))},${Math.min(255, Math.round(b / count * factor))})`;
+  } catch { return fallback; }
+}
+
 function loadPhoto(file) {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -106,137 +132,6 @@ function drawLimb(ctx, x1, y1, x2, y2, width, color, hand = false) {
   }
 }
 
-function drawReferenceCharacter(ctx, actor, state, time, index) {
-  const photo = actor.photo;
-  if (!photo) return false;
-  const W = ctx.canvas.width, H = ctx.canvas.height;
-  const action = String(state.action || 'listen').toLowerCase();
-  const emotion = String(state.emotion || '').toLowerCase();
-  const side = Math.sign(Number(state.x) || (index ? 1 : -1));
-  const t = Number(state.time) || time;
-  const phase = t * 3.1 + index * 1.7;
-  const walk = ['walk','run','exit','farewell','recoil','turn','sit','stand','kneel','fall','getup'].includes(action);
-  const talking = state.isSpeaking === true || Number(state.speechLevel) > 0.018;
-  const sad = /sad|cry|triste|llor/.test(emotion) || action === 'cry';
-  const angry = /angry|furia|enoj/.test(emotion) || action === 'angry';
-  const happy = /happy|laugh|alegr/.test(emotion) || ['happy','laugh','greet'].includes(action);
-  const surprise = /surprise|sorpresa/.test(emotion) || action === 'surprise';
-  const waving = ['greet','wave'].includes(action);
-  const pointing = action === 'point';
-  const phone = action === 'phone';
-  const embrace = action === 'embrace';
-  const listen = !talking && ['listen','reassure','sad','angry','surprise','happy','laugh','recoil'].includes(action);
-  const stride = Math.sin(phase * (walk ? 2.4 : 1));
-  const breath = Math.sin(phase * 0.8) * H * 0.009;
-  const maxWidth = W * 0.40, maxHeight = H * 0.69;
-  const fit = Math.min(maxWidth / photo.width, maxHeight / photo.height);
-  const drawW = photo.width * fit, drawH = photo.height * fit;
-  const actionTime = Math.max(0, Number(state.actionTime) || 0);
-  const travel = walk ? Math.min(W * 0.22, actionTime * W * (action === 'run' ? 0.10 : 0.055)) : 0;
-  const leaving = ['exit','farewell'].includes(action) ? side * travel : 0;
-  const moving = ['walk','run'].includes(action) ? -side * travel * 0.45 : 0;
-  const centerX = W * (0.5 + (Number(state.x) || 0) * 0.19) + leaving + moving;
-  const floorY = H * 0.865;
-  const bob = walk ? Math.abs(stride) * H * 0.025 : breath + (talking ? Math.abs(Math.sin(phase * 2.2)) * H * 0.012 : 0);
-  const tilt = (walk ? stride * 0.075 : Math.sin(phase * 0.7) * 0.022)
-    + (sad ? -0.045 : angry ? 0.04 : surprise ? -0.025 : 0);
-  const squash = walk ? 1 + Math.abs(stride) * 0.035 : 1 + Math.sin(phase) * 0.012;
-  ctx.save();
-  ctx.translate(centerX, floorY - drawH / 2 + bob);
-  ctx.rotate(tilt);
-  ctx.scale(squash, 1 / squash);
-  ctx.drawImage(photo, -drawW / 2, -drawH / 2, drawW, drawH);
-
-  // Gestos grandes y legibles en móvil: se dibujan por encima del sprite,
-  // manteniendo intactos la cara, el pelo y la ropa de la imagen original.
-  const armPhase = phase * 2.0;
-  const shirt = actor.shirt || '#704b63';
-  const skin = '#e5ad8c';
-  const sleeve = Math.max(8, drawW * 0.052);
-  const shoulderY = -drawH * 0.085;
-  const talkingLift = talking ? (0.07 + Math.max(0, Math.sin(armPhase)) * 0.12) * drawH : 0;
-  const listenerLift = listen ? (0.035 + Math.max(0, Math.sin(armPhase * 0.65)) * 0.055) * drawH : 0;
-  const arms = [
-    { sign: -1, lift: waving ? drawH * 0.23 : sad ? drawH * 0.035 : talkingLift || listenerLift },
-    { sign: 1, lift: pointing || phone ? drawH * 0.22 : embrace ? drawH * 0.12 : angry ? drawH * 0.15 : talkingLift || listenerLift },
-  ];
-  ctx.save();
-  ctx.globalAlpha = 0.97;
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (const arm of arms) {
-    const sx = arm.sign * drawW * 0.18;
-    const sy = shoulderY;
-    const elbowX = arm.sign * drawW * (0.27 + Math.sin(armPhase + arm.sign) * 0.025);
-    const elbowY = drawH * 0.015 - arm.lift * 0.45;
-    let handX = arm.sign * drawW * (pointing && arm.sign > 0 ? 0.40 : 0.31);
-    let handY = drawH * 0.10 - arm.lift;
-    if (phone && arm.sign > 0) { handX = drawW * 0.17; handY = -drawH * 0.18; }
-    if (embrace) { handX = arm.sign * drawW * 0.40; handY = -drawH * 0.015; }
-    if (sad) { handX = arm.sign * drawW * 0.22; handY = drawH * 0.13; }
-    ctx.strokeStyle = 'rgba(24,18,28,.78)'; ctx.lineWidth = sleeve + 4;
-    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(elbowX, elbowY, handX, handY); ctx.stroke();
-    ctx.strokeStyle = shirt; ctx.lineWidth = sleeve;
-    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(elbowX, elbowY, handX, handY); ctx.stroke();
-    ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(handX, handY, sleeve * 0.52, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.restore();
-
-  // Señales visuales de actuación cuando el personaje escucha/reacciona.
-  if (surprise) {
-    ctx.strokeStyle = '#fff1b8'; ctx.lineWidth = Math.max(2, drawW * 0.009);
-    ctx.beginPath(); ctx.arc(0, -drawH * 0.32, drawW * 0.075, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
-  }
-  if (sad) {
-    ctx.fillStyle = 'rgba(91,190,235,.88)';
-    ctx.beginPath(); ctx.ellipse(-drawW * 0.045, -drawH * 0.31, Math.max(2, drawW * .007), Math.max(5, drawH * .022), 0, 0, Math.PI * 2); ctx.fill();
-  }
-  // Estima la zona facial según la proporción del retrato. En fotos de cuerpo
-  // entero la cara queda mucho más arriba que en un retrato de hombros; usar
-  // una coordenada fija colocaba la boca sobre el pecho y parecía que no hablaba.
-  const portraitRatio = photo.height / Math.max(1, photo.width);
-  const faceCenterY = -drawH * (portraitRatio > 1.55 ? 0.405 : portraitRatio > 1.15 ? 0.285 : 0.20);
-  const faceUnit = drawH * (portraitRatio > 1.55 ? 0.046 : portraitRatio > 1.15 ? 0.070 : 0.095);
-  // Parpadeo breve y periódico también en fotos subidas (no solo en el avatar vectorial).
-  const blinkPhase = ((t + index * 0.73) % 2.85 + 2.85) % 2.85;
-  if (blinkPhase > 2.70) {
-    ctx.strokeStyle = 'rgba(48,35,43,.95)';
-    ctx.lineWidth = Math.max(2, faceUnit * 0.10);
-    ctx.lineCap = 'round';
-    for (const eyeSide of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(eyeSide * faceUnit * 0.43, faceCenterY - faceUnit * 0.10);
-      ctx.lineTo(eyeSide * faceUnit * 0.13, faceCenterY - faceUnit * 0.10);
-      ctx.stroke();
-    }
-  }
-  if (talking) {
-    // Visemas aproximados sincronizados con el turno de voz; la ubicación se
-    // adapta al formato del retrato para no dibujar la boca sobre el torso.
-    const viseme = String(state.viseme || 'neutral').toUpperCase();
-    const level = Math.max(0, Math.min(1, Number(state.speechLevel) || 0));
-    const mouthX = 0;
-    const mouthY = faceCenterY + faceUnit * 0.48;
-    const baseW = Math.max(4, faceUnit * 0.23);
-    const baseH = Math.max(2, faceUnit * 0.075);
-    let mouthW = baseW;
-    let mouthH = baseH + level * faceUnit * 0.24;
-    if (viseme === 'A') { mouthW *= 0.82; mouthH = Math.max(mouthH, faceUnit * (0.42 + level * 0.18)); }
-    else if (viseme === 'O') { mouthW *= 0.78; mouthH = Math.max(mouthH, faceUnit * (0.38 + level * 0.16)); }
-    else if (viseme === 'U') { mouthW *= 0.62; mouthH = Math.max(mouthH, faceUnit * (0.27 + level * 0.13)); }
-    else if (viseme === 'E') { mouthW *= 1.28; mouthH = Math.max(mouthH, faceUnit * (0.20 + level * 0.10)); }
-    else if (viseme === 'I') { mouthW *= 1.12; mouthH = Math.max(mouthH, faceUnit * (0.14 + level * 0.08)); }
-    else if (viseme === 'TEETH') { mouthW *= 1.18; mouthH = Math.max(mouthH, faceUnit * 0.18); }
-    else if (viseme === 'CLOSED') { mouthW *= 0.86; mouthH = Math.max(1.5, drawH * 0.003); }
-    ctx.fillStyle = 'rgba(45,20,28,.96)';
-    ctx.beginPath(); ctx.ellipse(mouthX, mouthY, mouthW, mouthH, 0, 0, Math.PI * 2); ctx.fill();
-    if (viseme === 'TEETH' || viseme === 'E' || viseme === 'I') {
-      ctx.fillStyle = 'rgba(255,238,222,.96)';
-      ctx.beginPath(); ctx.ellipse(mouthX, mouthY - mouthH * 0.22, mouthW * 0.78, Math.max(1, mouthH * 0.24), 0, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-  ctx.restore();
-  return true;
-}
 function drawActor(ctx, actor, state, time, index) {
   // Todos los personajes subidos se renderizan como caricaturas vectoriales
   // articuladas; la foto sirve de referencia cromática, no como sprite plano.
@@ -421,8 +316,8 @@ export function createPuppetStage({ width, height }) {
         name, photo,
         shirt: colorFromPhoto(photo, PALETTE[index % PALETTE.length]),
         pants: ['#34415f', '#58445f', '#315a4c', '#57483d'][index % 4],
-        skin: '#d39a78',
-        hair: '#302532'
+        skin: photoTone(photo, '#d39a78', 'skin'),
+        hair: photoTone(photo, '#302532', 'hair')
       };
       actors.set(name, actor);
       if (onProgress) onProgress('Caricatura 2D articulada lista: cuerpo, brazos, piernas, cabeza y cara animables.');
