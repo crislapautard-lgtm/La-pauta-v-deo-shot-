@@ -7,7 +7,7 @@ function rounded(ctx, x, y, w, h, r) {
 }
 
 function colorFromPhoto(photo, fallback) {
-  if (!photo) return fallback;
+  if (!photo || typeof document === 'undefined') return fallback;
   try {
     const c = document.createElement('canvas');
     c.width = 24; c.height = 24;
