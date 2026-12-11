@@ -6,6 +6,7 @@ on:
       - main
       - fix/escenario-fruti-novela
       - feature/2d-articulated-puppets
+      - fix/duplicated-actors-and-script-defaults
   pull_request:
     branches:
       - main
