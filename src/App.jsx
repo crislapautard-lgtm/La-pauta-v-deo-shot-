@@ -301,13 +301,17 @@ export default function App() {
       };
 
       setStatus('Preparando grabación…');
-      // Deja que el navegador marque los tiempos de cada fotograma.
-      // requestFrame() manual en un lienzo 3D lento puede asignar timestamps
-      // consecutivos a 24 FPS aunque el dispositivo solo entregue 6–9 cuadros
-      // reales por segundo; el archivo termina acelerado y desincronizado.
-      // La captura automática limita la cadencia a la capacidad del dispositivo
-      // y conserva el tiempo de pared de la grabación.
-      const canvasStream = canvas.captureStream(runtimeProfile.frameRate);
+      // Captura bajo demanda: se solicita un cuadro solo cuando termina el render.
+      // Así el timestamp refleja el tiempo real y no una cadencia fija que el
+      // render WebGL del móvil no consigue sostener.
+      let canvasStream = canvas.captureStream(0);
+      let videoTrack = canvasStream.getVideoTracks()[0];
+      const manualFrameCapture = typeof videoTrack?.requestFrame === 'function';
+      if (!manualFrameCapture) {
+        canvasStream.getTracks().forEach((track) => track.stop());
+        canvasStream = canvas.captureStream(runtimeProfile.frameRate);
+        videoTrack = canvasStream.getVideoTracks()[0];
+      }
       const destination = audioContext.createMediaStreamDestination();
       stream = new MediaStream([...canvasStream.getVideoTracks(), ...destination.stream.getAudioTracks()]);
       const options = [
@@ -334,6 +338,7 @@ export default function App() {
           // programa el sonido en tiempo real. Ambos avanzan en segundos reales.
           const time = (performance.now() - recordingStartedAt) / 1000;
           render(Math.min(total - 0.001, Math.max(0, time)));
+          if (manualFrameCapture && videoTrack?.readyState === 'live') videoTrack.requestFrame();
           if (time >= total) resolve();
           else raf = requestAnimationFrame(tick);
         };
