@@ -39,3 +39,17 @@ test('director gestures expose distinct nod and hand-on-chest poses', () => {
   assert.equal(chest.handOnChest, true);
   assert.ok(chest.raised > 0);
 });
+
+test('director action aliases become real 2D rig actions', () => {
+  assert.equal(getRigMotion({ action: 'walk-away', time: 1, actionTime: 1 }, 1, 0).action, 'exit');
+  assert.equal(getRigMotion({ action: 'hug' }, 0, 0).action, 'embrace');
+  assert.equal(getRigMotion({ action: 'sad-reaction' }, 0, 0).sad, true);
+  assert.equal(getRigMotion({ action: 'soft-gesture' }, 0, 0).handOnChest, true);
+});
+
+test('2D rig exposes distinct kneel, sit, fall and recoil poses', () => {
+  assert.equal(getRigMotion({ action: 'kneel' }, 0, 0).kneeling, true);
+  assert.equal(getRigMotion({ action: 'sit' }, 0, 0).sitting, true);
+  assert.equal(getRigMotion({ action: 'fall', x: -1 }, 0, 0).fallen, true);
+  assert.equal(getRigMotion({ action: 'recoil', x: 1 }, 0, 0).recoiling, true);
+});
