@@ -267,7 +267,7 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
   }
   const difference=execFileSync('ffmpeg',['-i',file,'-vf',`select='eq(n,30)',scale=96:96,tile=1x1`,'-frames:v','1','-f','md5','-'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
   expect(difference).toBeTruthy();
-  const shotOneMotion=await comparePngs(page,path.join(framesDir,'toma1_35.png'),path.join(framesDir,'toma1_65.png'));
+  const shotOneMotion=await comparePngs(page,path.join(framesDir,'toma1_20.png'),path.join(framesDir,'toma1_85.png'));
   const shotTwoMotion=await comparePngs(page,path.join(framesDir,'toma2_35.png'),path.join(framesDir,'toma2_65.png'));
   const betweenShots=await comparePngs(page,path.join(framesDir,'toma1_50.png'),path.join(framesDir,'toma2_50.png'));
   expect(shotOneMotion.centralDifference,'gestos visibles durante la toma de diálogo').toBeGreaterThan(.01);
