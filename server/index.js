@@ -247,9 +247,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       ? (hasZhipu ? providers.find((item) => item.name === 'zhipu-cogvideox-3') : null)
       : selectedProvider === 'balanced'
         ? (providers.length === 2 ? createBalancedVideoPipeline({ providers }) : null)
-        : providers.length === 2
-          ? createBalancedVideoPipeline({ providers })
-          : providers[0] || null;
+        : providers.find((item) => item.name === 'agnes-video-2.5-flash') || providers[0] || null;
   const server = createVideoShotServer({ pipeline, apiToken: process.env.VIDEO_API_TOKEN });
   server.listen(port, '0.0.0.0', () => {
     console.log(`La Pauta VideoShot API escuchando en el puerto ${port}. Motor: ${pipeline?.name || 'no configurado'}.`);
