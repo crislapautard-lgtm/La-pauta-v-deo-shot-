@@ -187,8 +187,7 @@ export default function App() {
     try {
       if (serverUrl.trim()) localStorage.setItem('pauta-videoshot-server', serverUrl.trim());
       else localStorage.removeItem('pauta-videoshot-server');
-    } catch { /* El almacenamiento del navegador puede estar deshabilitado. */ }
-  }
+    } catch { /* El almacenamiento del navegador puede estar deshabilitado. */ }  }
 
   async function generateOnOwnServer() {
     setError(''); setStatus(''); setVideo('');
@@ -218,6 +217,239 @@ export default function App() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function updateTake(index, value) {
+    const sections = script.split(/(?=^TOMA\\s*\\d+\\s*:?\\s*$)/gim);
+    const header = `TOMA ${index + 1}`;
+    const replacement = `${header}\\n${value}`;
+    const found = sections.findIndex((section) => new RegExp(`^TOMA\\\\s*${index + 1}\\\\s*:?\\\\s*import { useEffect, useMemo, useRef, useState } from 'react';
+import { makeEnvelope, shotComposition } from './acting-engine.js';
+import { sampleDialogueSync } from './animation/dialogue-sync.js';
+import { createPuppetStage } from './puppet-2d.js';
+import { directScene } from './scene-director.js';
+import { getMobileRuntimeProfile } from './mobile-runtime.js';
+import { drawFrutiBackdrop } from './fruti-backdrop.js';
+import { buildDirectorPlan, directorStatus } from './director-ai.js';
+import { buildProductionPayload, checkProductionServer, submitProductionJob, waitForProductionResult } from './production-api.js';
+
+const FORMATS = { '9:16': [720, 1280], '16:9': [1280, 720] };
+const VOICE_PRESETS = [
+  { id: 'Pedro', voice: 'Pedro', engine: 'neural', language: 'es-US', label: 'Pedro · Español latino' },
+  { id: 'Lupe', voice: 'Lupe', engine: 'neural', language: 'es-US', label: 'Lupe · Español latino' },
+  { id: 'Sergio', voice: 'Sergio', engine: 'neural', language: 'es-ES', label: 'Sergio · Español España' },
+  { id: 'Andres', voice: 'Andres', engine: 'neural', language: 'es-MX', label: 'Andrés · Español México' },
+  { id: 'Penelope', voice: 'Penelope', engine: 'standard', language: 'es-US', label: 'Penélope · Español latino' },
+  { id: 'Miguel', voice: 'Miguel', engine: 'standard', language: 'es-US', label: 'Miguel · Español latino' },
+  { id: 'Enrique', voice: 'Enrique', engine: 'standard', language: 'es-ES', label: 'Enrique · Español España' },
+];
+const DEFAULT_VOICES = ['Pedro', 'Lupe', 'Sergio', 'Penelope', 'Andres', 'Miguel'];
+function assignedVoice(name, characters, assignments) {
+  const selected = assignments[name];
+  if (selected) return VOICE_PRESETS.find((voice) => voice.id === selected) || VOICE_PRESETS[0];
+  const index = Math.max(0, characters.findIndex((person) => normalize(person.name.trim()) === name));
+  return VOICE_PRESETS.find((voice) => voice.id === (DEFAULT_VOICES[index % DEFAULT_VOICES.length])) || VOICE_PRESETS[0];
+}
+const COLORS = ['#ff9a42', '#ff6f9c', '#83d67a', '#ffd45c', '#78c8ff', '#c69bff'];
+const normalize = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+const detectSpeakerNames = (script) => [...new Set([...script.matchAll(/^\s*([\p{L}][\p{L}0-9 _-]{0,29})\s*:/gimu)].map((match) => normalize(match[1].trim())))].filter((name) => !/^(NARRADOR|NARRACION|VOZ EN OFF)$/.test(name));
+const splitText = (text) => {
+  const bits = text.match(/[^.!?…]+[.!?…]*/g) || [text];
+  const out = [];
+  let current = '';
+  for (const bit of bits) {
+    if ((current + bit).length <= 110) current += bit;
+    else { if (current.trim()) out.push(current.trim()); current = bit.trim(); }
+  }
+  if (current.trim()) out.push(current.trim());
+  return out.length ? out : [text];
+};
+
+function parseScript(text) {
+  const headers = [...text.matchAll(/^TOMA\s*(\d+)\s*:??$/gim)].map((match) => Number(match[1]));
+  const count = headers.length ? Math.max(...headers) : (text.trim() ? 1 : 0);
+  const shots = Array.from({ length: count }, () => []);
+  let current = 0;
+  for (const raw of text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)) {
+    const header = raw.match(/^TOMA\s*(\d+)\s*:??$/i);
+    if (header) { current = Number(header[1]) - 1; if (current < 0 || current >= count) return { shots, error: `El encabezado ${raw} no existe.` }; continue; }
+    const line = raw.match(/^\[?\s*([\p{L}][\p{L}0-9 _-]{0,29})\s*\]?\s*:\s*(.+)$/iu);
+    if (!line) return { shots, error: `Formato incorrecto: “${raw}”. Usa PERSONAJE: diálogo.` };
+    if (/^(NARRADOR|NARRACION|VOZ EN OFF)$/i.test(normalize(line[1].trim()))) return { shots, error: 'No uses NARRADOR ni VOZ EN OFF. Escribe cada frase con el nombre del personaje que la dice.' };
+    const rawText = line[2].trim();
+    const cue = rawText.match(/\[\s*(?:ACCI[ÓO]N\s*:\s*)?([^\]]+)\s*\]\s*$/i);
+    const dialogue = cue ? rawText.slice(0, cue.index).trim() : rawText;
+    if (!dialogue) return { shots, error: `Falta el diálogo de ${line[1]}.` };
+    shots[current].push({ voice: normalize(line[1].trim()), text: dialogue, action: cue?.[1]?.trim() || '' });
+  }
+  return { shots, error: '' };
+}
+
+function resizeScriptTakes(source, count) {
+  const sections = new Map();
+  let current = 0;
+  for (const raw of source.split(/\r?\n/)) {
+    const header = raw.trim().match(/^TOMA\s*(\d+)\s*:??$/i);
+    if (header) {
+      current = Number(header[1]);
+      if (!sections.has(current)) sections.set(current, []);
+      continue;
+    }
+    if (current > 0) sections.get(current).push(raw);
+    else if (raw.trim()) {
+      if (!sections.has(1)) sections.set(1, []);
+      sections.get(1).push(raw);
+    }
+  }
+  return Array.from({ length: count }, (_, index) => {
+    const number = index + 1;
+    const lines = (sections.get(number) || []).join('\n').trim();
+    return `TOMA ${number}\n${lines}`;
+  }).join('\n\n');
+}
+
+let puterPromise;
+async function getPuter() {
+  if (window.puter) return window.puter;
+  if (!puterPromise) puterPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://js.puter.com/v2/';
+    script.onload = () => window.puter ? resolve(window.puter) : reject(new Error('Puter.js no está disponible.'));
+    script.onerror = () => { puterPromise = null; reject(new Error('No se pudo cargar el servicio de voz. Comprueba tu conexión.')); };
+    document.head.appendChild(script);
+  });
+  return puterPromise;
+}
+
+async function getVoice(puter, context, voice, text) {
+  let audio;
+  try {
+    audio = await puter.ai.txt2speech(text, voice);
+  } catch (error) {
+    throw new Error(`No se pudo generar la voz asignada (${voice.label || voice.voice}): ${error?.message || 'error de conexión'}.`);
+  }
+  const source = audio?.src || audio?.currentSrc;
+  if (!source) throw new Error(`La voz ${voice.label || voice.voice} no devolvió un audio válido.`);
+  let response;
+  try {
+    response = await fetch(source);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  } catch (browserError) {
+    if (/^https?:\/\//i.test(source) && typeof puter.net?.fetch === 'function') {
+      try {
+        response = await puter.net.fetch(source);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      } catch (puterError) {
+        throw new Error(`La voz ${voice.label || voice.voice} se generó, pero no se pudo descargar (navegador: ${browserError?.message || 'fallo de red'}; Puter: ${puterError?.message || 'fallo de red'}).`);
+      }
+    } else {
+      throw new Error(`La voz ${voice.label || voice.voice} se generó, pero el navegador no pudo leer el audio (${browserError?.message || 'fallo de red'}).`);
+    }
+  }
+  const data = await response.arrayBuffer();
+  if (!data.byteLength) throw new Error(`El audio de ${voice.label || voice.voice} llegó vacío.`);
+  try {
+    return await context.decodeAudioData(data);
+  } catch (error) {
+    throw new Error(`El audio de ${voice.label || voice.voice} no se pudo decodificar: ${error?.message || 'formato no válido'}.`);
+  }
+}
+
+function imageFromFile(file) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error(`No se pudo abrir ${file.name}.`));
+    image.src = URL.createObjectURL(file);
+  });
+}
+
+
+export default function App() {
+  const [format, setFormat] = useState('9:16');
+  const [selectedTakes, setSelectedTakes] = useState(2);
+  const [characters, setCharacters] = useState([{ name: 'CARLOS', file: null }, { name: 'ROCÍO', file: null }]);
+  const [voiceAssignments, setVoiceAssignments] = useState({});
+  const [script, setScript] = useState('TOMA 1\nCARLOS: Rocío, tenemos que hablar. Últimamente siento que ya no eres la misma conmigo.\nROCÍO: Carlos, no empieces otra vez. Sabes que te quiero.\n\nTOMA 2\nCARLOS: Entonces dime quién es ese hombre que te escribe todas las noches.\nROCÍO: Está bien, Carlos. Hay alguien más en mi vida.\nCARLOS: ¿Después de todo lo que hice por ti? ¡No puedo creerlo!\nROCÍO: ¡Carlos, espera!');
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const [video, setVideo] = useState('');
+  const [extension, setExtension] = useState('webm');
+  const [serverUrl, setServerUrl] = useState(() => {
+    try { return localStorage.getItem('pauta-videoshot-server') || ''; } catch { return ''; }
+  });
+  const [serverStatus, setServerStatus] = useState({ online: false, generationReady: false, message: 'Conecta tu servidor propio para habilitar la generación remota.' });
+  const [serverChecking, setServerChecking] = useState(false);
+  const canvasRef = useRef(null);
+  const runtimeProfile = useMemo(() => getMobileRuntimeProfile(), []);
+  const dimensions = runtimeProfile.isConstrainedMobile
+    ? (format === '9:16' ? runtimeProfile.verticalSize : runtimeProfile.horizontalSize)
+    : FORMATS[format];
+  const parsed = useMemo(() => parseScript(script), [script]);
+  const shotCount = parsed.shots.length;
+  const speakers = useMemo(() => [...new Set(parsed.shots.flat().map((line) => line.voice))], [parsed.shots]);
+  const directorPlan = useMemo(() => buildDirectorPlan(parsed.shots), [parsed.shots]);
+  const directorSummary = useMemo(() => directorStatus(directorPlan), [directorPlan]);
+
+  useEffect(() => () => { if (video.startsWith('blob:')) URL.revokeObjectURL(video); }, [video]);
+
+  useEffect(() => {
+    let active = true;
+    if (!serverUrl.trim()) {
+      setServerStatus({ online: false, generationReady: false, message: 'Aún no hay un servidor propio conectado.' });
+      return () => { active = false; };
+    }
+    checkProductionServer(serverUrl).then((status) => { if (active) setServerStatus(status); });
+    return () => { active = false; };
+  }, [serverUrl]);
+
+  async function verifyProductionServer() {
+    setServerChecking(true);
+    const status = await checkProductionServer(serverUrl);
+    setServerStatus(status);
+    setServerChecking(false);
+    try {
+      if (serverUrl.trim()) localStorage.setItem('pauta-videoshot-server', serverUrl.trim());
+      else localStorage.removeItem('pauta-videoshot-server');
+    } catch { /* El almacenamiento del navegador puede estar deshabilitado. */ }  }
+
+  async function generateOnOwnServer() {
+    setError(''); setStatus(''); setVideo('');
+    if (parsed.error) { setError(parsed.error); return; }
+    if (shotCount < 2 || shotCount > 6 || shotCount !== selectedTakes) { setError('Completa las 2 a 6 tomas seleccionadas antes de enviar el guion.'); return; }
+    if (!serverStatus.generationReady) { setError('El servidor está conectado o configurado, pero todavía no tiene un motor generativo real disponible.'); return; }
+    setBusy(true);
+    try {
+      setStatus('Preparando fotos y diálogos para el servidor propio…');
+      const payload = await buildProductionPayload({
+        characters: characters.map((person) => ({ ...person, normalizedName: normalize(person.name.trim()) })),
+        shots: parsed.shots,
+        format,
+        voiceAssignments,
+      });
+      const jobId = await submitProductionJob(serverUrl, payload);
+      setStatus('Trabajo enviado al servidor. Esperando la producción…');
+      const result = await waitForProductionResult(serverUrl, jobId, {
+        onProgress: (job) => setStatus(`Producción propia: ${job.phase || job.status} · ${Math.round(job.progress || 0)}%`),
+      });
+      setVideo(result.url);
+      setExtension((result.mimeType || '').includes('mp4') ? 'mp4' : 'webm');
+      setStatus('Vídeo terminado por el servidor propio.');
+    } catch (caught) {
+      setError(caught?.message || 'No se pudo completar la generación en el servidor.');
+      setStatus('');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+, 'im').test(section.trimStart()));
+    if (found >= 0) sections[found] = replacement;
+    else sections.push(replacement);
+    setScript(sections.join('\\n\\n').trim());
+    setVideo('');
+    setError('');
   }
 
   function updateCharacter(index, changes) {
@@ -377,8 +609,7 @@ export default function App() {
             for (const entry of list.getEntries()) {
               longTaskCount += 1;
               maxMainThreadBlockMs = Math.max(maxMainThreadBlockMs, Number(entry.duration) || 0);
-            }
-          });
+            }          });
           longTaskObserver.observe({ entryTypes: ['longtask'] });
         }
       } catch { longTaskObserver = null; }
@@ -540,13 +771,28 @@ export default function App() {
     <section style={panel}><b>Formato y tomas</b><p style={{ color: '#ffcf82', fontSize: 12, lineHeight: 1.5 }}>Perfil del dispositivo: {runtimeProfile.label}. {runtimeProfile.description} Resolución de salida: {dimensions[0]} × {dimensions[1]} · {runtimeProfile.frameRate} FPS.</p><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>{Object.keys(FORMATS).map((key) => <button key={key} style={{ ...button, background: format === key ? '#ffd45c' : '#33313d', color: format === key ? '#111' : '#fff' }} onClick={() => { setFormat(key); setVideo(''); }}>{key} {key === '9:16' ? 'vertical' : 'horizontal'}</button>)}<label style={{ color: '#fff', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>Número de tomas <select value={selectedTakes} disabled={busy} onChange={(event) => { const count = Number(event.target.value); setSelectedTakes(count); setScript((old) => resizeScriptTakes(old, count)); setVideo(''); setError(''); }} style={{ padding: '8px 10px', borderRadius: 8, color: '#fff', background: '#211f2c', border: '1px solid #71677f' }}>{[2,3,4,5,6].map((count) => <option key={count} value={count}>{count} tomas</option>)}</select></label><span style={{ color: '#d2d0da', fontSize: 13 }}>Tomas del guion: {shotCount}/{selectedTakes}</span></div></section>
     <section style={panel}><b>Personajes</b><p style={{ color: '#ffcf82', fontSize: 13 }}>La foto sirve como referencia de color para crear una caricatura 2D articulada. Cada personaje tiene una voz seleccionable e independiente; la boca y los gestos se animan durante su turno.</p><p style={{ color: '#b9b6c4' }}>Sube una foto por personaje. Se utiliza como referencia visual de colores para dibujar una caricatura nueva con cabeza, cara, brazos, torso y piernas animables; no se mueve la fotografía original. Usa una imagen clara y bien iluminada.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 }}>{characters.map((person, index) => <div key={index} style={{ padding: 12, background: '#211f2c', borderRadius: 14 }}><input value={person.name} disabled={busy} onChange={(event) => updateCharacter(index, { name: event.target.value })} placeholder="Nombre" style={{ width: '100%', boxSizing: 'border-box', padding: 9, background: '#111014', color: '#fff', border: '1px solid #494555', borderRadius: 8 }} /><label style={{ display: 'block', marginTop: 8, color: '#d8d1e6', fontSize: 12 }}>Voz asignada<select value={voiceAssignments[normalize(person.name.trim())] || assignedVoice(normalize(person.name.trim()), characters, voiceAssignments).id} disabled={busy || !person.name.trim()} onChange={(event) => setVoiceAssignments((old) => ({ ...old, [normalize(person.name.trim())]: event.target.value }))} style={{ display: 'block', width: '100%', marginTop: 5, padding: 9, color: '#fff', background: '#111014', border: '1px solid #71677f', borderRadius: 8 }}>{VOICE_PRESETS.map((voice) => <option key={voice.id} value={voice.id}>{voice.label}</option>)}</select></label><button type="button" disabled={busy} onClick={() => setCharacters((old) => old.filter((_, i) => i !== index))} style={{ display: 'block', marginTop: 7, padding: '6px 9px', borderRadius: 7, border: '1px solid #69404a', background: '#2b1d25', color: '#ffb0bd', fontSize: 11 }}>Quitar personaje</button><label style={{ display: 'block', marginTop: 10, padding: 10, background: '#393247', borderRadius: 8, cursor: 'pointer' }}>📷 Elegir fotografía<input type="file" accept="image/*" disabled={busy} onChange={(event) => updateCharacter(index, { file: event.target.files?.[0] || null })} style={{ display: 'block', width: '100%', marginTop: 8 }} /></label>{person.file && <div style={{ color: '#83d67a', fontSize: 12, marginTop: 6 }}>Foto: {person.file.name}</div>}</div>)}</div><button style={{ ...button, marginTop: 12 }} disabled={busy} onClick={() => setCharacters((old) => [...old, { name: '', file: null }])}>+ Agregar personaje</button></section>
     <section style={{ ...panel, borderColor: 'rgba(255,207,130,.42)' }}><b>Caricaturas 2D articuladas desde fotos de referencia</b><p style={{ color: '#ffcf82', lineHeight: 1.55 }}>La aplicación dibuja un personaje caricaturizado nuevo usando los colores de la foto. La cabeza, los ojos, la boca, el torso, los brazos y las piernas se dibujan por separado para permitir gestos, parpadeos, respiración y caminatas. Cada personaje habla con la voz asignada; los demás reaccionan. El escenario cambia entre tomas.</p><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Importante: no es una copia facial exacta ni una animación de la foto original. Es una caricatura 2D estilizada; la foto aporta referencia cromática. El motor se ejecuta localmente en Canvas 2D para reducir el consumo y no requiere GPU.</p></section>
-    <section style={panel}><b>Guion de {selectedTakes} tomas</b><p style={{ color: '#b9b6c4' }}>Completa las {selectedTakes} tomas que aparecen abajo. Usa una línea PERSONAJE: diálogo por cada turno. En cada toma aparecerán los personajes que tengan diálogo en esa toma; así puedes usar solo a los dos protagonistas o incluir un tercer personaje. El fondo cambia automáticamente entre tomas. No escribas narrador.</p><textarea value={script} disabled={busy} onChange={(event) => { setScript(event.target.value); setVideo(''); const found = detectSpeakerNames(event.target.value); setCharacters((old) => { const known = new Set(old.map((item) => normalize(item.name.trim()))); return [...old, ...found.filter((name) => !known.has(name)).map((name) => ({ name, file: null }))]; }); }} rows={9} style={{ width: '100%', boxSizing: 'border-box', padding: 14, color: '#fff', background: '#111014', border: '1px solid #33313d', borderRadius: 12, font: '15px system-ui' }} /><div style={{ color: parsed.error ? '#ff6f9c' : '#83d67a', marginTop: 8 }}>{parsed.error || `${parsed.shots.reduce((sum, shot) => sum + shot.length, 0)} líneas · ${speakers.join(', ')}`}</div></section>
-    <section style={{ ...panel, border: '1px solid rgba(255,212,92,.55)', background: 'linear-gradient(135deg,rgba(255,212,92,.13),rgba(255,111,156,.08))' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><b style={{ color: '#ffdf75', fontSize: 17 }}>🧠 Directora IA · La Pauta</b><span style={{ color: '#b9f4d0', fontSize: 11 }}>ANÁLISIS LOCAL ACTIVO</span></div>
-      <p style={{ color: '#e2dce9', lineHeight: 1.55 }}>Analiza el guion, detecta quién participa en cada toma y prepara emociones, acciones y encuadres para cada turno. El plan se actualiza al editar el guion.</p>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}><span style={{ background: '#30283a', borderRadius: 20, padding: '6px 10px', fontSize: 11 }}>{directorSummary.shots} tomas</span><span style={{ background: '#30283a', borderRadius: 20, padding: '6px 10px', fontSize: 11 }}>{directorSummary.dialogueLines} diálogos</span><span style={{ background: '#30283a', borderRadius: 20, padding: '6px 10px', fontSize: 11 }}>{directorSummary.actors} personajes</span></div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 9 }}>{directorPlan.shots.map((shot) => <div key={shot.number} style={{ background: 'rgba(12,10,18,.55)', border: '1px solid rgba(255,255,255,.08)', borderRadius: 12, padding: 11 }}><b style={{ color: '#ffdf75', fontSize: 12 }}>TOMA {shot.number}</b><div style={{ color: '#fff', fontSize: 12, marginTop: 5 }}>{shot.summary}</div><div style={{ color: '#b9b6c4', fontSize: 11, marginTop: 6 }}>En escena: {shot.cast.join(', ') || '—'}</div>{shot.performances.map((p,j)=><div key={j} style={{ color: '#d7c8f2', fontSize: 10, marginTop: 5 }}>{p.speaker}: {p.emotion} · {p.action} · cámara {p.camera}</div>)}</div>)}</div>
-      <p style={{ color: '#ffcf82', fontSize: 10, lineHeight: 1.5, marginBottom: 0 }}>Transparencia: esta primera versión es un motor propio de dirección por reglas y continuidad; todavía no es un modelo neuronal generativo ni crea imágenes nuevas por sí solo. No usa Runway, Kling ni otro generador externo.</p>
+    <section style={panel}>
+      <b>Editor de tomas independientes</b>
+      <p style={{ color: '#b9b6c4' }}>Cada toma tiene su propio espacio para diálogos. Edita una toma sin mezclarla con las demás. Usa PERSONAJE: diálogo y no escribas narrador.</p>
+      <div style={{ display: 'grid', gap: 12 }}>
+        {Array.from({ length: selectedTakes }, (_, index) => {
+          const shot = parsed.shots[index] || [];
+          const takeText = shot.map((line) => `${line.voice}: ${line.text}${line.action ? ` [ACCIÓN: ${line.action}]` : ''}`).join('\\n');
+          return <div key={index} style={{ padding: 13, borderRadius: 14, background: '#211f2c', border: '1px solid rgba(255,212,92,.28)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <b style={{ color: '#ffdf75' }}>TOMA {index + 1}</b>
+              <span style={{ color: '#b9b6c4', fontSize: 11 }}>{shot.length} diálogos</span>
+            </div>
+            <textarea value={takeText} disabled={busy} onChange={(event) => updateTake(index, event.target.value)} rows={4} placeholder={`CARLOS: Escribe aquí el diálogo de la toma ${index + 1}.\\nROCÍO: Responde aquí.`} style={{ width: '100%', boxSizing: 'border-box', marginTop: 9, padding: 12, color: '#fff', background: '#111014', border: '1px solid #494555', borderRadius: 10, font: '14px system-ui' }} />
+            <div style={{ color: '#b9b6c4', fontSize: 11, marginTop: 6 }}>Solo aparecerán los personajes que tengan diálogo en esta toma.</div>
+          </div>;
+        })}
+      </div>
+      <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', marginTop: 12 }}>
+        <button type="button" disabled={busy || selectedTakes >= 6} onClick={() => { const count = Math.min(6, selectedTakes + 1); setSelectedTakes(count); setScript((old) => resizeScriptTakes(old, count)); setVideo(''); setError(''); }} style={button}>+ Agregar toma</button>
+        <button type="button" disabled={busy || selectedTakes <= 2} onClick={() => { const count = Math.max(2, selectedTakes - 1); setSelectedTakes(count); setScript((old) => resizeScriptTakes(old, count)); setVideo(''); setError(''); }} style={{ ...button, background: '#393247', color: '#fff' }}>− Quitar última toma</button>
+      </div>
+      <div style={{ color: parsed.error ? '#ff6f9c' : '#83d67a', marginTop: 10 }}>{parsed.error || `${parsed.shots.reduce((sum, shot) => sum + shot.length, 0)} líneas · ${speakers.join(', ')}`}</div>
     </section>
     <section style={{ ...panel, border: '1px solid rgba(255,212,92,.5)' }}>
       <b>Servidor propio de producción</b>
