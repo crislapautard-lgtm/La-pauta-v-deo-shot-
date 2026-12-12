@@ -60,6 +60,7 @@ test('pipeline genera tres clips por toma, los concatena y devuelve una URL prop
     publicBaseUrl: 'https://videos.example',
     outputDir,
     fetchImpl,
+    generateVoiceTracks: async () => [],
     runFfmpeg: async (args) => {
       ffmpegCalls += 1;
       const target = args[args.length - 1];
