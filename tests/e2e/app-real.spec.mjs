@@ -188,7 +188,8 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
     'TOMA 1','RUBEN: ¡Luisa! [ACCIÓN: sorpresa]','LUISA: Vine a buscarte porque tenemos que hablar de lo que pasó ayer. [ACCIÓN: hablar]',
     'TOMA 2','LUISA: ¡Rubén! [ACCIÓN: señalar]','RUBEN: Te estuve buscando por todo el huerto y tenemos que hablar ahora mismo. [ACCIÓN: caminar]'
   ];
-  await page.locator('textarea').fill(scriptLines.join('\n'));
+  await page.getByLabel('Diálogos de toma 1').fill('RUBEN: ¡Luisa! [ACCIÓN: sorpresa]\nLUISA: Vine a buscarte porque tenemos que hablar de lo que pasó ayer. [ACCIÓN: hablar]');
+  await page.getByLabel('Diálogos de toma 2').fill('LUISA: ¡Rubén! [ACCIÓN: señalar]\nRUBEN: Te estuve buscando por todo el huerto y tenemos que hablar ahora mismo. [ACCIÓN: caminar]');
   const dialogues=['¡Luisa!','Vine a buscarte porque tenemos que hablar de lo que pasó ayer.','¡Rubén!','Te estuve buscando por todo el huerto y tenemos que hablar ahora mismo.'];
   const shotDurations=[0,1].map(i=>Math.max(2.5,.25+dialogues.slice(i*2,i*2+2).reduce((sum,t)=>sum+Math.max(.25,t.length*.06)+.32,0)+.25));
   const expectedDuration=shotDurations.reduce((a,b)=>a+b,0);
@@ -312,7 +313,8 @@ test('Diagnóstico: resolución móvil reducida y un solo personaje',async({page
   await page.locator('input[type="file"]').first().setInputFiles({
     name:'ruben-mobile.png',mimeType:'image/png',buffer:await pngPhoto(page,'#f07822','RUBEN')
   });
-  await page.locator('textarea').fill('TOMA 1\nRUBEN: Hola, esta es la prueba de un personaje.\nTOMA 2\nRUBEN: Ahora comprobamos el segundo escenario.');
+  await page.getByLabel('Diálogos de toma 1').fill('RUBEN: Hola, esta es la prueba de un personaje.');
+  await page.getByLabel('Diálogos de toma 2').fill('RUBEN: Ahora comprobamos el segundo escenario.');
   await page.getByRole('button',{name:'Generar video'}).click();
   await expect(page.locator('video')).toBeVisible({timeout:120000});
   const debug=await page.evaluate(()=>window.__PAUTA_CAPTURE_DEBUG__||null);
@@ -343,7 +345,7 @@ test('Diagnóstico: resolución móvil reducida y un solo personaje',async({page
 });
 
 test('Fase 1c: guion vacío muestra error claro y no se bloquea',async({page})=>{
-  await page.goto('/'); await page.locator('textarea').fill('');
+  await page.goto('/'); await page.getByLabel('Diálogos de toma 1').fill('');
   const button=page.getByRole('button',{name:'Generar video'}); await button.click();
   await expect(page.getByText(/Has elegido 2 tomas, pero el guion contiene 0/)).toBeVisible();
   await expect(button).toBeEnabled(); await expect(button).toHaveText('Generar video');
@@ -352,7 +354,8 @@ test('Fase 1c: guion vacío muestra error claro y no se bloquea',async({page})=>
 test('Fase 1c: personaje sin foto muestra error claro y no se bloquea',async({page})=>{
   await page.goto('/');
   await setCharacterNames(page);
-  await page.locator('textarea').fill('TOMA 1\nRUBEN: Hola.\nTOMA 2\nLUISA: Adiós.');
+  await page.getByLabel('Diálogos de toma 1').fill('RUBEN: Hola.');
+  await page.getByLabel('Diálogos de toma 2').fill('LUISA: Adiós.');
   const button=page.getByRole('button',{name:'Generar video'}); await button.click();
   await expect(page.getByText(/Falta la fotografía de RUBEN/)).toBeVisible();
   await expect(button).toBeEnabled();
