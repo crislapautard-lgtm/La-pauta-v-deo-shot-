@@ -16,6 +16,7 @@ La página prepara los personajes en un escenario Canvas 2D ligero. Cada persona
 - Los perfiles de bajo consumo reducen resolución y FPS. El rendimiento depende del navegador y la memoria disponible; no se puede garantizar compatibilidad absoluta con todos los dispositivos.
 - Las fotografías se procesan en el navegador y no se suben a un servicio de generación. No se necesita una GPU dedicada.
 - La voz web utiliza Puter.js y necesita conexión a internet. La prueba automatizada simula el servicio de voz, por lo que no demuestra la disponibilidad de Puter en todos los teléfonos.
+- También hay una voz local experimental Piper (`es_MX-ald-x_low`, unos 21 MB): la primera vez descarga el modelo y lo guarda en el almacenamiento privado del navegador (OPFS); las siguientes síntesis se ejecutan en el dispositivo. No requiere una API de pago, pero la descarga inicial necesita conexión y la velocidad depende del teléfono.
 - Para exportar, se intenta MP4 H.264/AAC con WebCodecs cuando ambos códecs están disponibles. Si el dispositivo no los admite, se usa WebM VP9/VP8 + Opus. La extensión se elige según el formato real; no se etiqueta un vídeo VP9/Opus como MP4.
 
 ## Guion
