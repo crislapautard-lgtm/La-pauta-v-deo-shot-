@@ -1,23 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { makeEnvelope, shotComposition } from './acting-engine.js';
-import { sampleDialogueSync } from './animation/dialogue-sync.js';
-import { createPuppetStage } from './puppet-2d.js';
-import { directScene } from './scene-director.js';
 import { getMobileRuntimeProfile } from './mobile-runtime.js';
-import { drawFrutiBackdrop } from './fruti-backdrop.js';
 import { buildDirectorPlan, directorStatus } from './director-ai.js';
 import { buildProductionPayload, checkProductionServer, submitProductionJob, waitForProductionResult } from './production-api.js';
-import { createWebCodecsMp4Capture } from './mp4-export.js';
 
 const FORMATS = { '9:16': [720, 1280], '16:9': [1280, 720] };
 const VOICE_PRESETS = [
-  { id: 'Pedro', voice: 'Pedro', engine: 'neural', language: 'es-US', label: 'Pedro · Masculina' },
-  { id: 'Lupe', voice: 'Lupe', engine: 'neural', language: 'es-US', label: 'Lupe · Femenina' },
-  { id: 'Sergio', voice: 'Sergio', engine: 'neural', language: 'es-ES', label: 'Sergio · Masculina grave' },
-  { id: 'Andres', voice: 'Andres', engine: 'neural', language: 'es-MX', label: 'Andrés · Masculina' },
-  { id: 'Penelope', voice: 'Penelope', engine: 'standard', language: 'es-US', label: 'Penélope · Femenina' },
-  { id: 'Miguel', voice: 'Miguel', engine: 'standard', language: 'es-US', label: 'Miguel · Masculina grave' },
-  { id: 'Enrique', voice: 'Enrique', engine: 'standard', language: 'es-ES', label: 'Enrique · Masculina' },
+  { id: 'Pedro', label: 'Pedro · Masculina' },
+  { id: 'Lupe', label: 'Lupe · Femenina' },
+  { id: 'Sergio', label: 'Sergio · Masculina grave' },
+  { id: 'Andres', label: 'Andrés · Masculina' },
+  { id: 'Penelope', label: 'Penélope · Femenina' },
+  { id: 'Miguel', label: 'Miguel · Masculina grave' },
+  { id: 'Enrique', label: 'Enrique · Masculina' },
 ];
 const DEFAULT_VOICES = ['Pedro', 'Lupe', 'Sergio', 'Penelope', 'Andres', 'Miguel'];
 function assignedVoice(name, characters, assignments) {
