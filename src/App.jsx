@@ -7,7 +7,7 @@ import { getMobileRuntimeProfile } from './mobile-runtime.js';
 import { drawFrutiBackdrop } from './fruti-backdrop.js';
 import { buildDirectorPlan, directorStatus } from './director-ai.js';
 import { buildProductionPayload, checkProductionServer, submitProductionJob, waitForProductionResult } from './production-api.js';
-import { createWebCodecsMp4Capture, h264CodecFor } from './mp4-export.js';
+import { createWebCodecsMp4Capture } from './mp4-export.js';
 
 const FORMATS = { '9:16': [720, 1280], '16:9': [1280, 720] };
 const VOICE_PRESETS = [
@@ -660,41 +660,30 @@ export default function App() {
       canvasStream = canvas.captureStream(runtimeProfile.frameRate);
       destination = audioContext.createMediaStreamDestination();
       stream = new MediaStream([...canvasStream.getVideoTracks(), ...destination.stream.getAudioTracks()]);
-      const nativeMp4Types = [
-        `video/mp4;codecs=${h264CodecFor(width, height, runtimeProfile.frameRate)},mp4a.40.2`,
-        'video/mp4',
-      ];
-      const nativeMp4Type = window.MediaRecorder && typeof MediaRecorder.isTypeSupported === 'function'
-        ? nativeMp4Types.find((type) => MediaRecorder.isTypeSupported(type))
-        : null;
-      if (nativeMp4Type) {
-        mime = nativeMp4Type;
+      mp4Capture = await createWebCodecsMp4Capture({
+        videoStream: canvasStream,
+        audioStream: destination.stream,
+        width,
+        height,
+        frameRate: runtimeProfile.frameRate,
+        sampleRate: audioContext.sampleRate,
+        videoBitrate: runtimeProfile.videoBitsPerSecond,
+        audioBitrate: 128000,
+      });
+      if (mp4Capture) {
+        mime = 'video/mp4';
         ext = 'mp4';
-        exportMode = 'mediarecorder-mp4';
+        exportMode = 'webcodecs-mp4';
       } else {
-        mp4Capture = await createWebCodecsMp4Capture({
-          videoStream: canvasStream,
-          audioStream: destination.stream,
-          width,
-          height,
-          frameRate: runtimeProfile.frameRate,
-          sampleRate: audioContext.sampleRate,
-          videoBitrate: runtimeProfile.videoBitsPerSecond,
-          audioBitrate: 128000,
-        });
-        if (mp4Capture) {
-          mime = 'video/mp4';
-          ext = 'mp4';
-          exportMode = 'webcodecs-mp4';
-        } else {
-          const webmOptions = [
-            ['video/webm;codecs=vp9,opus', 'webm'], ['video/webm;codecs=vp8,opus', 'webm'], ['video/webm', 'webm'],
-          ];
-          const fallback = window.MediaRecorder && webmOptions.find(([type]) => MediaRecorder.isTypeSupported(type));
-          if (!fallback) throw new Error('Este navegador no ofrece H.264/AAC ni una grabación WebM compatible.');
-          [mime, ext] = fallback;
-          exportMode = 'mediarecorder-webm';
-        }
+        const webmOptions = [
+          ['video/webm;codecs=vp9,opus', 'webm'], ['video/webm;codecs=vp8,opus', 'webm'], ['video/webm', 'webm'],
+        ];
+        const fallback = window.MediaRecorder && typeof MediaRecorder.isTypeSupported === 'function'
+          ? webmOptions.find(([type]) => MediaRecorder.isTypeSupported(type))
+          : null;
+        if (!fallback) throw new Error('Este navegador no ofrece codificación H.264/AAC ni una grabación WebM compatible.');
+        [mime, ext] = fallback;
+        exportMode = 'mediarecorder-webm';
       }
       setExtension(ext);
       if (!mp4Capture) {
