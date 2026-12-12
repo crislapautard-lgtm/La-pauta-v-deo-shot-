@@ -761,7 +761,7 @@ export default function App() {
       console.error(caught);
       if (renderTimer) window.clearInterval(renderTimer);
       if (recorder?.state === 'recording') recorder.stop();
-      if (mp4Capture) await mp4Capture.cancel();
+      if (mp4Capture) { try { await mp4Capture.cancel(); } catch { /* Se conserva el error original de exportación. */ } }
       stream?.getTracks().forEach((track) => track.stop());
       if (audioContext && audioContext.state !== 'closed') await audioContext.close();
       setError(caught?.message || 'No se pudo crear el video.'); setStatus('');
