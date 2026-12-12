@@ -197,6 +197,52 @@ function drawLimb(ctx, x1, y1, x2, y2, width, color, hand = false) {
   }
 }
 
+function hasTransparentPixels(image) {
+  try {
+    const probe = document.createElement('canvas');
+    probe.width = 24; probe.height = 24;
+    const p = probe.getContext('2d', { willReadFrequently: true });
+    p.drawImage(image, 0, 0, 24, 24);
+    const data = p.getImageData(0, 0, 24, 24).data;
+    for (let i = 3; i < data.length; i += 4) if (data[i] < 245) return true;
+  } catch {}
+  return false;
+}
+
+// Ilustración completa PNG: conserva el diseño original y anima la figura entera.
+// Evita reconstruir una cabeza fotográfica sobre un cuerpo genérico.
+function drawIllustratedCharacter(ctx, actor, state, time, index, pose) {
+  const W = ctx.canvas.width, H = ctx.canvas.height;
+  const action = String(pose.action || '').toLowerCase();
+  const moving = /walk|run|exit|farewell|alejar|acercar|salir|entrar/.test(action);
+  const travel = moving ? Number(pose.travel) || 0 : 0;
+  const side = Math.sign(Number(state.x) || (index ? 1 : -1));
+  const centerX = W * (.5 + (Number(state.x) || 0) * .19)
+    + ( /walk|run/.test(action) ? -side * travel * W * .08 : 0)
+    + (/exit|farewell|alejar|salir/.test(action) ? side * travel * W * .18 : 0);
+  const image = actor.fullBodyArt;
+  const maxHeight = H * .67;
+  const ratio = Math.min(maxHeight / image.height, W * .38 / image.width);
+  const dw = image.width * ratio, dh = image.height * ratio;
+  const phase = Number(pose.phase) || time * 5;
+  const stride = pose.walking ? Math.sin(phase) : 0;
+  const jump = /jump|salto|saltar/.test(action) ? Math.abs(Math.sin(phase * 1.7)) * H * .045 : 0;
+  const bob = (Number(pose.bodyBob) || 0) * Math.min(W, H) * .001 + Math.abs(stride) * (moving ? H * .012 : H * .002);
+  const lean = (Number(pose.bodyLean) || 0) + (moving ? stride * .055 : Math.sin(phase * .7 + index) * .012);
+  const floorY = H * .9 + (Number(state.z) || 0) * H * .012;
+  ctx.save();
+  ctx.fillStyle = 'rgba(20,24,32,.22)';
+  ctx.beginPath();
+  ctx.ellipse(centerX, floorY + 2, dw * .24, Math.max(4, H * .012), 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.translate(centerX, floorY - jump - bob - dh * .5);
+  ctx.rotate(lean);
+  const squash = moving ? Math.sin(phase * 2) * .018 : Math.sin(phase * .8 + index) * .006;
+  ctx.scale(1 + squash, 1 - squash);
+  ctx.drawImage(image, -dw * .5, -dh * .5, dw, dh);
+  ctx.restore();
+}
+
 function drawActor(ctx, actor, state, time, index) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
   // La foto PNG sirve como referencia de color para crear un personaje cartoon 2D.
@@ -204,6 +250,7 @@ function drawActor(ctx, actor, state, time, index) {
   const scale = Math.min(W / 720, H / 1280) * 1.45;
   const pose = getRigMotion(state, time, index);
   const action = pose.action;
+  if (actor.fullBodyArt) { drawIllustratedCharacter(ctx, actor, state, time, index, pose); return; }
   const actionTime = Math.max(0, Number(state.actionTime) || 0);
   const side = Math.sign(Number(state.x) || (index ? 1 : -1));
   const traveling = /walk|run|exit|farewell|alejar|acercar|salir|entrar/.test(action);
@@ -397,6 +444,7 @@ export function createPuppetStage({ width, height }) {
       const index = actors.size;
       const actor = {
         name, photo,
+        fullBodyArt: photo && hasTransparentPixels(photo) ? photo : null,
         shirt: clothingTone(photo, colorFromPhoto(photo, PALETTE[index % PALETTE.length])),
         faceArt: cartoonizeHead(photo),
         pants: ['#34415f', '#58445f', '#315a4c', '#57483d'][index % 4],
