@@ -198,7 +198,7 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
       try {
         const info = await stat(job.result.filePath);
         const range = req.headers.range;
-        const baseHeaders = { 'content-type': job.result.mimeType || 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600' };
+        const baseHeaders = { 'content-type': job.result.mimeType || 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600', ...(url.searchParams.get('download') === '1' ? { 'content-disposition': 'attachment; filename="la-pauta-videoshot.mp4"' } : {}) };
         if (range) {
           const parts = range.match(/^bytes=(\d*)-(\d*)$/);
           if (!parts) { res.writeHead(416, { ...baseHeaders, 'content-range': 'bytes */' + info.size }); return res.end(); }
@@ -220,7 +220,7 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
       if (!job) return send(res, 404, { error: 'JOB_NOT_FOUND', message: 'No existe ese trabajo.' });
       if (match[2]) {
         if (job.status !== 'completed') return send(res, 409, { error: 'RESULT_NOT_READY', status: job.status, message: 'El vídeo todavía no está listo.' });
-        return send(res, 200, { url: job.result.url, mimeType: job.result.mimeType, durationSeconds: job.result.durationSeconds });
+        return send(res, 200, { url: job.result.url, downloadUrl: job.result.filePath ? job.result.url + '?download=1' : job.result.url, mimeType: job.result.mimeType, durationSeconds: job.result.durationSeconds });
       }
       return send(res, 200, {
         jobId: job.id, status: job.status, phase: job.phase, progress: job.progress,
