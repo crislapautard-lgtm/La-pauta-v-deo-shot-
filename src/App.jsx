@@ -241,6 +241,7 @@ export default function App() {
   const [format, setFormat] = useState('9:16');
   const [colorTarget,setColorTarget]=useState('background');
   const [selectedCharacterColor,setSelectedCharacterColor]=useState('');
+  const [selectedSceneColor,setSelectedSceneColor]=useState('all');
   const [color,setColor]=useState({h:340,s:90,l:60,a:1,hex:'#ff2d55'});
   const [shapes,setShapes]=useState([]);
   const [shapeType,setShapeType]=useState('corazon');
@@ -719,6 +720,7 @@ export default function App() {
         </select>
       </label>
       {colorTarget==='character' && <select value={selectedCharacterColor} onChange={e=>setSelectedCharacterColor(e.target.value)} style={{width:'100%',padding:9,marginBottom:9,background:'#111014',color:'#fff',borderRadius:8}}><option value="">Selecciona personaje</option>{characters.map(p=><option key={p.name} value={normalize(p.name.trim())}>{p.name}</option>)}</select>}
+      {colorTarget==='background' && <select aria-label="Escenario que recibirá el color" value={selectedSceneColor} onChange={e=>setSelectedSceneColor(e.target.value)} style={{width:'100%',padding:9,marginBottom:9,background:'#111014',color:'#fff',borderRadius:8}}><option value="all">Todos los escenarios</option>{Array.from({length:selectedTakes},(_,i)=><option key={i} value={String(i)}>Solo TOMA {i+1}</option>)}</select>}
       <div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
         <input aria-label="Selector de color" type="color" value={color.hex} onChange={e=>updateColor({hex:e.target.value})}/>
         <input aria-label="Código HEX" value={color.hex} onChange={e=>updateColor({hex:e.target.value})} style={{width:115,padding:8,background:'#111014',color:'#fff',border:'1px solid #555',borderRadius:8}}/>
