@@ -18,6 +18,14 @@ La página prepara los personajes en un escenario Canvas 2D ligero. Cada persona
 - La voz web utiliza Puter.js y necesita conexión a internet. La prueba automatizada simula el servicio de voz, por lo que no demuestra la disponibilidad de Puter en todos los teléfonos.
 - Para exportar, se intenta MP4 H.264/AAC con WebCodecs cuando ambos códecs están disponibles. Si el dispositivo no los admite, se usa WebM VP9/VP8 + Opus. La extensión se elige según el formato real; no se etiqueta un vídeo VP9/Opus como MP4.
 
+## Generación remota con proveedor de vídeo
+
+La rama de producción incorpora un primer adaptador real para Agnes Video 2.5 Flash. Envía las fotos de los personajes que hablan como referencias, genera tres clips de 10 segundos por TOMA y concatena los clips en un MP4 mediante FFmpeg. La API privada debe ejecutarse en un servidor con FFmpeg; GitHub Pages solo sirve la interfaz.
+
+La modalidad Flash se anuncia como gratuita durante una promoción, no como un servicio gratuito garantizado para siempre. Hace falta una clave de proveedor configurada como secreto del servidor. No introduzcas claves privadas en la página ni en el repositorio.
+
+Esta primera integración todavía no es un sistema multi-proveedor: el segundo proveedor, la voz española independiente y la mezcla final de audio quedan pendientes de pruebas e implementación. Consulta [API_SERVIDOR.md](docs/API_SERVIDOR.md) para configuración y límites. La integración simulada de CI no sustituye una generación real con una clave válida.
+
 ## Guion
 
 Usa tantos encabezados `TOMA 1`, `TOMA 2`, etc., como necesites, y líneas con el formato `PERSONAJE: diálogo`. No existe un máximo fijo de tomas ni de líneas. Cada línea se convierte en el turno hablado por ese personaje; no se añade narrador ni voz en off. Puedes añadir una acción explícita al final, por ejemplo `[ACCIÓN: CAMINAR]`, `[ACCIÓN: LLORAR]` o `[ACCIÓN: SALIR]`. Los nombres del guion deben coincidir con los personajes añadidos en la página.
