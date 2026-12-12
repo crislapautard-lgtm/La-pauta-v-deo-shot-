@@ -16,14 +16,14 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 export function buildAgnesPrompt(take, characters, format, variation = 0) {
   const names = new Map(characters.map((person) => [person.id, person.name]));
-  const dialogue = take.dialogues.map((line) => `${names.get(line.characterId)} dice en español latino: «${line.text}»`).join('. ');
+  const dialogue = take.dialogues.map((line) => `${names.get(line.characterId)}: «${line.text}»`).join('. ');
   const action = take.dialogues.map((line) => line.action).filter(Boolean).join(', ');
   const camera = ['plano medio cinematográfico con movimiento suave', 'plano más cercano a los rostros y gestos', 'plano abierto que muestra la acción y el escenario'][variation % 3];
   const framing = format === '9:16' ? 'composición vertical 9:16, personajes completos dentro del encuadre' : 'composición horizontal 16:9';
   return [
     'Escena de una fruti-novela animada 2D, caricatura tropical colorida, personajes-fruta expresivos, estética de telenovela latina.',
     `Personajes de referencia: ${take.dialogues.map((line) => names.get(line.characterId)).filter(Boolean).join(', ')}. Mantener sus rasgos, colores, vestuario y diseño de las imágenes de referencia.`,
-    dialogue,
+    `Diálogo de referencia para las expresiones y reacciones: ${dialogue}. La voz exacta se añade después en español.`,
     action ? `Acciones y emociones: ${action}.` : 'Actuación natural, gestos faciales claros y movimiento corporal fluido.',
     camera, framing,
     'Continuidad de la misma escena, sin cambiar la identidad de los personajes, sin texto escrito ni subtítulos, sin marcas de agua.',
@@ -72,11 +72,11 @@ async function submitClip(payload, apiKey, fetchImpl) {
         headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify(payload),
       }, fetchImpl);
-      const id = data.video_id || data.task_id || data.id;
+      const id = data.video_id || data.id;
       if (!id) throw new Error('Agnes aceptó la solicitud, pero no devolvió un identificador de tarea.');
       return id;
     } catch (error) {
-      if (![429, 503].includes(error.status) || attempt === 4) throw error;
+      if (![408, 429, 500, 502, 503, 504, 520, 522, 524].includes(error.status) || attempt === 4) throw error;
       await sleep(15000 * (attempt + 1));
     }
   }
