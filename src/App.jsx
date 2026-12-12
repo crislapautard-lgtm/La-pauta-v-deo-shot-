@@ -60,6 +60,25 @@ function parseScript(text) {
   return { shots, error: '' };
 }
 
+function replaceScriptTake(source, targetIndex, value, count) {
+  const sections = new Map();
+  let current = 0;
+  for (const raw of source.split(/\r?\n/)) {
+    const header = raw.trim().match(/^TOMA\s*(\d+)\s*:?$/i);
+    if (header) {
+      current = Number(header[1]);
+      if (!sections.has(current)) sections.set(current, []);
+    } else if (current > 0) {
+      sections.get(current).push(raw);
+    }
+  }
+  sections.set(targetIndex + 1, value.split(/\r?\n/));
+  return Array.from({ length: count }, (_, index) => {
+    const number = index + 1;
+    return `TOMA ${number}\n${(sections.get(number) || []).join('\n').trim()}`;
+  }).join('\n\n');
+}
+
 function resizeScriptTakes(source, count) {
   const sections = new Map();
   let current = 0;
@@ -540,7 +559,37 @@ export default function App() {
     <section style={panel}><b>Formato y tomas</b><p style={{ color: '#ffcf82', fontSize: 12, lineHeight: 1.5 }}>Perfil del dispositivo: {runtimeProfile.label}. {runtimeProfile.description} Resolución de salida: {dimensions[0]} × {dimensions[1]} · {runtimeProfile.frameRate} FPS.</p><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>{Object.keys(FORMATS).map((key) => <button key={key} style={{ ...button, background: format === key ? '#ffd45c' : '#33313d', color: format === key ? '#111' : '#fff' }} onClick={() => { setFormat(key); setVideo(''); }}>{key} {key === '9:16' ? 'vertical' : 'horizontal'}</button>)}<label style={{ color: '#fff', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>Número de tomas <select value={selectedTakes} disabled={busy} onChange={(event) => { const count = Number(event.target.value); setSelectedTakes(count); setScript((old) => resizeScriptTakes(old, count)); setVideo(''); setError(''); }} style={{ padding: '8px 10px', borderRadius: 8, color: '#fff', background: '#211f2c', border: '1px solid #71677f' }}>{[2,3,4,5,6].map((count) => <option key={count} value={count}>{count} tomas</option>)}</select></label><span style={{ color: '#d2d0da', fontSize: 13 }}>Tomas del guion: {shotCount}/{selectedTakes}</span></div></section>
     <section style={panel}><b>Personajes</b><p style={{ color: '#ffcf82', fontSize: 13 }}>La foto sirve como referencia de color para crear una caricatura 2D articulada. Cada personaje tiene una voz seleccionable e independiente; la boca y los gestos se animan durante su turno.</p><p style={{ color: '#b9b6c4' }}>Sube una foto por personaje. Se utiliza como referencia visual de colores para dibujar una caricatura nueva con cabeza, cara, brazos, torso y piernas animables; no se mueve la fotografía original. Usa una imagen clara y bien iluminada.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 }}>{characters.map((person, index) => <div key={index} style={{ padding: 12, background: '#211f2c', borderRadius: 14 }}><input value={person.name} disabled={busy} onChange={(event) => updateCharacter(index, { name: event.target.value })} placeholder="Nombre" style={{ width: '100%', boxSizing: 'border-box', padding: 9, background: '#111014', color: '#fff', border: '1px solid #494555', borderRadius: 8 }} /><label style={{ display: 'block', marginTop: 8, color: '#d8d1e6', fontSize: 12 }}>Voz asignada<select value={voiceAssignments[normalize(person.name.trim())] || assignedVoice(normalize(person.name.trim()), characters, voiceAssignments).id} disabled={busy || !person.name.trim()} onChange={(event) => setVoiceAssignments((old) => ({ ...old, [normalize(person.name.trim())]: event.target.value }))} style={{ display: 'block', width: '100%', marginTop: 5, padding: 9, color: '#fff', background: '#111014', border: '1px solid #71677f', borderRadius: 8 }}>{VOICE_PRESETS.map((voice) => <option key={voice.id} value={voice.id}>{voice.label}</option>)}</select></label><button type="button" disabled={busy} onClick={() => setCharacters((old) => old.filter((_, i) => i !== index))} style={{ display: 'block', marginTop: 7, padding: '6px 9px', borderRadius: 7, border: '1px solid #69404a', background: '#2b1d25', color: '#ffb0bd', fontSize: 11 }}>Quitar personaje</button><label style={{ display: 'block', marginTop: 10, padding: 10, background: '#393247', borderRadius: 8, cursor: 'pointer' }}>📷 Elegir fotografía<input type="file" accept="image/*" disabled={busy} onChange={(event) => updateCharacter(index, { file: event.target.files?.[0] || null })} style={{ display: 'block', width: '100%', marginTop: 8 }} /></label>{person.file && <div style={{ color: '#83d67a', fontSize: 12, marginTop: 6 }}>Foto: {person.file.name}</div>}</div>)}</div><button style={{ ...button, marginTop: 12 }} disabled={busy} onClick={() => setCharacters((old) => [...old, { name: '', file: null }])}>+ Agregar personaje</button></section>
     <section style={{ ...panel, borderColor: 'rgba(255,207,130,.42)' }}><b>Caricaturas 2D articuladas desde fotos de referencia</b><p style={{ color: '#ffcf82', lineHeight: 1.55 }}>La aplicación dibuja un personaje caricaturizado nuevo usando los colores de la foto. La cabeza, los ojos, la boca, el torso, los brazos y las piernas se dibujan por separado para permitir gestos, parpadeos, respiración y caminatas. Cada personaje habla con la voz asignada; los demás reaccionan. El escenario cambia entre tomas.</p><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Importante: no es una copia facial exacta ni una animación de la foto original. Es una caricatura 2D estilizada; la foto aporta referencia cromática. El motor se ejecuta localmente en Canvas 2D para reducir el consumo y no requiere GPU.</p></section>
-    <section style={panel}><b>Guion de {selectedTakes} tomas</b><p style={{ color: '#b9b6c4' }}>Completa las {selectedTakes} tomas que aparecen abajo. Usa una línea PERSONAJE: diálogo por cada turno. En cada toma aparecerán los personajes que tengan diálogo en esa toma; así puedes usar solo a los dos protagonistas o incluir un tercer personaje. El fondo cambia automáticamente entre tomas. No escribas narrador.</p><textarea value={script} disabled={busy} onChange={(event) => { setScript(event.target.value); setVideo(''); const found = detectSpeakerNames(event.target.value); setCharacters((old) => { const known = new Set(old.map((item) => normalize(item.name.trim()))); return [...old, ...found.filter((name) => !known.has(name)).map((name) => ({ name, file: null }))]; }); }} rows={9} style={{ width: '100%', boxSizing: 'border-box', padding: 14, color: '#fff', background: '#111014', border: '1px solid #33313d', borderRadius: 12, font: '15px system-ui' }} /><div style={{ color: parsed.error ? '#ff6f9c' : '#83d67a', marginTop: 8 }}>{parsed.error || `${parsed.shots.reduce((sum, shot) => sum + shot.length, 0)} líneas · ${speakers.join(', ')}`}</div></section>
+    <section style={panel}>
+      <b>Editor de tomas · {selectedTakes} de 6</b>
+      <p style={{ color: '#b9b6c4' }}>Cada toma tiene su propio espacio. Escribe los diálogos con el formato PERSONAJE: diálogo. Solo aparecerán en cada escena los personajes que hablen en ella. No uses narrador.</p>
+      <div style={{ display: 'grid', gap: 12 }}>
+        {Array.from({ length: selectedTakes }, (_, index) => {
+          const lines = (parsed.shots[index] || []).map((line) => `${line.voice}: ${line.text}${line.action ? ` [ACCIÓN: ${line.action}]` : ''}`).join('\n');
+          const cast = [...new Set((parsed.shots[index] || []).map((line) => line.voice))];
+          return <div key={index} style={{ background: '#17141e', border: '1px solid #494555', borderRadius: 12, padding: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <b style={{ color: '#ffdf75' }}>TOMA {index + 1}</b>
+              <span style={{ color: '#b9b6c4', fontSize: 11 }}>{cast.length ? `En escena: ${cast.join(', ')}` : 'Sin diálogos todavía'}</span>
+            </div>
+            <textarea aria-label={`Diálogos de toma ${index + 1}`} value={lines} disabled={busy} placeholder={'CARLOS: Escribe aquí su diálogo.\nROCÍO: Escribe aquí su respuesta.'} onChange={(event) => {
+              const next = event.target.value;
+              setScript((old) => replaceScriptTake(old, index, next, selectedTakes));
+              setVideo('');
+              const found = detectSpeakerNames(next);
+              setCharacters((old) => {
+                const known = new Set(old.map((item) => normalize(item.name.trim())));
+                return [...old, ...found.filter((name) => !known.has(name)).map((name) => ({ name, file: null }))];
+              });
+            }} rows={4} style={{ width: '100%', boxSizing: 'border-box', padding: 12, color: '#fff', background: '#111014', border: '1px solid #33313d', borderRadius: 10, font: '14px system-ui' }} />
+          </div>;
+        })}
+      </div>
+      <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', marginTop: 12 }}>
+        <button type="button" disabled={busy || selectedTakes >= 6} onClick={() => { const count = Math.min(6, selectedTakes + 1); setSelectedTakes(count); setScript((old) => resizeScriptTakes(old, count)); setVideo(''); setError(''); }} style={button}>+ Agregar toma</button>
+        <button type="button" disabled={busy || selectedTakes <= 2} onClick={() => { const count = Math.max(2, selectedTakes - 1); setSelectedTakes(count); setScript((old) => resizeScriptTakes(old, count)); setVideo(''); setError(''); }} style={{ ...button, background: '#393247', color: '#fff' }}>− Quitar última toma</button>
+      </div>
+      <div style={{ color: parsed.error ? '#ff6f9c' : '#83d67a', marginTop: 10 }}>{parsed.error || `${parsed.shots.reduce((sum, shot) => sum + shot.length, 0)} líneas · ${speakers.join(', ')}`}</div>
+    </section>
     <section style={{ ...panel, border: '1px solid rgba(255,212,92,.55)', background: 'linear-gradient(135deg,rgba(255,212,92,.13),rgba(255,111,156,.08))' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><b style={{ color: '#ffdf75', fontSize: 17 }}>🧠 Directora IA · La Pauta</b><span style={{ color: '#b9f4d0', fontSize: 11 }}>ANÁLISIS LOCAL ACTIVO</span></div>
       <p style={{ color: '#e2dce9', lineHeight: 1.55 }}>Analiza el guion, detecta quién participa en cada toma y prepara emociones, acciones y encuadres para cada turno. El plan se actualiza al editar el guion.</p>
