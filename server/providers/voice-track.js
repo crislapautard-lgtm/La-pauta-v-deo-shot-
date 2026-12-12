@@ -17,6 +17,63 @@ export function buildSrt(cues = []) {
   }).join('\n\n') + '\n';
 }
 
+
+export function combineVoiceTracks(tracks = []) {
+  const usable = tracks.filter((track) => track?.dataUrl);
+  if (!usable.length) return null;
+  const chunks = [];
+  const cues = [];
+  let sampleRate = 0;
+  let totalSamples = 0;
+  const parsed = usable.map((track) => {
+    const match = String(track.dataUrl).match(/^data:audio\\/wav;base64,([A-Za-z0-9+/=]+)$/);
+    if (!match) throw new Error('Una de las pistas de voz no es WAV Base64 válido.');
+    const wav = Buffer.from(match[1], 'base64');
+    if (wav.toString('ascii', 0, 4) !== 'RIFF' || wav.toString('ascii', 8, 12) !== 'WAVE' || wav.toString('ascii', 36, 40) !== 'data') {
+      throw new Error('El audio de voz no tiene una cabecera WAV PCM compatible.');
+    }
+    const rate = wav.readUInt32LE(24);
+    const size = wav.readUInt32LE(40);
+    if (wav.readUInt16LE(22) !== 1 || wav.readUInt16LE(34) !== 16 || size % 2 !== 0) {
+      throw new Error('La pista de voz debe ser WAV mono PCM de 16 bits.');
+    }
+    if (sampleRate && sampleRate !== rate) throw new Error('Las pistas de voz tienen frecuencias de muestreo diferentes.');
+    sampleRate = rate;
+    return { pcm: wav.subarray(44, 44 + size), cues: track.cues || [] };
+  });
+  const gap = Buffer.alloc(Math.round(sampleRate * 0.45) * 2);
+  let offsetSamples = 0;
+  for (let index = 0; index < parsed.length; index += 1) {
+    const part = parsed[index];
+    chunks.push(part.pcm);
+    for (const cue of part.cues) {
+      cues.push({ ...cue, startSeconds: cue.startSeconds + offsetSamples / sampleRate, endSeconds: cue.endSeconds + offsetSamples / sampleRate });
+    }
+    offsetSamples += part.pcm.length / 2;
+    if (index < parsed.length - 1) {
+      chunks.push(gap);
+      offsetSamples += gap.length / 2;
+    }
+  }
+  const pcm = Buffer.concat(chunks);
+  const wav = Buffer.alloc(44 + pcm.length);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(36 + pcm.length, 4);
+  wav.write('WAVE', 8);
+  wav.write('fmt ', 12);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(pcm.length, 40);
+  pcm.copy(wav, 44);
+  return { dataUrl: 'data:audio/wav;base64,' + wav.toString('base64'), cues };
+}
+
 export async function muxSpanishVoiceTrack({ voiceTrack, videoPath, workDir, outputPath, durationSeconds, runFfmpeg }) {
   if (!voiceTrack?.dataUrl) return videoPath;
   const match = String(voiceTrack.dataUrl).match(/^data:audio\/wav;base64,([A-Za-z0-9+/=]+)$/);
