@@ -1,5 +1,11 @@
 import { getRigMotion } from './rig-motion.js';
 
+function blendColor(base, tint, alpha=1) {
+  const parse=value=>{const h=String(value||'#777777').replace('#','');return /^[0-9a-f]{6}$/i.test(h)?[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)):[119,119,119];};
+  const a=parse(base),b=parse(tint),t=Math.max(0,Math.min(1,Number(alpha)||0));
+  return 'rgb('+a.map((v,i)=>Math.round(v*(1-t)+b[i]*t)).join(',')+')';
+}
+
 const PALETTE = ['#f39a54', '#df668b', '#6d9ed8', '#72aa83', '#aa83cf', '#d6a64d'];
 
 function rounded(ctx, x, y, w, h, r) {
@@ -491,10 +497,11 @@ export function createPuppetStage({ width, height }) {
       if (onProgress) onProgress('Analizando tu PNG y creando el diseño cartoon 2D…');
       const photo = file ? await loadPhoto(file) : null;
       const index = actors.size;
+      const shirt = clothingTone(photo, colorFromPhoto(photo, PALETTE[index % PALETTE.length]));
       const actor = {
         name, photo,
         fullBodyArt: photo && photo.__sourceHasAlpha === true ? photo : null,
-        shirt: clothingTone(photo, colorFromPhoto(photo, PALETTE[index % PALETTE.length])),
+        shirt, baseShirt: shirt,
         faceArt: cartoonizeHead(photo),
         pants: ['#34415f', '#58445f', '#315a4c', '#57483d'][index % 4],
         skin: photoTone(photo, '#d39a78', 'skin'),
@@ -514,7 +521,7 @@ export function createPuppetStage({ width, height }) {
         if (actor) drawActor(ctx, actor, state || {}, Number(state?.time) || 0, index);
       });
     },
-    setCharacterColor(name, color, alpha=1) { const actor=actors.get(name); if(actor){actor.customColor=color;actor.customColorAlpha=Math.max(0,Math.min(1,Number(alpha)));actor.shirt=color;} },
+    setCharacterColor(name, color, alpha=1) { const actor=actors.get(name); if(actor){actor.customColor=color;actor.customColorAlpha=Math.max(0,Math.min(1,Number(alpha)));actor.shirt=blendColor(actor.baseShirt,color,alpha);} },
     dispose() { disposed = true; actors.clear(); }
   };
 }
