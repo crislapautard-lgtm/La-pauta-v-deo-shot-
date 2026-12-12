@@ -39,10 +39,28 @@ function removeEdgeWhiteBackground(image) {
   const seen = new Uint8Array(w * h);
   const queue = new Int32Array(w * h);
   let read = 0, write = 0;
+  const cornerIds = [0, w - 1, (h - 1) * w, h * w - 1];
+  const cornerColors = cornerIds.map((p) => {
+    const i = p * 4;
+    return [pixels[i], pixels[i + 1], pixels[i + 2]];
+  });
+  const cornerAverage = [0, 1, 2].map((channel) =>
+    cornerColors.reduce((sum, color) => sum + color[channel], 0) / cornerColors.length
+  );
+  const cornerSpread = Math.max(...cornerColors.map((color) =>
+    Math.max(...color.map((value, channel) => Math.abs(value - cornerAverage[channel])))
+  ));
+  const darkBackdrop = cornerAverage.every((value) => value < 72) && cornerSpread < 58;
   const isBackground = (p) => {
     const i = p * 4;
     const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
-    return pixels[i + 3] > 0 && Math.min(r, g, b) > 218 && Math.max(r, g, b) - Math.min(r, g, b) < 38;
+    if (pixels[i + 3] === 0) return true;
+    const nearWhite = Math.min(r, g, b) > 218 && Math.max(r, g, b) - Math.min(r, g, b) < 38;
+    const nearDarkBackdrop = darkBackdrop
+      && Math.abs(r - cornerAverage[0]) < 48
+      && Math.abs(g - cornerAverage[1]) < 48
+      && Math.abs(b - cornerAverage[2]) < 48;
+    return nearWhite || nearDarkBackdrop;
   };
   const add = (p) => {
     if (p < 0 || p >= w * h || seen[p] || !isBackground(p)) return;
