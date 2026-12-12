@@ -258,7 +258,9 @@ export default function App() {
     setError(''); setStatus(''); setVideo(''); setVideoDownload('');
     if (parsed.error) { setError(parsed.error); return; }
     if (shotCount < 2 || shotCount > 6 || shotCount !== selectedTakes) { setError('Completa las 2 a 6 tomas seleccionadas antes de enviar el guion.'); return; }
-    if (!serverStatus.generationReady) { setError('El servidor está conectado o configurado, pero todavía no tiene un motor generativo real disponible.'); return; }
+    const missingCharacter = characters.find((person) => speakers.some((speaker) => normalize(speaker) === normalize(person.name.trim())) && !person.file);
+    if (missingCharacter) { setError(`Falta la fotografía de ${missingCharacter.name.trim().toUpperCase()}.`); return; }
+    if (!serverStatus.generationReady) { setError('Conecta un servidor propio con un motor generativo disponible antes de producir el vídeo.'); return; }
     setBusy(true);
     try {
       setStatus('Preparando fotos, diálogos y voces gratuitas en el servidor…');
@@ -445,12 +447,12 @@ export default function App() {
       <p role="status" style={{ color: serverStatus.generationReady ? '#83d67a' : '#ffcf82', fontSize: 12, lineHeight: 1.5, marginBottom: 0 }}>
         {serverStatus.online ? 'Servidor conectado. ' : ''}{serverStatus.message}
       </p>
-      <button type="button" disabled={busy || !serverStatus.generationReady} onClick={generateOnOwnServer} style={{ ...button, width: '100%', marginTop: 12, opacity: serverStatus.generationReady ? 1 : .55 }}>
+      <button type="button" disabled={busy} onClick={generateOnOwnServer} style={{ ...button, width: '100%', marginTop: 12, opacity: busy ? .55 : 1 }}>
         Generar en mi servidor propio
       </button>
     </section>
     <section style={panel}><b>Motor de vídeo</b><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Cada personaje habla únicamente en su turno, con su propia línea de diálogo y sin narrador. No se agrega voz en off. Los personajes cartoon 2D pueden caminar, correr, sentarse, arrodillarse, caer, levantarse, abrazar, llorar, saludar, señalar y usar el teléfono. El director cambia los gestos, la posición y las reacciones según cada toma. Las fotos PNG sirven como referencia de color para dibujar personajes 2D articulados. Brazos, piernas, cabeza, ojos y boca se animan según la acción y el diálogo; la sincronización de la boca es aproximada, no fonética exacta.</p><p style={{ color: '#ffcf82' }}>Las voces se generan en tu servidor con eSpeak NG, un motor de código abierto que no usa créditos ni API de pago. El servidor incorpora el audio y los subtítulos al MP4. La voz es sintética y su acento/calidad dependen del paquete de voz instalado.</p></section>
-    <button onClick={generateOnOwnServer} disabled={busy || !serverStatus.generationReady} style={{ ...button, width: '100%', fontSize: 16, opacity: busy || !serverStatus.generationReady ? .55 : 1 }}>{busy ? 'Generando…' : 'Generar vídeo con voces gratis'}</button>
+    <button onClick={generateOnOwnServer} disabled={busy || !serverStatus.generationReady} style={{ ...button, width: '100%', fontSize: 16, opacity: busy ? .55 : 1 }}>{busy ? 'Generando…' : 'Generar vídeo con voces gratis'}</button>
     {status && <p style={{ color: '#83d67a' }}>{status}</p>}{error && <p style={{ color: '#ff6f9c' }}>{error}</p>}
     <canvas ref={canvasRef} width={dimensions[0]} height={dimensions[1]} style={{ width: '100%', maxWidth: format === '9:16' ? 380 : '100%', aspectRatio: `${dimensions[0]}/${dimensions[1]}`, display: busy ? 'block' : 'none', margin: '16px auto', background: '#000' }} />
     {video && <section style={panel}><video src={video} controls playsInline style={{ width: '100%', maxWidth: format === '9:16' ? 380 : '100%', display: 'block', margin: 'auto' }} /><a href={videoDownload || video} download={`la-pauta-videoshot-${format.replace(':', 'x')}.${extension}`} style={{ ...button, display: 'inline-block', marginTop: 12, textDecoration: 'none' }}>Descargar {extension.toUpperCase()}</a>{extension !== 'mp4' && <p style={{ color: '#ffcf82' }}>Este navegador no pudo codificar MP4; se generó WebM, un formato compatible alternativo.</p>}</section>}
