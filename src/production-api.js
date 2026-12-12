@@ -36,7 +36,7 @@ function fileAsDataUrl(file) {
   });
 }
 
-export async function buildProductionPayload({ characters, shots, format, voiceAssignments = {} }) {
+export async function buildProductionPayload({ characters, shots, format, voiceAssignments = {}, voiceTracks = [] }) {
   const usedNames = new Set(shots.flat().map((line) => line.voice));
   const selected = characters.filter((person) => usedNames.has(person.normalizedName));
   const prepared = [];
@@ -55,6 +55,7 @@ export async function buildProductionPayload({ characters, shots, format, voiceA
     characters: prepared,
     takes: shots.map((lines, index) => ({
       number: index + 1,
+      ...(voiceTracks[index] ? { voiceTrack: voiceTracks[index] } : {}),
       dialogues: lines.map((line) => ({
         characterId: ids.get(line.voice),
         text: line.text,
