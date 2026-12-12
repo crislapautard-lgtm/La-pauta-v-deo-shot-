@@ -1,9 +1,12 @@
 import { createServer as createHttpServer } from 'node:http';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import { createAgnesVideoPipeline } from './providers/agnes-video.js';
 
-const MAX_BODY_BYTES = 28 * 1024 * 1024;
+const MAX_BODY_BYTES = 40 * 1024 * 1024;
 const MAX_IMAGE_CHARS = 6 * 1024 * 1024;
 const jobs = new Map();
 
@@ -137,7 +140,7 @@ export function createVideoShotServer({ pipeline = null } = {}) {
           current.status = 'completed';
           current.phase = 'completed';
           current.progress = 100;
-          current.result = { url: result.url, mimeType: result.mimeType || 'video/mp4', durationSeconds: Number(result.durationSeconds) || null };
+          current.result = { url: result.url, mimeType: result.mimeType || 'video/mp4', durationSeconds: Number(result.durationSeconds) || null, filePath: result.filePath || null };
         }).catch((error) => {
           const current = jobs.get(id);
           if (!current) return;
@@ -152,13 +155,38 @@ export function createVideoShotServer({ pipeline = null } = {}) {
       }
     }
 
+    const videoMatch = url.pathname.match(/^\\/api\\/jobs\\/([0-9a-f-]{36})\\/video$/i);
+    if (req.method === 'GET' && videoMatch) {
+      const job = jobs.get(videoMatch[1]);
+      if (!job || job.status !== 'completed' || !job.result?.filePath) {
+        return send(res, 404, { error: 'VIDEO_NOT_FOUND', message: 'El vídeo final no está disponible.' });
+      }
+      try {
+        const info = await stat(job.result.filePath);
+        const range = req.headers.range;
+        const baseHeaders = { 'content-type': job.result.mimeType || 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600' };
+        if (range) {
+          const parts = range.match(/^bytes=(\\d*)-(\\d*)$/);
+          if (!parts) { res.writeHead(416, { ...baseHeaders, 'content-range': 'bytes */' + info.size }); return res.end(); }
+          const start = parts[1] ? Number(parts[1]) : 0;
+          const end = parts[2] ? Math.min(Number(parts[2]), info.size - 1) : info.size - 1;
+          if (start > end || start >= info.size) { res.writeHead(416, { ...baseHeaders, 'content-range': 'bytes */' + info.size }); return res.end(); }
+          res.writeHead(206, { ...baseHeaders, 'content-length': end - start + 1, 'content-range': 'bytes ' + start + '-' + end + '/' + info.size });
+          return createReadStream(job.result.filePath, { start, end }).pipe(res);
+        }
+        res.writeHead(200, { ...baseHeaders, 'content-length': info.size });
+        return createReadStream(job.result.filePath).pipe(res);
+      } catch {
+        return send(res, 404, { error: 'VIDEO_NOT_FOUND', message: 'No se encontró el archivo de vídeo.' });
+      }
+    }
     const match = url.pathname.match(/^\/api\/jobs\/([0-9a-f-]{36})(\/result)?$/i);
     if (req.method === 'GET' && match) {
       const job = jobs.get(match[1]);
       if (!job) return send(res, 404, { error: 'JOB_NOT_FOUND', message: 'No existe ese trabajo.' });
       if (match[2]) {
         if (job.status !== 'completed') return send(res, 409, { error: 'RESULT_NOT_READY', status: job.status, message: 'El vídeo todavía no está listo.' });
-        return send(res, 200, job.result);
+        return send(res, 200, { url: job.result.url, mimeType: job.result.mimeType, durationSeconds: job.result.durationSeconds });
       }
       return send(res, 200, {
         jobId: job.id, status: job.status, phase: job.phase, progress: job.progress,
@@ -172,8 +200,9 @@ export function createVideoShotServer({ pipeline = null } = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const port = Number(process.env.PORT || 8787);
-  const server = createVideoShotServer();
+  const pipeline = process.env.AGNES_API_KEY && process.env.PUBLIC_BASE_URL ? createAgnesVideoPipeline() : null;
+  const server = createVideoShotServer({ pipeline });
   server.listen(port, '0.0.0.0', () => {
-    console.log(`La Pauta VideoShot API escuchando en el puerto ${port}. Modelos: no configurados.`);
+    console.log(`La Pauta VideoShot API escuchando en el puerto ${port}. Motor: ${pipeline?.name || 'no configurado'}.`);
   });
 }
