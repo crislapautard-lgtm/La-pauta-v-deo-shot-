@@ -55,9 +55,13 @@ export async function createWebCodecsMp4Capture({
   sampleRate = 48000,
   videoBitrate = 2500000,
   audioBitrate = 128000,
+  VideoEncoderClass = globalThis.VideoEncoder,
+  AudioEncoderClass = globalThis.AudioEncoder,
+  mediabunnyModule = null,
 } = {}) {
   const support = await detectWebCodecsMp4Support({
     width, height, frameRate, sampleRate, videoBitrate, audioBitrate,
+    VideoEncoderClass, AudioEncoderClass,
   });
   if (!support.supported) return null;
 
@@ -73,7 +77,7 @@ export async function createWebCodecsMp4Capture({
       MediaStreamVideoTrackSource,
       MediaStreamAudioTrackSource,
       Quality,
-    } = await import('mediabunny');
+    } = mediabunnyModule || await import('mediabunny');
 
     const videoTrack = videoStream?.getVideoTracks?.()[0];
     const audioTrack = audioStream?.getAudioTracks?.()[0];
