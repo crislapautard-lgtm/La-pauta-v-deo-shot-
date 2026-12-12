@@ -592,7 +592,7 @@ export default function App() {
             let x = width * 0.075;
             const y = boxTop + font * (2.35 + row * 1.3);
             line.forEach(({ word, wordIndex }) => {
-              ctx.fillStyle = colorTarget==='text' ? color.hex : (wordIndex === activeWord ? '#ffd84d' : '#ffffff');
+              ctx.fillStyle = colorApplied && colorTarget==='text' ? color.hex : (wordIndex === activeWord ? '#ffd84d' : '#ffffff');
               ctx.globalAlpha = colorApplied && colorTarget==='text' ? color.a : 1;
               ctx.fillText(word, x, y);
               ctx.globalAlpha = 1;
