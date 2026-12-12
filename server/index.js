@@ -155,7 +155,7 @@ export function createVideoShotServer({ pipeline = null } = {}) {
       }
     }
 
-    const videoMatch = url.pathname.match(/^\\/api\\/jobs\\/([0-9a-f-]{36})\\/video$/i);
+    const videoMatch = url.pathname.match(/^\/api\/jobs\/([0-9a-f-]{36})\/video$/i);
     if (req.method === 'GET' && videoMatch) {
       const job = jobs.get(videoMatch[1]);
       if (!job || job.status !== 'completed' || !job.result?.filePath) {
@@ -166,7 +166,7 @@ export function createVideoShotServer({ pipeline = null } = {}) {
         const range = req.headers.range;
         const baseHeaders = { 'content-type': job.result.mimeType || 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600' };
         if (range) {
-          const parts = range.match(/^bytes=(\\d*)-(\\d*)$/);
+          const parts = range.match(/^bytes=(\d*)-(\d*)$/);
           if (!parts) { res.writeHead(416, { ...baseHeaders, 'content-range': 'bytes */' + info.size }); return res.end(); }
           const start = parts[1] ? Number(parts[1]) : 0;
           const end = parts[2] ? Math.min(Number(parts[2]), info.size - 1) : info.size - 1;
