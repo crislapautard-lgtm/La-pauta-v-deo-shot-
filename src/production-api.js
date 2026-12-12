@@ -94,7 +94,7 @@ export async function waitForProductionResult(baseUrl, jobId, {
     onProgress(state);
     if (state.status === 'failed') throw new Error(state.error || 'Falló la generación en el servidor.');
     if (state.status === 'completed') {
-      const resultResponse = await fetchImpl(`${url}/api/jobs/${jobId}/result`, { headers: { accept: 'application/json' } });
+      const resultResponse = await fetchImpl(`${url}/api/jobs/${jobId}/result`, { headers: { accept: 'application/json', ...authHeaders(token) } });
       const result = await resultResponse.json();
       if (!resultResponse.ok) throw new Error(result.message || 'El vídeo todavía no está disponible.');
       if (!result.url || !/^https?:\/\//.test(result.url)) throw new Error('El servidor entregó una dirección de vídeo inválida.');
