@@ -11,8 +11,8 @@ test('personajes 2D articulados: rostro, cuerpo completo y movimiento', async ({
     const makeFruitCharacter = (fruit, shirt) => {
       const c = document.createElement('canvas'); c.width = 320; c.height = 420;
       const x = c.getContext('2d');
-      x.fillStyle = 'rgba(0,0,0,0)';
-      x.clearRect(0, 0, 320, 420);
+      x.fillStyle = fruit === 'mango' ? '#f6a72d' : '#ed3657';
+      x.fillRect(0, 0, 320, 420);
       if (fruit === 'mango') {
         x.fillStyle = '#f6a72d'; x.beginPath();
         x.moveTo(160, 24); x.bezierCurveTo(255, 5, 285, 90, 250, 170);
