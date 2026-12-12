@@ -199,136 +199,17 @@ function probePacketDuration(file, selector, fallbackRate = 0) {
     : maxPoint + (fallbackRate > 0 ? 1 / fallbackRate : 0);
 }
 
-test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',async({page})=>{
-  test.setTimeout(240000);
-  await mkdir(framesDir,{recursive:true}); await mkdir(videoDir,{recursive:true});
-  const pageErrors=[]; const consoleErrors=[];
-  page.on('pageerror',e=>pageErrors.push(e.message));
-  page.on('console',m=>{if(m.type()==='error')consoleErrors.push(m.text());});
-  await routeSyntheticPuter(page);
+test('Producción remota: muestra un aviso claro cuando no hay servidor configurado',async({page})=>{
   await page.goto('./');
-  await expect(page.getByRole('heading',{name:'La Pauta VideoShot'})).toBeVisible();
   await setCharacterNames(page);
-  await uploadTwoPhotos(page);
-  await uploadTwoBackgrounds(page);
-  const scriptLines=[
-    'TOMA 1','RUBEN: ¡Luisa! [ACCIÓN: sorpresa]','LUISA: Vine a buscarte porque tenemos que hablar de lo que pasó ayer. [ACCIÓN: hablar]',
-    'TOMA 2','LUISA: ¡Rubén! [ACCIÓN: señalar]','RUBEN: Te estuve buscando por todo el huerto y tenemos que hablar ahora mismo. [ACCIÓN: caminar]'
-  ];
-  await page.getByLabel('Diálogos de toma 1').fill('RUBEN: ¡Luisa! [ACCIÓN: sorpresa]\nLUISA: Vine a buscarte porque tenemos que hablar de lo que pasó ayer. [ACCIÓN: hablar]');
-  await page.getByLabel('Diálogos de toma 2').fill('LUISA: ¡Rubén! [ACCIÓN: señalar]\nRUBEN: Te estuve buscando por todo el huerto y tenemos que hablar ahora mismo. [ACCIÓN: caminar]');
-  const dialogues=['¡Luisa!','Vine a buscarte porque tenemos que hablar de lo que pasó ayer.','¡Rubén!','Te estuve buscando por todo el huerto y tenemos que hablar ahora mismo.'];
-  const shotDurations=[0,1].map(i=>Math.max(30,.25+dialogues.slice(i*2,i*2+2).reduce((sum,t)=>sum+Math.max(.25,t.length*.06)+.32,0)+.25));
-  const expectedDuration=shotDurations.reduce((a,b)=>a+b,0);
-  await page.getByRole('button',{name:'Generar video'}).click();
-  await expect(page.locator('video')).toBeVisible({timeout:180000});
-  const captureDebug=await page.evaluate(()=>window.__PAUTA_CAPTURE_DEBUG__ || null);
-  console.log('PAUTA_CAPTURE_DEBUG='+JSON.stringify(captureDebug));
-  // La cantidad de renders es una medición, no un criterio de duración:
-  // una tasa baja en CI no debe ocultar el análisis real del archivo exportado.
-  expect(captureDebug?.renderCalls,'debe existir al menos un render').toBeGreaterThan(0);
-  expect(captureDebug?.renderSamplesMs?.length,'debe registrar duración por render').toBe(captureDebug.renderCalls);
-  expect(Number.isFinite(captureDebug?.maxRenderMs),'debe medir el render más lento').toBe(true);
-  expect(Number.isFinite(captureDebug?.maxMainThreadBlockMs),'debe medir bloqueos largos del hilo').toBe(true);
-  expect(captureDebug?.canvasRect?.top,'canvas visible dentro del viewport').toBeGreaterThanOrEqual(0);
-  expect(captureDebug?.canvasRect?.bottom,'canvas visible dentro del viewport').toBeLessThanOrEqual(1000);
-  await expect(page.locator('a[download]')).toBeVisible();
-  const downloadPromise=page.waitForEvent('download');
-  await page.locator('a[download]').click();
-  const download=await downloadPromise;
-  const file=path.join(videoDir,download.suggestedFilename());
-  await download.saveAs(file);
-  const probe=probeVideo(file);
-  const countedProbe=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=codec_type,codec_name,width,height,duration,avg_frame_rate,r_frame_rate,nb_read_frames','-show_entries','format=duration,format_name','-of','json',file],{encoding:'utf8'}));
-  const videoStream=probe.streams.find(s=>s.codec_type==='video');
-  const audioStream=probe.streams.find(s=>s.codec_type==='audio');
-  const countedVideo=countedProbe.streams.find(s=>s.codec_type==='video');
-  const countedAudio=countedProbe.streams.find(s=>s.codec_type==='audio');
-  expect(videoStream,'debe existir pista de vídeo').toBeTruthy();
-  expect(audioStream,'debe existir pista de audio').toBeTruthy();
-  expect(videoStream.width).toBeGreaterThan(0); expect(videoStream.height).toBeGreaterThan(0);
-  let duration=Number(probe.format.duration);
-  if(!Number.isFinite(duration)||duration<=0){
-    const remux=file.replace(/\.(webm|mp4)$/i,'-remux.$1');
-    execFileSync('ffmpeg',['-y','-i',file,'-c','copy',remux],{stdio:'ignore'});
-    const remuxProbe=probeVideo(remux); duration=Number(remuxProbe.format.duration);
-  }
-  const fpsParts=String(countedVideo.avg_frame_rate && countedVideo.avg_frame_rate !== '0/0' ? countedVideo.avg_frame_rate : countedVideo.r_frame_rate || '0/1').split('/').map(Number);
-  const fps=fpsParts[1] ? fpsParts[0]/fpsParts[1] : 0;
-  const videoFrames=Number(countedVideo.nb_read_frames);
-  const videoLastPtsTime = probeLastPtsTime(file,'v:0');
-  const audioLastPtsTime = probeLastPtsTime(file,'a:0');
-  const videoDuration=probePacketDuration(file,'v:0',fps);
-  const audioDuration=probePacketDuration(file,'a:0') || Number(countedAudio?.duration || audioStream.duration || duration);
-  console.log('PAUTA_FFPROBE_PTS='+JSON.stringify({videoLastPtsTime,audioLastPtsTime,videoDuration,audioDuration,headerDuration:duration}));
-  expect(duration,'duración real frente al guion/audio sintético').toBeGreaterThan(0);
-  expect(Number.isFinite(videoDuration),'ffprobe debe contar fotogramas de vídeo').toBe(true);
-  expect(videoLastPtsTime,'el último PTS de vídeo debe acercarse al final del guion').toBeGreaterThan(expectedDuration-1.2);
-  expect(videoDuration,'la pista de vídeo debe cubrir prácticamente toda la escena (margen máximo de 1 s por cierre del último frame)').toBeGreaterThan(expectedDuration-1.0);
-  expect(Math.abs(videoDuration-audioDuration),'vídeo y audio deben terminar sincronizados').toBeLessThanOrEqual(.6);
-  expect(Math.abs(duration-expectedDuration),`duración ${duration.toFixed(3)}s vs esperada ${expectedDuration.toFixed(3)}s`).toBeLessThanOrEqual(1.0);
-  const ext=path.extname(file).slice(1).toLowerCase();
-  const container=String(probe.format.format_name||'').toLowerCase();
-  expect(ext==='webm'?container.includes('webm'):container.includes('mp4')||container.includes('mov')).toBeTruthy();
-  if (ext === 'mp4') {
-    expect(videoStream.codec_name, 'MP4 debe usar H.264').toBe('h264');
-    expect(audioStream.codec_name, 'MP4 debe usar AAC').toBe('aac');
-  } else {
-    expect(['vp9','vp8']).toContain(videoStream.codec_name);
-    expect(audioStream.codec_name).toBe('opus');
-  }
-
-  const frameRows=[];
-  for(let shot=0;shot<2;shot++){
-    for(const pct of [0.2,0.35,0.5,0.65,0.85]){
-      const time=shotDurations.slice(0,shot).reduce((a,b)=>a+b,0)+shotDurations[shot]*pct;
-      const name=`toma${shot+1}_${Math.round(pct*100)}.png`;
-      const frame=path.join(framesDir,name);
-      execFileSync('ffmpeg',['-y','-ss',String(time),'-i',file,'-frames:v','1','-vf','scale=540:960',frame],{stdio:'ignore'});
-      const metrics=await imageStats(page,frame,shot);
-      expect(metrics.darkRatio,`${name}: píxeles oscuros <3%`).toBeLessThan(.03);
-      expect(metrics.skyBlueRatio,`${name}: cielo azul en 10% superior`).toBeGreaterThan(.5);
-      expect(metrics.grassRatio,`${name}: vegetación oliva/verde en mitad inferior`).toBeGreaterThan(.04);
-      expect(metrics.fruitPixels,`${name}: colores saturados del huerto`).toBeGreaterThan(50);
-      expect(metrics.centralDifferenceRatio,`${name}: personaje distinto del fondo`).toBeGreaterThan(.08);
-      if(shot===1 && pct>=0.8){
-        expect(metrics.subtitleDarkPixels,`${name}: recuadro oscuro de subtítulos`).toBeGreaterThan(100);
-        expect(metrics.subtitleLightPixels,`${name}: texto claro`).toBeGreaterThan(5);
-        expect(metrics.karaokeYellowPixels,`${name}: palabra activa amarilla`).toBeGreaterThan(2);
-      }
-      frameRows.push({shot:shot+1,percent:pct,time,file:name,...metrics});
-    }
-  }
-  const difference=execFileSync('ffmpeg',['-i',file,'-vf',`select='eq(n,30)',scale=96:96,tile=1x1`,'-frames:v','1','-f','md5','-'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
-  expect(difference).toBeTruthy();
-  const shotOneMotion=await comparePngs(page,path.join(framesDir,'toma1_20.png'),path.join(framesDir,'toma1_85.png'));
-  const shotTwoMotion=await comparePngs(page,path.join(framesDir,'toma2_35.png'),path.join(framesDir,'toma2_65.png'));
-  const betweenShots=await comparePngs(page,path.join(framesDir,'toma1_50.png'),path.join(framesDir,'toma2_50.png'));
-  expect(shotOneMotion.centralDifference,'gestos visibles durante la toma de diálogo').toBeGreaterThan(.01);
-  expect(shotTwoMotion.centralDifference,'movimiento visible dentro de toma 2').toBeGreaterThan(.01);
-  expect(betweenShots.wholeDifference,'cambio de fondo/composición entre tomas').toBeGreaterThan(.12);
-  expect(pageErrors,'errores JS inesperados').toEqual([]);
-  expect(consoleErrors,'errores de consola inesperados').toEqual([]);
-  const report={
-    phase:'2D-articulated',branch:'feature/2d-articulated-puppets',
-    app:'Vite production build served by vite preview',
-    syntheticDoubles:['solo stub de https://js.puter.com/v2/ que devuelve .src con WAV mono PCM 16-bit 22050 Hz; fotos PNG generadas localmente en test'],
-    realPuterVoiceTested:false,realPuterVoiceNote:'La voz real de Puter NO se probó.',
-    imagesRemainLocal:true,characters:['RUBEN','LUISA'],scriptShots:2,
-    extension:ext,exportMode:captureDebug?.exportMode,container:probe.format.format_name,videoCodec:videoStream.codec_name,audioCodec:audioStream.codec_name,
-    dimensions:[videoStream.width,videoStream.height],durationSeconds:duration,expectedDurationSeconds:expectedDuration,
-    durationDifferenceSeconds:Math.abs(duration-expectedDuration),
-    videoLastPtsTime,audioLastPtsTime,videoDuration,audioDuration,
-    shotOneMotion,shotTwoMotion,betweenShots,frames:frameRows,
-    pageErrors,consoleErrors,captureDebug
-  };
-  await writeFile(reportPath,JSON.stringify(report,null,2)+'\n');
-  console.log('FASE_1C_REPORT='+JSON.stringify(report));
+  await page.getByLabel('Diálogos de toma 1').fill('RUBEN: Hola.');
+  await page.getByLabel('Diálogos de toma 2').fill('LUISA: Adiós.');
+  await page.getByRole('button',{name:'Generar vídeo con voces gratis'}).click();
+  await expect(page.getByText('Conecta un servidor propio con un motor generativo disponible antes de producir el vídeo.')).toBeVisible();
+  await expect(page.locator('video')).toHaveCount(0);
 });
 
-
-test('Diagnóstico: resolución móvil reducida y un solo personaje',async({page})=>{
-  test.setTimeout(180000);
+test('Producción remota: mantiene el aviso de servidor en móvil Android ligero',async({page})=>{
   await page.setViewportSize({width:360,height:640});
   await page.addInitScript(()=>{
     try {
@@ -338,59 +219,22 @@ test('Diagnóstico: resolución móvil reducida y un solo personaje',async({page
       Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,get:()=>5});
     } catch {}
   });
-  await routeSyntheticPuter(page);
   await page.goto('./');
   await expect(page.getByText(/Android ligero/)).toBeVisible();
-  await page.getByLabel('Nombre del personaje 1').fill('RUBEN');
-  await page.getByRole('button',{name:'Quitar personaje'}).nth(1).click();
-  const singleCharacterPhoto=page.locator('input[type="file"][aria-label^="Imagen PNG del personaje"]').first();
-  await expect(singleCharacterPhoto).toHaveCount(1);
-  await singleCharacterPhoto.setInputFiles({
-    name:'ruben-mobile.png',mimeType:'image/png',buffer:await pngPhoto(page,'#f07822','RUBEN')
-  });
-  await expect(page.getByText(/Personaje cargado: ruben-mobile\.png/i)).toBeVisible();
-  await uploadTwoBackgrounds(page);
-  await page.getByLabel('Diálogos de toma 1').fill('RUBEN: Hola, esta es la prueba de un personaje.');
-  await page.getByLabel('Diálogos de toma 2').fill('RUBEN: Ahora comprobamos el segundo escenario.');
-  await page.getByRole('button',{name:'Generar video'}).click();
-  await expect(page.locator('video')).toBeVisible({timeout:120000});
-  const debug=await page.evaluate(()=>window.__PAUTA_CAPTURE_DEBUG__||null);
-  expect(debug?.finished).toBe(true);
-  expect(debug?.renderSamplesMs?.length).toBe(debug?.renderCalls);
-  const downloadPromise=page.waitForEvent('download');
-  await page.locator('a[download]').click();
-  const download=await downloadPromise;
-  const file=path.join(videoDir,'diagnostico-mobile-1-personaje-'+download.suggestedFilename());
-  await download.saveAs(file);
-  const probe=probeVideo(file);
-  const videoStream=probe.streams.find(s=>s.codec_type==='video');
-  const audioStream=probe.streams.find(s=>s.codec_type==='audio');
-  const fpsParts=String(videoStream.avg_frame_rate||'0/1').split('/').map(Number);
-  const fps=fpsParts[1]?fpsParts[0]/fpsParts[1]:0;
-  const videoLastPtsTime=probeLastPtsTime(file,'v:0');
-  const audioLastPtsTime=probeLastPtsTime(file,'a:0');
-  const videoDuration=probePacketDuration(file,'v:0',fps);
-  const audioDuration=probePacketDuration(file,'a:0');
-  const extension=path.extname(file).slice(1).toLowerCase();
-  const report={profile:'Android ligero',viewport:[360,640],expectedCanvas:[480,854],extension,exportMode:debug.exportMode,videoCodec:videoStream.codec_name,audioCodec:audioStream.codec_name,videoSize:[videoStream.width,videoStream.height],duration:Number(probe.format.duration),videoDuration,audioDuration,videoLastPtsTime,audioLastPtsTime,renderCalls:debug.renderCalls,maxRenderMs:debug.maxRenderMs,maxMainThreadBlockMs:debug.maxMainThreadBlockMs,longTaskCount:debug.longTaskCount,renderSamplesMs:debug.renderSamplesMs};
-  await writeFile(path.join(root,'mobile-single-character-report.json'),JSON.stringify(report,null,2)+'\n');
-  console.log('PAUTA_MOBILE_SINGLE_CHARACTER='+JSON.stringify(report));
-  expect(videoStream).toBeTruthy();
-  expect(audioStream).toBeTruthy();
-  expect(videoStream.width).toBe(480);
-  expect(videoStream.height).toBe(854);
-  expect(['mp4','webm']).toContain(extension);
-  if (extension === 'mp4') { expect(videoStream.codec_name).toBe('h264'); expect(audioStream.codec_name).toBe('aac'); }
-  expect(videoDuration,'el vídeo reducido debe cubrir las dos tomas').toBeGreaterThan(4.4);
+  await page.getByLabel('Diálogos de toma 1').fill('RUBEN: Hola.');
+  await page.getByLabel('Diálogos de toma 2').fill('RUBEN: Seguimos.');
+  await page.getByRole('button',{name:'Generar vídeo con voces gratis'}).click();
+  await expect(page.getByText('Conecta un servidor propio con un motor generativo disponible antes de producir el vídeo.')).toBeVisible();
+  await expect(page.locator('video')).toHaveCount(0);
 });
 
 test('Fase 1c: guion vacío muestra error claro y no se bloquea',async({page})=>{
   await page.goto('/');
   await page.getByLabel('Diálogos de toma 1').fill('');
   await page.getByLabel('Diálogos de toma 2').fill('');
-  const button=page.getByRole('button',{name:'Generar video'}); await button.click();
+  const button=page.getByRole('button',{name:'Generar vídeo con voces gratis'}); await button.click();
   await expect(page.getByText('Completa la TOMA 1 con al menos un diálogo de personaje.')).toBeVisible();
-  await expect(button).toBeEnabled(); await expect(button).toHaveText('Generar video');
+  await expect(button).toBeEnabled(); await expect(button).toContainText('Generar vídeo con voces gratis');
 });
 
 test('Fase 1c: personaje sin foto muestra error claro y no se bloquea',async({page})=>{
@@ -398,7 +242,7 @@ test('Fase 1c: personaje sin foto muestra error claro y no se bloquea',async({pa
   await setCharacterNames(page);
   await page.getByLabel('Diálogos de toma 1').fill('RUBEN: Hola.');
   await page.getByLabel('Diálogos de toma 2').fill('LUISA: Adiós.');
-  const button=page.getByRole('button',{name:'Generar video'}); await button.click();
+  const button=page.getByRole('button',{name:'Generar vídeo con voces gratis'}); await button.click();
   await expect(page.getByText(/Falta la fotografía de RUBEN/)).toBeVisible();
   await expect(button).toBeEnabled();
 });
@@ -408,5 +252,5 @@ test('Fase 1c: foto PNG corrupta muestra error claro y no se bloquea',async({pag
   const input=page.locator('input[type="file"][aria-label^="Imagen PNG del personaje"]').nth(0);
   await input.setInputFiles({name:'foto-invalida.png',mimeType:'image/png',buffer:Buffer.from('esto no es una imagen')});
   await expect(page.getByText('No se pudo abrir foto-invalida.png.')).toBeVisible();
-  await expect(page.getByRole('button',{name:'Generar video'})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Generar vídeo con voces gratis'})).toBeEnabled();
 });
