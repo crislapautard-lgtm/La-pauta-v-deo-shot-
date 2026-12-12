@@ -270,6 +270,7 @@ function drawIllustratedCharacter(ctx, actor, state, time, index, pose) {
   const squash = moving ? Math.sin(phase * 2) * .018 : Math.sin(phase * .8 + index) * .006;
   ctx.scale(1 + squash, (1 - squash) * crouch);
   ctx.drawImage(image, -dw * .5, -dh * .5, dw, dh);
+  if(actor.customColor){ctx.globalCompositeOperation='source-atop';ctx.globalAlpha=.42;ctx.fillStyle=actor.customColor;ctx.fillRect(-dw*.5,-dh*.5,dw,dh);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}
   ctx.restore();
 }
 
@@ -513,6 +514,7 @@ export function createPuppetStage({ width, height }) {
         if (actor) drawActor(ctx, actor, state || {}, Number(state?.time) || 0, index);
       });
     },
+    setCharacterColor(name, color) { const actor=actors.get(name); if(actor){actor.customColor=color;actor.shirt=color;} },
     dispose() { disposed = true; actors.clear(); }
   };
 }
