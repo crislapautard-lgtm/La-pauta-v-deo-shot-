@@ -133,9 +133,27 @@ function drawLimb(ctx, x1, y1, x2, y2, width, color, hand = false) {
 }
 
 function drawActor(ctx, actor, state, time, index) {
-  // Todos los personajes subidos se renderizan como caricaturas vectoriales
-  // articuladas; la foto sirve de referencia cromática, no como sprite plano.
   const W = ctx.canvas.width, H = ctx.canvas.height;
+  // La fotografía original es el personaje: no la reemplazamos por un muñeco generado.
+  if (actor.photo) {
+    const pose = getRigMotion(state, time, index);
+    const side = Math.sign(Number(state.x) || (index ? 1 : -1));
+    const traveling = /walk|run|exit|farewell|alejar|acercar|salir|entrar/i.test(pose.action);
+    const drift = traveling ? pose.travel * ( /exit|farewell|salir|alejar/i.test(pose.action) ? side : -side * .28) : 0;
+    const bob = Math.sin((Number(time) || 0) * 3.2 + index) * H * .003;
+    const maxW = W * (W / H > 1.2 ? .31 : .43);
+    const maxH = H * .69;
+    const ratio = Math.min(maxW / actor.photo.width, maxH / actor.photo.height);
+    const drawW = actor.photo.width * ratio;
+    const drawH = actor.photo.height * ratio;
+    const x = W * (.5 + (Number(state.x) || 0) * .19 + drift) - drawW / 2;
+    const y = H * .88 - drawH + bob;
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.drawImage(actor.photo, x, y, drawW, drawH);
+    ctx.restore();
+    return;
+  }
   const scale = Math.min(W / 720, H / 1280) * 1.45;
   const pose = getRigMotion(state, time, index);
   const action = pose.action;
