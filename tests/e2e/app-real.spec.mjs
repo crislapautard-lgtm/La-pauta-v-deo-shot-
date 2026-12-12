@@ -364,7 +364,8 @@ test('Fase 1c: personaje sin foto muestra error claro y no se bloquea',async({pa
 test('Fase 1c: foto que no es imagen muestra error claro y no se bloquea',async({page})=>{
   await routeSyntheticPuter(page); await page.goto('/'); await setCharacterNames(page); await uploadTwoPhotos(page,true);
   await expect(page.getByText('Foto: foto-invalida.png')).toBeVisible();
-  await page.locator('textarea').fill('TOMA 1\nRUBEN: Hola.\nTOMA 2\nLUISA: Adiós.');
+  await page.getByLabel('Diálogos de toma 1').fill('RUBEN: Hola.');
+  await page.getByLabel('Diálogos de toma 2').fill('LUISA: Adiós.');
   const button=page.getByRole('button',{name:'Generar video'}); await button.click();
   await expect(page.getByText('No se pudo abrir la fotografía.')).toBeVisible({timeout:30000});
   await expect(button).toBeEnabled();
