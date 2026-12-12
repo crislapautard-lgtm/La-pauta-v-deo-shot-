@@ -715,7 +715,7 @@ export default function App() {
         const source = audioContext.createBufferSource(); source.buffer = item.buffer; source.playbackRate.value = item.rate;
         source.connect(destination); source.start(audioStart + shot.start + item.start);
       }));
-      setStatus(exportMode === 'webcodecs-mp4' ? 'Codificando MP4 H.264/AAC… Mantén esta pestaña abierta.' : 'Grabando escenas, voces y actuación sincronizadas… Mantén esta pestaña abierta.');
+      setStatus(ext === 'mp4' ? 'Generando MP4 H.264/AAC… Mantén esta pestaña abierta.' : 'Grabando vídeo WebM con audio… Mantén esta pestaña abierta.');
       const recordingStartedAt = performance.now();
       await new Promise((resolve) => {
         const tick = () => {
