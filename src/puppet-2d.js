@@ -146,7 +146,7 @@ function drawActor(ctx, actor, state, time, index) {
   const towardCenter = /walk|run/.test(action) ? -side * travel * .55 : 0;
   const leaving = /exit|farewell|alejar|salir/.test(action) ? side * travel : 0;
   const centerX = W * (.5 + (Number(state.x) || 0) * .19 + towardCenter + leaving);
-  const floorY = H * .88 + (Number(state.z) || 0) * 14 * scale;
+  const postureDrop = pose.kneeling ? 54 : pose.sitting ? 82 : pose.fallen ? 42 : 0;\n  const floorY = H * .88 + (Number(state.z) || 0) * 14 * scale + postureDrop * scale;
   const walk = /walk|run|exit|farewell|alejar|acercar|salir|entrar/i.test(action);
   const talking = state.isSpeaking === true || /talk|speak|dialog|hablar/i.test(action) || Number(state.speechLevel) > .015;
   const wave = /wave|greet|point|phone|reassure|embrace|salud|saludar|señal|tel[eé]fono|abraz/i.test(action);
@@ -222,8 +222,8 @@ function drawActor(ctx, actor, state, time, index) {
 
   // Head and face
   ctx.save();
-  ctx.translate(headX, headY + (pose.headNod || 0) * scale);
-  const tilt = pose.headTilt;
+  ctx.translate(headX, headY + (pose.headNod || 0) * scale + (pose.fallen ? 18 * scale : 0));
+  const tilt = pose.headTilt + (pose.fallen ? (Number(state.x) < 0 ? -.28 : .28) : 0);
   ctx.rotate(tilt);
   // Estilo caricatura 2D: el retrato subido se usa como referencia de color,
   // nunca se pega como una fotografía circular sobre el cuerpo ilustrado.
