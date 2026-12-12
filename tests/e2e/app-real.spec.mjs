@@ -73,6 +73,29 @@ async function pngPhoto(page, color, label) {
   return Buffer.from(base64, 'base64');
 }
 
+async function pngBackdrop(page, label) {
+  const base64 = await page.evaluate((label) => {
+    const c = document.createElement('canvas'); c.width=640; c.height=960;
+    const x=c.getContext('2d');
+    const sky=x.createLinearGradient(0,0,0,620); sky.addColorStop(0,'#38a9e8'); sky.addColorStop(1,'#b8e8ff');
+    x.fillStyle=sky; x.fillRect(0,0,640,960);
+    x.fillStyle='#6b9b43'; x.fillRect(0,620,640,340);
+    x.fillStyle='#477c35'; x.fillRect(0,760,640,200);
+    for(let i=0;i<9;i++){ const px=55+(i*71)%540, py=670+(i*43)%240; x.fillStyle=['#ef563c','#f6c84c','#dc4d83'][i%3]; x.beginPath(); x.arc(px,py,18+(i%3)*4,0,Math.PI*2); x.fill(); }
+    x.fillStyle='rgba(20,30,20,.7)'; x.font='bold 28px sans-serif'; x.fillText(label,24,54);
+    return c.toDataURL('image/png').split(',')[1];
+  },label);
+  return Buffer.from(base64,'base64');
+}
+
+async function uploadTwoBackgrounds(page) {
+  for (let i=1;i<=2;i++) {
+    await page.getByLabel(`Escenario de toma ${i}`).setInputFiles({
+      name:`escenario-${i}.png`,mimeType:'image/png',buffer:await pngBackdrop(page,`ESCENA ${i}`)
+    });
+  }
+}
+
 async function setCharacterNames(page, first='RUBEN', second='LUISA') {
   const names = page.locator('input:not([type="file"])');
   await names.nth(0).fill(first);
@@ -80,7 +103,7 @@ async function setCharacterNames(page, first='RUBEN', second='LUISA') {
 }
 
 async function uploadTwoPhotos(page, invalidFirst = false) {
-  const inputs=page.locator('input[type="file"][accept="image/*"]');
+  const inputs=page.locator('input[type="file"][accept="image/png,.png"]');
   await inputs.nth(0).setInputFiles({
     name: invalidFirst ? 'foto-invalida.png' : 'ruben.png',
     mimeType: 'image/png',
@@ -184,6 +207,7 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
   await expect(page.getByRole('heading',{name:'La Pauta VideoShot'})).toBeVisible();
   await setCharacterNames(page);
   await uploadTwoPhotos(page);
+  await uploadTwoBackgrounds(page);
   const scriptLines=[
     'TOMA 1','RUBEN: ¡Luisa! [ACCIÓN: sorpresa]','LUISA: Vine a buscarte porque tenemos que hablar de lo que pasó ayer. [ACCIÓN: hablar]',
     'TOMA 2','LUISA: ¡Rubén! [ACCIÓN: señalar]','RUBEN: Te estuve buscando por todo el huerto y tenemos que hablar ahora mismo. [ACCIÓN: caminar]'
@@ -313,6 +337,7 @@ test('Diagnóstico: resolución móvil reducida y un solo personaje',async({page
   await page.locator('input[type="file"]').first().setInputFiles({
     name:'ruben-mobile.png',mimeType:'image/png',buffer:await pngPhoto(page,'#f07822','RUBEN')
   });
+  await uploadTwoBackgrounds(page);
   await page.getByLabel('Diálogos de toma 1').fill('RUBEN: Hola, esta es la prueba de un personaje.');
   await page.getByLabel('Diálogos de toma 2').fill('RUBEN: Ahora comprobamos el segundo escenario.');
   await page.getByRole('button',{name:'Generar video'}).click();
