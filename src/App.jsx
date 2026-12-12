@@ -442,7 +442,7 @@ export default function App() {
   }
 
   async function generate() {
-    setError(''); setStatus(''); setVideo('');
+    setError(''); setStatus(''); setVideo(''); setVideoDownload('');
     if (parsed.error) { setError(parsed.error); return; }
     if (shotCount !== selectedTakes) { setError(`Has elegido ${selectedTakes} tomas, pero el guion contiene ${shotCount}. Revisa los encabezados TOMA 1 a TOMA ${selectedTakes}.`); return; }
     const emptyTake = parsed.shots.findIndex((shot) => !shot.length);
@@ -833,7 +833,9 @@ export default function App() {
         maxRenderMs, maxMainThreadBlockMs, longTaskCount,
         renderSamplesMs: [...renderDurationsMs]
       };
-      setVideo(URL.createObjectURL(finalBlob));
+      const finalVideoUrl = URL.createObjectURL(finalBlob);
+      setVideo(finalVideoUrl);
+      setVideoDownload(finalVideoUrl);
       setStatus(`Video listo · ${shotCount} tomas · ${Math.round(total)} s · ${ext.toUpperCase()}.`);
     } catch (caught) {
       console.error(caught);
