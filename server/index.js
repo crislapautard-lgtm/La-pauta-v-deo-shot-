@@ -133,7 +133,8 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
       });
     }
 
-    const isVideoRoute = req.method === 'GET' && /^\\/api\\/jobs\\/[0-9a-f-]{36}\\/video$/i.test(url.pathname);
+    const videoPathParts = url.pathname.split('/');
+    const isVideoRoute = req.method === 'GET' && videoPathParts.length === 5 && videoPathParts[1] === 'api' && videoPathParts[2] === 'jobs' && /^[0-9a-f-]{36}$/i.test(videoPathParts[3]) && videoPathParts[4] === 'video';
     const isJobRoute = url.pathname.startsWith('/api/jobs/');
     const isCreateRoute = req.method === 'POST' && url.pathname === '/api/jobs';
     if ((isCreateRoute || (isJobRoute && !isVideoRoute)) && !secureTokenMatch(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''), apiToken)) {
