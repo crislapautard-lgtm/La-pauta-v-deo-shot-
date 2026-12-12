@@ -334,10 +334,11 @@ test('Diagnóstico: resolución móvil reducida y un solo personaje',async({page
   await routeSyntheticPuter(page);
   await page.goto('./');
   await expect(page.getByText(/Android ligero/)).toBeVisible();
-  const nameInput=page.locator('input:not([type="file"])').first();
-  await nameInput.fill('RUBEN');
+  await page.getByLabel('Nombre del personaje 1').fill('RUBEN');
   await page.getByRole('button',{name:'Quitar personaje'}).nth(1).click();
-  await page.getByLabel('Imagen PNG del personaje RUBEN').setInputFiles({
+  const singleCharacterPhoto=page.locator('input[type="file"][aria-label^="Imagen PNG del personaje"]').first();
+  await expect(singleCharacterPhoto).toHaveCount(1);
+  await singleCharacterPhoto.setInputFiles({
     name:'ruben-mobile.png',mimeType:'image/png',buffer:await pngPhoto(page,'#f07822','RUBEN')
   });
   await expect(page.getByText(/Personaje cargado: ruben-mobile\.png/i)).toBeVisible();
