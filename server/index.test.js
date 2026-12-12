@@ -72,7 +72,7 @@ test('transmite el MP4 terminado y permite descargar fragmentos Range', async ()
     await withServer({ pipeline: { name: 'stream-test', async process(_payload, { jobId }) {
       return { url: `https://video.example/api/jobs/${jobId}/video`, filePath, mimeType: 'video/mp4', durationSeconds: 30 };
     } } }, async (base) => {
-      const submitted = await fetch(base + '/api/jobs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(validPayload()) });
+      const submitted = await fetch(base + '/api/jobs', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer test-token' }, body: JSON.stringify(validPayload()) });
       const { jobId } = await submitted.json();
       let state;
       for (let attempt = 0; attempt < 20; attempt += 1) {
