@@ -1,10 +1,11 @@
 import { createWriteStream } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pipeline as streamPipeline } from 'node:stream/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { combineVoiceTracks, muxSpanishVoiceTrack } from './voice-track.js';
 import { randomUUID } from 'node:crypto';
 
 const execFileAsync = promisify(execFile);
@@ -152,11 +153,25 @@ export function createCogVideoX3Pipeline({
         const listPath = join(workDir, 'clips.txt');
         await writeFile(listPath, clips.map((file) => `file '${file.replace(/'/g, "'\\''")}'`).join('\n'), 'utf8');
         await mkdir(outputDir, { recursive: true });
+        const assembledPath = join(workDir, `${jobId}-assembled.mp4`);
         const outputPath = join(outputDir, `${jobId}.mp4`);
         try {
-          await runFfmpeg(['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c', 'copy', outputPath]);
+          await runFfmpeg(['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c', 'copy', assembledPath]);
         } catch {
-          await runFfmpeg(['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', outputPath]);
+          await runFfmpeg(['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', assembledPath]);
+        }
+        const voiceTrack = combineVoiceTracks(payload.takes.map((take) => take.voiceTrack).filter(Boolean));
+        if (voiceTrack) {
+          await muxSpanishVoiceTrack({
+            voiceTrack,
+            videoPath: assembledPath,
+            workDir,
+            outputPath,
+            durationSeconds: total * CLIP_SECONDS,
+            runFfmpeg,
+          });
+        } else {
+          await rename(assembledPath, outputPath);
         }
         reportProgress({ phase: 'Vídeo final listo', progress: 99 });
         return {
