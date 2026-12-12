@@ -164,7 +164,6 @@ function isPngImage(file) {
 
 async function convertCharacterToPng(file) {
   if (!file || !file.type.startsWith('image/')) throw new Error('Selecciona una imagen válida.');
-  if (isPngImage(file)) return file;
   const image = await imageFromFile(file);
   const canvas = document.createElement('canvas');
   canvas.width = image.naturalWidth || image.width;
@@ -361,6 +360,25 @@ export default function App() {
         const previous = [...plan.items].reverse().find((item) => item.end <= local);
         const activeName = current?.voice;
         stage.clearRect(0, 0, width, height);
+        // Cámara 2D cinematográfica: cada toma tiene un encuadre y un movimiento
+        // suave distintos, sin recortar bruscamente a los personajes.
+        const shotProgress = Math.max(0, Math.min(1, local / Math.max(0.1, plan.duration)));
+        const cameraStyles = [
+          { zoom: 1.035, driftX: -0.012, driftY: 0.004 },
+          { zoom: 1.085, driftX: 0.014, driftY: -0.006 },
+          { zoom: 1.055, driftX: -0.009, driftY: -0.004 },
+          { zoom: 1.095, driftX: 0.01, driftY: 0.005 },
+          { zoom: 1.025, driftX: 0.006, driftY: -0.003 },
+          { zoom: 1.07, driftX: -0.013, driftY: 0.002 },
+        ];
+        const camera = cameraStyles[index % cameraStyles.length];
+        const zoom = 1 + (camera.zoom - 1) * (0.5 - 0.5 * Math.cos(shotProgress * Math.PI));
+        const driftX = Math.sin(shotProgress * Math.PI) * camera.driftX * width;
+        const driftY = Math.sin(shotProgress * Math.PI) * camera.driftY * height;
+        stage.save();
+        stage.translate(width * 0.5 + driftX, height * 0.5 + driftY);
+        stage.scale(zoom, zoom);
+        stage.translate(-width * 0.5, -height * 0.5);
         stage.drawImage(backdropCanvases[index], 0, 0, width, height);
         const shotPeople = [...new Set(plan.items.map((item) => item.voice).filter(Boolean))];
         const people = activeName && !shotPeople.includes(activeName) ? [activeName, ...shotPeople] : shotPeople;
@@ -392,7 +410,7 @@ export default function App() {
             const directorLineIndex = activeItem?.directorLineIndex;
             const plannedPerformance = Number.isInteger(directorLineIndex) ? directorPlan.shots[index]?.performances[directorLineIndex] : null;
             if (plannedPerformance && isSpeaking) {
-              const actionMap = { walk: 'walk', run: 'run', 'walk-away': 'exit', exit: 'exit', point: 'point', hug: 'embrace', embrace: 'embrace', wave: 'wave', greet: 'greet', farewell: 'farewell', 'sad-reaction': 'cry', cry: 'cry', 'soft-gesture': 'reassure', reassure: 'reassure', gesture: 'talk', 'look-partner': 'turn', turn: 'turn', nod: 'nod', 'hand-on-chest': 'hand-on-chest', fall: 'fall', getup: 'getup', kneel: 'kneel', sit: 'sit', stand: 'stand', phone: 'phone', recoil: 'recoil', angry: 'angry', laugh: 'laugh', happy: 'happy' };
+              const actionMap = { walk: 'walk', run: 'run', jump: 'jump', 'walk-away': 'exit', exit: 'exit', point: 'point', hug: 'embrace', embrace: 'embrace', wave: 'wave', greet: 'greet', farewell: 'farewell', 'sad-reaction': 'cry', cry: 'cry', 'soft-gesture': 'reassure', reassure: 'reassure', gesture: 'talk', 'look-partner': 'turn', turn: 'turn', nod: 'nod', 'hand-on-chest': 'hand-on-chest', fall: 'fall', getup: 'getup', kneel: 'kneel', sit: 'sit', stand: 'stand', phone: 'phone', recoil: 'recoil', angry: 'angry', laugh: 'laugh', happy: 'happy' };
               const emotionMap = { enamorado: 'happy', enamorada: 'happy', alegre: 'happy', feliz: 'happy', enojado: 'angry', enojada: 'angry', triste: 'sad', sorprendido: 'surprise', sorprendida: 'surprise', asustado: 'afraid', asustada: 'afraid', serio: 'neutral', confiado: 'happy', pensativo: 'neutral' };
               direction.action = actionMap[plannedPerformance.action] || 'talk';
               direction.emotion = emotionMap[plannedPerformance.emotion] || 'neutral';
@@ -423,6 +441,7 @@ export default function App() {
           riggedStage.render(modelStates);
           stage.drawImage(riggedStage.canvas, 0, 0, width, height);
         }
+        stage.restore();
 
       };
       // El escenario ahora es Canvas 2D articulado: es mucho más ligero que
@@ -620,7 +639,7 @@ export default function App() {
   <span style={{ display: 'block', marginTop: 6, color: '#cfc6d8', fontSize: 11 }}>Selecciona una foto guardada en la galería de tu celular (JPG, PNG o WEBP). La página la convierte automáticamente a PNG.</span>
 </div>
 {person.file && <div style={{ color: '#83d67a', fontSize: 12, marginTop: 6 }}>✓ Personaje cargado: {person.file.name}</div>}</div>)}</div><button style={{ ...button, marginTop: 12 }} disabled={busy} onClick={() => setCharacters((old) => [...old, { name: randomCharacterName(old.map((person) => person.name)), file: null }])}>+ Agregar personaje</button></section>
-    <section style={{ ...panel, borderColor: 'rgba(255,207,130,.42)' }}><b>Personajes basados en tus fotografías</b><p style={{ color: '#ffcf82', lineHeight: 1.55 }}>Cada PNG se usa como referencia para crear un personaje cartoon 2D dibujado dentro del motor. El personaje tiene cuerpo, brazos, piernas, cabeza, ojos y boca animados; la foto no se pega como una imagen estática. El parecido exacto del rostro todavía es limitado porque el dibujo se construye con formas vectoriales.</p></section>
+    <section style={{ ...panel, borderColor: 'rgba(255,207,130,.42)' }}><b>Personajes 2D · cómo obtener el mejor resultado</b><p style={{ color: '#ffcf82', lineHeight: 1.55 }}>Puedes elegir una foto de tu galería. Para conservar el diseño completo y evitar la cabeza circular sobre un cuerpo genérico, usa preferiblemente una ilustración caricatura 2D de cuerpo entero en PNG con fondo transparente. Ese personaje se anima como una figura completa con balanceo, inclinación, rebote y desplazamiento. Si subes una fotografía normal o un PNG con fondo, el motor todavía usa el modo de personaje articulado aproximado; no convierte por sí solo una foto en un dibujo animado profesional ni separa automáticamente brazos y piernas.</p></section>
     <section style={panel}>
       <b>Editor de tomas · {selectedTakes} de 6</b>
       <p style={{ color: '#b9b6c4' }}>Cada toma tiene su propio diálogo y un selector independiente para subir la imagen de fondo de esa escena (JPG o PNG). Puedes usar un escenario distinto en cada toma; si falta uno, el vídeo no se generará. Los personajes usan sus PNG cargados en la sección Personajes.</p>

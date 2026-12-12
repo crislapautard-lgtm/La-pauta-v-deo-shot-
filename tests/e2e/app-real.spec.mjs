@@ -103,7 +103,7 @@ async function setCharacterNames(page, first='RUBEN', second='LUISA') {
 }
 
 async function uploadTwoPhotos(page, invalidFirst = false) {
-  const inputs=page.locator('input[type="file"][accept="image/png,.png"]');
+  const inputs=page.locator('input[type="file"][aria-label^="Imagen PNG del personaje"]');
   await inputs.nth(0).setInputFiles({
     name: invalidFirst ? 'foto-invalida.png' : 'ruben.png',
     mimeType: 'image/png',
@@ -388,15 +388,10 @@ test('Fase 1c: personaje sin foto muestra error claro y no se bloquea',async({pa
   await expect(button).toBeEnabled();
 });
 
-test('Fase 1c: foto que no es imagen muestra error claro y no se bloquea',async({page})=>{
-  await routeSyntheticPuter(page); await page.goto('/'); await setCharacterNames(page); await uploadTwoPhotos(page,true);
-  await expect(page.getByText('Foto: foto-invalida.png')).toBeVisible();
-  await page.getByLabel('Diálogos de toma 1').fill('RUBEN: Hola.');
-  await page.getByLabel('Diálogos de toma 2').fill('LUISA: Adiós.');
-  // La aplicación valida los fondos obligatorios antes de intentar decodificar el PNG.
-  // Súbelos para que esta prueba llegue al caso de fotografía corrupta.
-  await uploadTwoBackgrounds(page);
-  const button=page.getByRole('button',{name:'Generar video'}); await button.click();
-  await expect(page.getByText('No se pudo abrir foto-invalida.png.')).toBeVisible({timeout:30000});
-  await expect(button).toBeEnabled();
+test('Fase 1c: foto PNG corrupta muestra error claro y no se bloquea',async({page})=>{
+  await page.goto('/'); await setCharacterNames(page);
+  const input=page.locator('input[type="file"][aria-label^="Imagen PNG del personaje"]').nth(0);
+  await input.setInputFiles({name:'foto-invalida.png',mimeType:'image/png',buffer:Buffer.from('esto no es una imagen')});
+  await expect(page.getByText('No se pudo abrir foto-invalida.png.')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Generar video'})).toBeEnabled();
 });
