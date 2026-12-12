@@ -14,6 +14,7 @@ export function getRigMotion(state = {}, time = 0, index = 0) {
   const actionTime = Math.max(0, Number(state.actionTime) || 0);
   const talking = state.isSpeaking === true || Number(state.speechLevel) > 0.018;
   const walking = ['walk','run','exit'].includes(action);
+  const jumping = action === 'jump';
   const fast = action === 'run';
   const profile = getMotionProfile({ action, emotion, shotIndex: state.shotIndex, actorIndex: index, characterName: state.characterName });
   const phase = t * (walking ? (fast ? 12 : 7.5) : talking ? 3.6 : 2.1) * profile.gaitRate + index * 1.7 + profile.phaseOffset;
@@ -30,12 +31,13 @@ export function getRigMotion(state = {}, time = 0, index = 0) {
     ? Math.sin(phase * 1.7 + index * 1.3) * 38 * profile.gestureScale
     : Math.sin(phase * .8 + index) * 4 * profile.swayScale;
   const travel = walking ? Math.min(0.42, actionTime * (fast ? .18 : .095)) : 0;
+  const jump = jumping ? Math.abs(Math.sin(Math.min(1, actionTime / 0.9) * Math.PI)) : 0;
   const sad = /sad|cry|triste|llor/.test(emotion) || ['cry','sad'].includes(action);
   const angry = /angry|anger|enoj|furia/.test(emotion) || action === 'angry';
   const happy = /happy|joy|alegr|laugh|enamor|confiad/.test(emotion) || ['happy','laugh','greet'].includes(action);
   const surprised = /surprise|sorpresa|afraid|asustad/.test(emotion) || action === 'surprise';
   return {
-    action, emotion, t, phase, talking, walking, stride, breath, raised, armSwing, travel, profile,
+    action, emotion, t, actionTime, phase, talking, walking, jumping, jump, stride, breath, raised, armSwing, travel, profile,
     sad, angry, happy, surprised, nod, handOnChest,
     kneeling: action === 'kneel',
     sitting: action === 'sit',
