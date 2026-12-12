@@ -104,6 +104,71 @@ function photoTone(photo, fallback, kind) {
   } catch { return fallback; }
 }
 
+
+function cartoonizeHead(photo) {
+  if (!photo || typeof document === 'undefined') return null;
+  try {
+    const w = photo.width, h = photo.height;
+    // En los PNG de cuerpo completo, la cabeza suele ocupar la franja superior.
+    // El recorte conserva cabello, forma del rostro y accesorios visibles.
+    const cropW = w * 0.68;
+    const cropH = Math.min(h, Math.max(w * 0.58, h * 0.34));
+    const sx = Math.max(0, (w - cropW) / 2);
+    const sy = 0;
+    const canvas = document.createElement('canvas');
+    canvas.width = 224; canvas.height = 256;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(photo, sx, sy, Math.min(cropW, w - sx), Math.min(cropH, h), 0, 0, canvas.width, canvas.height);
+    const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const px = frame.data;
+    const luminance = new Uint8Array(canvas.width * canvas.height);
+    for (let i = 0, p = 0; i < px.length; i += 4, p++) {
+      luminance[p] = Math.round(px[i] * .299 + px[i + 1] * .587 + px[i + 2] * .114);
+    }
+    for (let y = 1; y < canvas.height - 1; y++) {
+      for (let x = 1; x < canvas.width - 1; x++) {
+        const p = y * canvas.width + x, i = p * 4;
+        if (px[i + 3] < 12) continue;
+        const edge = Math.abs(luminance[p] - luminance[p - 1])
+          + Math.abs(luminance[p] - luminance[p + 1])
+          + Math.abs(luminance[p] - luminance[p - canvas.width])
+          + Math.abs(luminance[p] - luminance[p + canvas.width]);
+        const levels = 6;
+        px[i] = Math.round(px[i] / 42) * 42;
+        px[i + 1] = Math.round(px[i + 1] / 42) * 42;
+        px[i + 2] = Math.round(px[i + 2] / 42) * 42;
+        if (edge > 115) {
+          px[i] = Math.round(px[i] * .48);
+          px[i + 1] = Math.round(px[i + 1] * .48);
+          px[i + 2] = Math.round(px[i + 2] * .48);
+        }
+      }
+    }
+    ctx.putImageData(frame, 0, 0);
+    return canvas;
+  } catch { return null; }
+}
+
+function clothingTone(photo, fallback) {
+  if (!photo || typeof document === 'undefined') return fallback;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 32; c.height = 48;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(photo, 0, 0, 32, 48);
+    const d = g.getImageData(0, 0, 32, 48).data;
+    let r = 0, green = 0, b = 0, count = 0;
+    for (let y = 19; y < 42; y++) for (let x = 5; x < 27; x++) {
+      const i = (y * 32 + x) * 4;
+      if (d[i + 3] < 80) continue;
+      const light = (d[i] + d[i + 1] + d[i + 2]) / 3;
+      if (light < 28 || light > 245) continue;
+      r += d[i]; green += d[i + 1]; b += d[i + 2]; count++;
+    }
+    return count ? `rgb(${Math.round(r / count)},${Math.round(green / count)},${Math.round(b / count)})` : fallback;
+  } catch { return fallback; }
+}
+
 function loadPhoto(file) {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -240,18 +305,29 @@ function drawActor(ctx, actor, state, time, index) {
   ctx.beginPath();
   ctx.ellipse(0, 0, headR * .86, headR * 1.04, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = hair;
-  ctx.beginPath();
-  ctx.ellipse(0, -headR * .58, headR * .9, headR * .48, 0, Math.PI, Math.PI * 2);
-  ctx.fill();
-  // Flequillo y mechones para que la cabeza tenga silueta de personaje dibujado.
-  ctx.beginPath();
-  ctx.moveTo(-headR * .82, -headR * .48);
-  ctx.quadraticCurveTo(-headR * .32, -headR * 1.18, headR * .18, -headR * .94);
-  ctx.quadraticCurveTo(headR * .86, -headR * .94, headR * .82, -headR * .38);
-  ctx.quadraticCurveTo(headR * .38, -headR * .58, headR * .05, -headR * .43);
-  ctx.quadraticCurveTo(-headR * .4, -headR * .27, -headR * .82, -headR * .48);
-  ctx.fill();
+  if (actor.faceArt) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(0, 0, headR * .88, headR * 1.06, 0, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(actor.faceArt, -headR * .94, -headR * 1.08, headR * 1.88, headR * 2.16);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = hair;
+    ctx.beginPath();
+    ctx.ellipse(0, -headR * .58, headR * .9, headR * .48, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+  }
+  if (!actor.faceArt) {
+    // Flequillo y mechones para que la cabeza tenga silueta de personaje dibujado.
+    ctx.beginPath();
+    ctx.moveTo(-headR * .82, -headR * .48);
+    ctx.quadraticCurveTo(-headR * .32, -headR * 1.18, headR * .18, -headR * .94);
+    ctx.quadraticCurveTo(headR * .86, -headR * .94, headR * .82, -headR * .38);
+    ctx.quadraticCurveTo(headR * .38, -headR * .58, headR * .05, -headR * .43);
+    ctx.quadraticCurveTo(-headR * .4, -headR * .27, -headR * .82, -headR * .48);
+    ctx.fill();
+  }
   // Rasgos vectoriales animados integrados en la cara dibujada.
   const blink = Math.sin(t * 2.25 + index * 2.4 + pose.profile.blinkOffset) > .985;
   {
@@ -321,14 +397,15 @@ export function createPuppetStage({ width, height }) {
       const index = actors.size;
       const actor = {
         name, photo,
-        shirt: colorFromPhoto(photo, PALETTE[index % PALETTE.length]),
+        shirt: clothingTone(photo, colorFromPhoto(photo, PALETTE[index % PALETTE.length])),
+        faceArt: cartoonizeHead(photo),
         pants: ['#34415f', '#58445f', '#315a4c', '#57483d'][index % 4],
         skin: photoTone(photo, '#d39a78', 'skin'),
         hair: photoTone(photo, '#302532', 'hair')
       };
       actors.set(name, actor);
-      if (onProgress) onProgress('Personaje cartoon 2D listo: brazos, piernas, torso, cabeza, ojos y boca animables.');
-      return { name, generated: true, rigged: true, hasAnimations: true, style: '2D articulated cartoon inspired by uploaded PNG colors', animations: ['Idle', 'Walk', 'Talk', 'Wave', 'Point', 'Turn', 'Cry', 'Laugh', 'Phone', 'Embrace'] };
+      if (onProgress) onProgress('Caricatura 2D creada desde tu PNG: rostro y cabello estilizados, ropa tomada como referencia y cuerpo articulado.');
+      return { name, generated: true, rigged: true, hasAnimations: true, style: '2D articulated cartoon with posterized face and hair derived from uploaded PNG', animations: ['Idle', 'Walk', 'Talk', 'Wave', 'Point', 'Turn', 'Cry', 'Laugh', 'Phone', 'Embrace'] };
     },
     render(states = {}) {
       if (disposed) return;
