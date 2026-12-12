@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { pipeline as streamPipeline } from 'node:stream/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { combineVoiceTracks, muxSpanishVoiceTrack } from './voice-track.js';
+import { combineVoiceTracks, generateSpanishVoiceTracks, muxSpanishVoiceTrack } from './voice-track.js';
 
 const execFileAsync = promisify(execFile);
 const AGNES_BASE = 'https://apihub.agnes-ai.com';
@@ -120,6 +120,7 @@ export function createAgnesVideoPipeline({
   outputDir = process.env.VIDEO_OUTPUT_DIR || resolve('video-output'),
   ffmpegPath = process.env.FFMPEG_PATH || 'ffmpeg',
   fetchImpl = fetch,
+  generateVoiceTracks = generateSpanishVoiceTracks,
   runFfmpeg = (args) => execFileAsync(ffmpegPath, args, { timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }),
 } = {}) {
   return {
@@ -134,6 +135,10 @@ export function createAgnesVideoPipeline({
       try {
         const totalClips = payload.takes.length * CLIPS_PER_TAKE;
         let completed = 0;
+        reportProgress({ phase: 'Preparando voces españolas gratuitas en el servidor', progress: 1 });
+        const generatedVoiceTracks = payload.takes.every((take) => take.voiceTrack?.dataUrl)
+          ? []
+          : await generateVoiceTracks(payload.takes, payload.characters, { workDir });
         for (const take of payload.takes) {
           for (let variation = 0; variation < CLIPS_PER_TAKE; variation += 1) {
             const label = `Toma ${take.number} · clip ${variation + 1}/${CLIPS_PER_TAKE}`;
@@ -162,7 +167,7 @@ export function createAgnesVideoPipeline({
         } catch {
           await runFfmpeg(['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', assembledPath]);
         }
-        const voiceTrack = combineVoiceTracks(payload.takes.map((take) => take.voiceTrack).filter(Boolean));
+        const voiceTrack = combineVoiceTracks(payload.takes.map((take, index) => take.voiceTrack || generatedVoiceTracks[index]).filter(Boolean));
         if (voiceTrack) {
           await muxSpanishVoiceTrack({
             voiceTrack,
