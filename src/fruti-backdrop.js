@@ -55,7 +55,56 @@ function drawOfficeBackdrop(ctx, width, height, shotIndex) {
   ctx.fillRect(width * ((shotIndex % 3) * .02), 0, width * .3, height * .7);
 }
 
+
 export function drawFrutiBackdrop(ctx, width, height, shotIndex, image = null, sceneText = '') {
+  function drawScriptBackdrop(ctx, width, height, shotIndex, sceneText) {
+    const text = String(sceneText || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const fill = (color, x, y, w, h) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+    const sky = (a, b) => { const g = ctx.createLinearGradient(0, 0, 0, height); g.addColorStop(0, a); g.addColorStop(1, b); ctx.fillStyle = g; ctx.fillRect(0, 0, width, height); };
+  
+    if (/\b(lluvia|lloviendo|tormenta|mojado|relampago)\b/.test(text)) {
+      sky('#263c60', '#8b9aa5');
+      for (let i=0;i<9;i++) { const x=i*width/8, bh=height*(.22+((i*17+shotIndex*11)%28)/100); fill(i%2?'#34465b':'#40556a',x,height*.55-bh,width*.105,bh); }
+      fill('#394957',0,height*.76,width,height*.24);
+      const refl=ctx.createLinearGradient(0,height*.72,0,height); refl.addColorStop(0,'rgba(90,160,190,.05)'); refl.addColorStop(1,'rgba(190,210,220,.42)'); ctx.fillStyle=refl; ctx.fillRect(0,height*.72,width,height*.28);
+      ctx.strokeStyle='rgba(210,230,255,.62)'; ctx.lineWidth=Math.max(1,width*.0015);
+      for(let i=0;i<100;i++){const x=((i*73+shotIndex*29)%101)/101*width,y=((i*47+shotIndex*13)%100)/100*height;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-width*.009,y+height*.025);ctx.stroke();}
+      return true;
+    }
+    if (/\b(playa|mar|arena|olas|oceano|orilla)\b/.test(text)) {
+      sky('#65c9f1','#ffe2a1'); fill('#39a9d0',0,height*.43,width,height*.31); fill('#f2cf8d',0,height*.74,width,height*.26);
+      ctx.fillStyle='#fff0a5';ctx.beginPath();ctx.arc(width*.78,height*.17,width*.055,0,Math.PI*2);ctx.fill();
+      for(let i=0;i<5;i++){ctx.strokeStyle='rgba(255,255,255,.65)';ctx.lineWidth=Math.max(2,width*.004);ctx.beginPath();ctx.moveTo(0,height*(.47+i*.052));ctx.quadraticCurveTo(width*.5,height*(.44+i*.052),width,height*(.47+i*.052));ctx.stroke();}
+      for(const x of [width*.12,width*.88]){fill('#765239',x,height*.24,width*.018,height*.38);ctx.strokeStyle='#28794b';ctx.lineWidth=width*.025;ctx.lineCap='round';for(let j=0;j<4;j++){ctx.beginPath();ctx.moveTo(x,height*.25);ctx.quadraticCurveTo(x+(j-1.5)*width*.08,height*.08,x+(j-1.5)*width*.13,height*.2);ctx.stroke();}}
+      return true;
+    }
+    if (/\b(casa|hogar|habitacion|cuarto|dormitorio|cocina|sala|comedor)\b/.test(text)) {
+      sky('#f4d9b2','#d79c72');fill('#b97b55',0,height*.78,width,height*.22);fill('#f7e7cb',width*.08,height*.12,width*.27,height*.34);fill('#78b8d0',width*.095,height*.135,width*.24,height*.30);
+      fill('#9d6448',width*.46,height*.32,width*.29,height*.025);fill('#a86d48',width*.12,height*.65,width*.76,height*.08);fill('#754a3c',width*.15,height*.73,width*.035,height*.17);fill('#754a3c',width*.82,height*.73,width*.035,height*.17);
+      if(/\b(cama|dormitorio|habitacion|cuarto)\b/.test(text)){fill('#8b5948',width*.56,height*.48,width*.32,height*.22);fill('#fff0d9',width*.58,height*.49,width*.13,height*.07);fill('#df8c91',width*.56,height*.56,width*.32,height*.14);} return true;
+    }
+    if (/\b(hospital|clinica|doctor|consulta|enfermera|medico)\b/.test(text)) {
+      sky('#d7f0e8','#91c8bd');fill('#eaf5ef',0,height*.79,width,height*.21);fill('#fffdf5',width*.12,height*.16,width*.24,height*.25);fill('#79b6d2',width*.135,height*.175,width*.21,height*.22);fill('#fff',width*.72,height*.2,width*.16,height*.38);fill('#d84f55',width*.785,height*.27,width*.03,height*.24);fill('#d84f55',width*.69,height*.36,width*.22,height*.035);fill('#fff',width*.18,height*.66,width*.58,height*.045);return true;
+    }
+    if (/\b(escuela|colegio|universidad|aula)\b/.test(text)) {
+      sky('#a9d9e8','#e9d7a8');fill('#c58c5a',0,height*.78,width,height*.22);fill('#34785d',width*.18,height*.16,width*.64,height*.28);fill('#e9dfbd',width*.2,height*.18,width*.6,height*.24);fill('#8a6548',width*.08,height*.58,width*.84,height*.045);
+      for(let i=0;i<3;i++)fill('#a66c48',width*(.16+i*.28),height*.64,width*.18,height*.09);return true;
+    }
+    if (/\b(restaurante|cafeteria|bar|discoteca|fiesta|baile)\b/.test(text)) {
+      sky('#5c3d56','#d18a5e');fill('#493344',0,height*.72,width,height*.28);
+      for(let i=0;i<5;i++){const x=width*(.12+i*.19);ctx.fillStyle=['#ffcf70','#f48c79','#8ed5c0'][i%3];ctx.beginPath();ctx.arc(x,height*.2+(i%2)*height*.08,width*.025,0,Math.PI*2);ctx.fill();fill('#8d5a48',x-width*.004,height*.24,width*.008,height*.28);}fill('#a76b45',width*.08,height*.63,width*.84,height*.06);return true;
+    }
+    if (/\b(calle|ciudad|barrio|avenida|carro|taxi)\b/.test(text)) {
+      sky('#75bce8','#f6c58e');for(let i=0;i<7;i++){const x=i*width/7,bh=height*(.25+((i*13+shotIndex*7)%24)/100);fill(['#d58d69','#8a9eaa','#d9b17a'][i%3],x,height*.72-bh,width*.14,bh);}fill('#55545b',0,height*.72,width,height*.28);fill('#e9d49a',width*.45,height*.84,width*.1,height*.012);return true;
+    }
+    if (/\b(noche|luna|oscuro|madrugada|estrellas)\b/.test(text)) {
+      sky('#17264f','#5e5471');ctx.fillStyle='#fff0b2';ctx.beginPath();ctx.arc(width*.78,height*.17,width*.045,0,Math.PI*2);ctx.fill();
+      for(let i=0;i<65;i++){const x=((i*67+shotIndex*19)%101)/101*width,y=((i*43+9)%48)/100*height;ctx.fillStyle='rgba(255,255,225,.85)';ctx.beginPath();ctx.arc(x,y,Math.max(1,width*.002),0,Math.PI*2);ctx.fill();}
+      fill('#334a43',0,height*.68,width,height*.32);return true;
+    }
+    return false;
+  }
+
   if (image) {
     const scale = Math.max(width / image.width, height / image.height);
     const drawWidth = image.width * scale;
@@ -65,10 +114,12 @@ export function drawFrutiBackdrop(ctx, width, height, shotIndex, image = null, s
     return;
   }
 
-  if (/\b(oficina|despacho|trabajo|jefe|secretaria|abogado|doctor|consulta|empresa|escritorio)\b/i.test(sceneText)) {
+  if (/\b(oficina|despacho|trabajo|jefe|secretaria|abogado|empresa|escritorio)\b/i.test(sceneText)) {
     drawOfficeBackdrop(ctx, width, height, shotIndex);
     return;
   }
+
+  if (drawScriptBackdrop(ctx, width, height, shotIndex, sceneText)) return;
 
   const palettes = [
     ['#48b9f5', '#ffe1a1', '#8bd34e', '#27843f'],

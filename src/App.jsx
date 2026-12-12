@@ -293,8 +293,6 @@ export default function App() {
     if (missingPhoto) { setError(`Falta la fotografía de ${missingPhoto}. Sube las fotos de todos los personajes que hablan.`); return; }
     const nonPngPhoto = speakers.find((name) => !isPngImage(characters.find((person) => normalize(person.name.trim()) === name)?.file));
     if (nonPngPhoto) { setError(`La imagen de ${nonPngPhoto} debe estar en formato PNG. Exporta la foto como PNG y vuelve a subirla.`); return; }
-    const missingBackground = Array.from({ length: shotCount }, (_, index) => index).find((index) => !takeBackgroundFiles[index]);
-    if (missingBackground !== undefined) { setError(`Falta subir el escenario de la Toma ${missingBackground + 1}`); return; }
     if (!window.MediaRecorder || !canvasRef.current?.captureStream) { setError('Este navegador no permite grabar video. Prueba Chrome, Edge o Safari actualizado.'); return; }
 
     setBusy(true);
@@ -349,8 +347,15 @@ export default function App() {
         const backdrop = document.createElement('canvas');
         backdrop.width = width; backdrop.height = height;
         const backdropContext = backdrop.getContext('2d');
-        const uploadedBackground = await imageFromFile(takeBackgroundFiles[shotIndex]);
-        backdropContext.drawImage(uploadedBackground, 0, 0, width, height);
+        const uploadedBackground = takeBackgroundFiles[shotIndex];
+        if (uploadedBackground) {
+          const image = await imageFromFile(uploadedBackground);
+          backdropContext.drawImage(image, 0, 0, width, height);
+          URL.revokeObjectURL(image.src);
+        } else {
+          const sceneText = parsed.shots[shotIndex].map((line) => [line.text, line.action].filter(Boolean).join(' ')).join(' ');
+          drawFrutiBackdrop(backdropContext, width, height, shotIndex, null, sceneText);
+        }
         return backdrop;
       }));
       const drawShot = (index, time) => {
@@ -642,7 +647,7 @@ export default function App() {
     <section style={{ ...panel, borderColor: 'rgba(255,207,130,.42)' }}><b>Personajes 2D · cómo obtener el mejor resultado</b><p style={{ color: '#ffcf82', lineHeight: 1.55 }}>Puedes elegir una foto de tu galería. Para conservar el diseño completo y evitar la cabeza circular sobre un cuerpo genérico, usa preferiblemente una ilustración caricatura 2D de cuerpo entero en PNG con fondo transparente. Ese personaje se anima como una figura completa con balanceo, inclinación, rebote y desplazamiento. Si subes una fotografía normal o un PNG con fondo, el motor todavía usa el modo de personaje articulado aproximado; no convierte por sí solo una foto en un dibujo animado profesional ni separa automáticamente brazos y piernas.</p></section>
     <section style={panel}>
       <b>Editor de tomas · {selectedTakes} de 6</b>
-      <p style={{ color: '#b9b6c4' }}>Cada toma tiene su propio diálogo y un selector independiente para subir la imagen de fondo de esa escena (JPG o PNG). Puedes usar un escenario distinto en cada toma; si falta uno, el vídeo no se generará. Los personajes usan sus PNG cargados en la sección Personajes.</p>
+      <p style={{ color: '#b9b6c4' }}>Cada toma tiene su propio diálogo. La página crea automáticamente un escenario 2D según las palabras y acciones del guion; si quieres, puedes subir una imagen de fondo para reemplazar el escenario automático. Los personajes usan sus PNG cargados en la sección Personajes.</p>
       <div style={{ display: 'grid', gap: 12 }}>
         {Array.from({ length: selectedTakes }, (_, index) => {
           const lines = (parsed.shots[index] || []).map((line) => `${line.voice}: ${line.text}${line.action ? ` [ACCIÓN: ${line.action}]` : ''}`).join('\n');
@@ -662,9 +667,9 @@ export default function App() {
                 return [...old, ...found.filter((name) => !known.has(name)).map((name) => ({ name, file: null }))];
               });
             }} rows={4} style={{ width: '100%', boxSizing: 'border-box', padding: 12, color: '#fff', background: '#111014', border: '1px solid #33313d', borderRadius: 10, font: '14px system-ui' }} />
-            <label style={{ display: 'block', marginTop: 10, padding: 10, borderRadius: 9, background: '#30283a', color: '#ffdf75' }}>🖼️ SUBIR IMAGEN DE FONDO · TOMA {index + 1}
+            <label style={{ display: 'block', marginTop: 10, padding: 10, borderRadius: 9, background: '#30283a', color: '#ffdf75' }}>🖼️ FONDO PERSONALIZADO (OPCIONAL) · TOMA {index + 1}
               <input aria-label={`Escenario de toma ${index + 1}`} type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" disabled={busy} onChange={(event) => { const file = event.target.files?.[0] || null; if (file && !isJpgOrPng(file)) { setError('Los escenarios deben estar en JPG o PNG.'); event.target.value = ''; return; } setError(''); setTakeBackgroundFiles((old) => { const next = [...old]; next[index] = file; return next; }); }} style={{ display: 'block', width: '100%', marginTop: 8, color: '#fff' }} />
-              <span style={{ display: 'block', marginTop: 5, color: takeBackgroundFiles[index] ? '#83d67a' : '#ffb0bd', fontSize: 12 }}>{takeBackgroundFiles[index] ? `Fondo cargado: ${takeBackgroundFiles[index].name}` : `Falta subir el escenario de la Toma ${index + 1}`}</span>
+              <span style={{ display: 'block', marginTop: 5, color: takeBackgroundFiles[index] ? '#83d67a' : '#ffb0bd', fontSize: 12 }}>{takeBackgroundFiles[index] ? `Fondo personalizado: ${takeBackgroundFiles[index].name}` : `Escenario automático según el guion`}</span>
             </label>
           </div>;
         })}
@@ -677,7 +682,7 @@ export default function App() {
     </section>
     <section style={{ ...panel, border: '1px solid rgba(255,212,92,.55)', background: 'linear-gradient(135deg,rgba(255,212,92,.13),rgba(255,111,156,.08))' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><b style={{ color: '#ffdf75', fontSize: 17 }}>🧠 Directora IA · La Pauta</b><span style={{ color: '#b9f4d0', fontSize: 11 }}>ANÁLISIS LOCAL ACTIVO</span></div>
-      <p style={{ color: '#e2dce9', lineHeight: 1.55 }}>Analiza el guion, detecta quién participa en cada toma y prepara emociones, acciones y encuadres para cada turno. El plan se actualiza al editar el guion.</p>
+      <p style={{ color: '#e2dce9', lineHeight: 1.55 }}>Analiza el guion, detecta quién participa y el lugar de cada toma, y prepara escenarios 2D, emociones, acciones y encuadres. El plan se actualiza al editar el guion.</p>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}><span style={{ background: '#30283a', borderRadius: 20, padding: '6px 10px', fontSize: 11 }}>{directorSummary.shots} tomas</span><span style={{ background: '#30283a', borderRadius: 20, padding: '6px 10px', fontSize: 11 }}>{directorSummary.dialogueLines} diálogos</span><span style={{ background: '#30283a', borderRadius: 20, padding: '6px 10px', fontSize: 11 }}>{directorSummary.actors} personajes</span></div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 9 }}>{directorPlan.shots.map((shot) => <div key={shot.number} style={{ background: 'rgba(12,10,18,.55)', border: '1px solid rgba(255,255,255,.08)', borderRadius: 12, padding: 11 }}><b style={{ color: '#ffdf75', fontSize: 12 }}>TOMA {shot.number}</b><div style={{ color: '#fff', fontSize: 12, marginTop: 5 }}>{shot.summary}</div><div style={{ color: '#b9b6c4', fontSize: 11, marginTop: 6 }}>En escena: {shot.cast.join(', ') || '—'}</div>{shot.performances.map((p,j)=><div key={j} style={{ color: '#d7c8f2', fontSize: 10, marginTop: 5 }}>{p.speaker}: {p.emotion} · {p.action} · cámara {p.camera}</div>)}</div>)}</div>
       <p style={{ color: '#ffcf82', fontSize: 10, lineHeight: 1.5, marginBottom: 0 }}>Transparencia: esta primera versión es un motor propio de dirección por reglas y continuidad; todavía no es un modelo neuronal generativo ni crea imágenes nuevas por sí solo. No usa Runway, Kling ni otro generador externo.</p>
