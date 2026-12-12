@@ -75,7 +75,7 @@ function replaceScriptTake(source, targetIndex, value, count) {
   sections.set(targetIndex + 1, value.split(/\r?\n/));
   return Array.from({ length: count }, (_, index) => {
     const number = index + 1;
-    return \`TOMA \${number}\n\${(sections.get(number) || []).join('\n').trim()}\`;
+    return `TOMA ${number}\n${(sections.get(number) || []).join('\n').trim()}`;
   }).join('\n\n');
 }
 
@@ -564,14 +564,14 @@ export default function App() {
       <p style={{ color: '#b9b6c4' }}>Cada toma tiene su propio espacio. Escribe los diálogos con el formato PERSONAJE: diálogo. Solo aparecerán en cada escena los personajes que hablen en ella. No uses narrador.</p>
       <div style={{ display: 'grid', gap: 12 }}>
         {Array.from({ length: selectedTakes }, (_, index) => {
-          const lines = (parsed.shots[index] || []).map((line) => \`\${line.voice}: \${line.text}\${line.action ? \` [ACCIÓN: \${line.action}]\` : ''}\`).join('\n');
+          const lines = (parsed.shots[index] || []).map((line) => `${line.voice}: ${line.text}${line.action ? ` [ACCIÓN: ${line.action}]` : ''}`).join('\n');
           const cast = [...new Set((parsed.shots[index] || []).map((line) => line.voice))];
           return <div key={index} style={{ background: '#17141e', border: '1px solid #494555', borderRadius: 12, padding: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
               <b style={{ color: '#ffdf75' }}>TOMA {index + 1}</b>
-              <span style={{ color: '#b9b6c4', fontSize: 11 }}>{cast.length ? \`En escena: \${cast.join(', ')}\` : 'Sin diálogos todavía'}</span>
+              <span style={{ color: '#b9b6c4', fontSize: 11 }}>{cast.length ? `En escena: ${cast.join(', ')}` : 'Sin diálogos todavía'}</span>
             </div>
-            <textarea aria-label={\`Diálogos de toma \${index + 1}\`} value={lines} disabled={busy} placeholder={'CARLOS: Escribe aquí su diálogo.\nROCÍO: Escribe aquí su respuesta.'} onChange={(event) => {
+            <textarea aria-label={`Diálogos de toma ${index + 1}`} value={lines} disabled={busy} placeholder={'CARLOS: Escribe aquí su diálogo.\nROCÍO: Escribe aquí su respuesta.'} onChange={(event) => {
               const next = event.target.value;
               setScript((old) => replaceScriptTake(old, index, next, selectedTakes));
               setVideo('');
@@ -588,7 +588,7 @@ export default function App() {
         <button type="button" disabled={busy || selectedTakes >= 6} onClick={() => { const count = Math.min(6, selectedTakes + 1); setSelectedTakes(count); setScript((old) => resizeScriptTakes(old, count)); setVideo(''); setError(''); }} style={button}>+ Agregar toma</button>
         <button type="button" disabled={busy || selectedTakes <= 2} onClick={() => { const count = Math.max(2, selectedTakes - 1); setSelectedTakes(count); setScript((old) => resizeScriptTakes(old, count)); setVideo(''); setError(''); }} style={{ ...button, background: '#393247', color: '#fff' }}>− Quitar última toma</button>
       </div>
-      <div style={{ color: parsed.error ? '#ff6f9c' : '#83d67a', marginTop: 10 }}>{parsed.error || \`\${parsed.shots.reduce((sum, shot) => sum + shot.length, 0)} líneas · \${speakers.join(', ')}\`}</div>
+      <div style={{ color: parsed.error ? '#ff6f9c' : '#83d67a', marginTop: 10 }}>{parsed.error || `${parsed.shots.reduce((sum, shot) => sum + shot.length, 0)} líneas · ${speakers.join(', ')}`}</div>
     </section>
     <section style={{ ...panel, border: '1px solid rgba(255,212,92,.55)', background: 'linear-gradient(135deg,rgba(255,212,92,.13),rgba(255,111,156,.08))' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><b style={{ color: '#ffdf75', fontSize: 17 }}>🧠 Directora IA · La Pauta</b><span style={{ color: '#b9f4d0', fontSize: 11 }}>ANÁLISIS LOCAL ACTIVO</span></div>
