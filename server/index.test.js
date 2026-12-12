@@ -47,7 +47,7 @@ test('acepta un trabajo con adaptador y expone estado y resultado', async () => 
     context.reportProgress({ phase: 'render', progress: 60 });
     return { url: 'https://example.test/video.mp4', durationSeconds: 12 };
   } } }, async (base) => {
-    const response = await fetch(base + '/api/jobs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(validPayload()) });
+    const response = await fetch(base + '/api/jobs', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer test-token' }, body: JSON.stringify(validPayload()) });
     assert.equal(response.status, 202);
     const { jobId } = await response.json();
     let state;
@@ -76,12 +76,12 @@ test('transmite el MP4 terminado y permite descargar fragmentos Range', async ()
       const { jobId } = await submitted.json();
       let state;
       for (let attempt = 0; attempt < 20; attempt += 1) {
-        state = await fetch(base + '/api/jobs/' + jobId).then((response) => response.json());
+        state = await fetch(base + '/api/jobs/' + jobId, { headers: { authorization: 'Bearer test-token' } }).then((response) => response.json());
         if (state.status === 'completed' || state.status === 'failed') break;
         await new Promise((resolve) => setTimeout(resolve, 5));
       }
       assert.equal(state.status, 'completed');
-      const result = await fetch(base + '/api/jobs/' + jobId + '/result').then((response) => response.json());
+      const result = await fetch(base + '/api/jobs/' + jobId + '/result', { headers: { authorization: 'Bearer test-token' } }).then((response) => response.json());
       assert.equal(result.url, `https://video.example/api/jobs/${jobId}/video`);
       const range = await fetch(base + '/api/jobs/' + jobId + '/video', { headers: { range: 'bytes=2-5' } });
       assert.equal(range.status, 206);
