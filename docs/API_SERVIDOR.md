@@ -26,8 +26,8 @@ Configura `VIDEO_PROVIDER`:
 
 | Valor | Comportamiento |
 |---|---|
-| `auto` | Si hay dos claves, reparte las tomas completas en orden entre ambos; con una sola, usa esa. |
-| `balanced` | Exige ambas claves y reparte TOMA 1, TOMA 2, etc. entre los proveedores. |
+| `auto` | Prefiere Agnes si está configurado; si no, usa CogVideoX-3. No reparte ni activa un proveedor adicional sin que lo selecciones. |
+| `balanced` | Exige ambas claves y reparte TOMA 1, TOMA 2, etc. entre los proveedores. Puede consumir saldo de Zhipu; actívalo solo si aceptas ese coste. |
 | `agnes` | Usa solo Agnes. |
 | `zhipu` | Usa solo CogVideoX-3. |
 
