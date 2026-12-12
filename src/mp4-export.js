@@ -1,4 +1,4 @@
-function h264CodecFor(width, height, frameRate) {
+export function h264CodecFor(width, height, frameRate) {
   const macroblocksPerFrame = Math.ceil(width / 16) * Math.ceil(height / 16);
   const macroblocksPerSecond = macroblocksPerFrame * frameRate;
   if (macroblocksPerSecond <= 108000) return 'avc1.42E01F';
