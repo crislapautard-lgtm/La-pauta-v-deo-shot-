@@ -10,13 +10,20 @@ function srtTime(seconds) {
   return [hours, minutes, secs].map((value) => String(value).padStart(2, '0')).join(':') + ',' + String(millis).padStart(3, '0');
 }
 
+function decodeWavDataUrl(dataUrl, errorMessage) {
+  const prefix = 'data:audio/wav;base64,';
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith(prefix)) throw new Error(errorMessage);
+  const encoded = dataUrl.slice(prefix.length);
+  if (!new RegExp('^[A-Za-z0-9+/=]+$').test(encoded)) throw new Error(errorMessage);
+  return Buffer.from(encoded, 'base64');
+}
+
 export function buildSrt(cues = []) {
   return cues.map((cue, index) => {
-    const text = [cue.speaker, cue.text].filter(Boolean).join(': ').replace(/[\r\n]+/g, ' ').replace(/-->/g, '→');
+    const text = [cue.speaker, cue.text].filter(Boolean).join(': ').split('\r').join(' ').split('\n').join(' ').split('-->').join('→');
     return String(index + 1) + '\n' + srtTime(cue.startSeconds) + ' --> ' + srtTime(cue.endSeconds) + '\n' + text;
   }).join('\n\n') + '\n';
 }
-
 
 export function combineVoiceTracks(tracks = []) {
   const usable = tracks.filter((track) => track?.dataUrl);
@@ -24,17 +31,14 @@ export function combineVoiceTracks(tracks = []) {
   const chunks = [];
   const cues = [];
   let sampleRate = 0;
-  let totalSamples = 0;
   const parsed = usable.map((track) => {
-    const match = String(track.dataUrl).match(/^data:audio\\/wav;base64,([A-Za-z0-9+/=]+)$/);
-    if (!match) throw new Error('Una de las pistas de voz no es WAV Base64 válido.');
-    const wav = Buffer.from(encoded, 'base64');
+    const wav = decodeWavDataUrl(track.dataUrl, 'Una de las pistas de voz no es WAV Base64 válido.');
     if (wav.toString('ascii', 0, 4) !== 'RIFF' || wav.toString('ascii', 8, 12) !== 'WAVE' || wav.toString('ascii', 36, 40) !== 'data') {
       throw new Error('El audio de voz no tiene una cabecera WAV PCM compatible.');
     }
     const rate = wav.readUInt32LE(24);
     const size = wav.readUInt32LE(40);
-    if (wav.readUInt16LE(22) !== 1 || wav.readUInt16LE(34) !== 16 || size % 2 !== 0) {
+    if (wav.readUInt16LE(22) !== 1 || wav.readUInt16LE(34) !== 16 || size % 2 !== 0 || 44 + size > wav.length) {
       throw new Error('La pista de voz debe ser WAV mono PCM de 16 bits.');
     }
     if (sampleRate && sampleRate !== rate) throw new Error('Las pistas de voz tienen frecuencias de muestreo diferentes.');
@@ -76,11 +80,10 @@ export function combineVoiceTracks(tracks = []) {
 
 export async function muxSpanishVoiceTrack({ voiceTrack, videoPath, workDir, outputPath, durationSeconds, runFfmpeg }) {
   if (!voiceTrack?.dataUrl) return videoPath;
-  const match = String(voiceTrack.dataUrl).match(/^data:audio\/wav;base64,([A-Za-z0-9+/=]+)$/);
-  if (!match) throw new Error('La pista de voz debe ser un WAV Base64 válido.');
+  const wav = decodeWavDataUrl(voiceTrack.dataUrl, 'La pista de voz debe ser un WAV Base64 válido.');
   const voicePath = join(workDir, 'dialogue-voice.wav');
   const subtitlesPath = join(workDir, 'dialogue-subtitles.srt');
-  await writeFile(voicePath, Buffer.from(match[1], 'base64'));
+  await writeFile(voicePath, wav);
   await writeFile(subtitlesPath, buildSrt(voiceTrack.cues || []), 'utf8');
   await runFfmpeg([
     '-y',
