@@ -50,7 +50,7 @@ export function buildCogVideoX3Request(take, characters, format, variation = 0) 
     prompt,
     image_url: person.image.dataUrl,
     quality: 'speed',
-    with_audio: true,
+    with_audio: false,
     size: format === '9:16' ? '720x1280' : '1280x720',
     fps: 30,
     duration: CLIP_SECONDS,
