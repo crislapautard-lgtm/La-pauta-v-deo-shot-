@@ -134,54 +134,8 @@ function drawLimb(ctx, x1, y1, x2, y2, width, color, hand = false) {
 
 function drawActor(ctx, actor, state, time, index) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
-  // Conservamos la foto original y la animamos como un sprite 2D completo.
-  // La pose cambia continuamente según acción, emoción y diálogo.
-  if (actor.photo) {
-    const pose = getRigMotion(state, time, index);
-    const action = pose.action;
-    const side = Math.sign(Number(state.x) || (index ? 1 : -1));
-    const exitMotion = /exit|farewell|salir|alejar/i.test(action);
-    const travelMotion = pose.walking || /walk|run|entrar|acercar/i.test(action);
-    const travel = Math.min(.34, Math.max(0, pose.travel || 0));
-    const direction = exitMotion ? side : -side;
-    const drift = travelMotion ? direction * travel * (exitMotion ? 1 : .55) : 0;
-    const phase = pose.phase || (Number(time) || 0) * 2;
-    const talking = pose.talking || Number(state.speechLevel) > .02;
-    const speechPulse = talking ? Math.sin(phase * 2.2) : 0;
-    const walkBounce = pose.walking ? Math.abs(Math.sin(phase)) : 0;
-    const breath = Math.sin((Number(time) || 0) * 2.1 + index * 1.4);
-    const emotionTilt = pose.sad ? -.035 : pose.angry ? .045 : pose.happy ? .018 : 0;
-    const turnTilt = action === 'turn' ? Math.sin(phase * .65) * .13 : 0;
-    const fallTilt = action === 'fall' ? side * Math.min(.55, (Number(state.actionTime) || 0) * .22) : 0;
-    const tilt = emotionTilt + turnTilt + fallTilt
-      + Math.sin(phase * .72 + index) * (talking ? .055 : .035)
-      + (pose.walking ? Math.sin(phase) * .075 : 0);
-    const maxW = W * (W / H > 1.2 ? .31 : .43);
-    const maxH = H * .69;
-    const ratio = Math.min(maxW / actor.photo.width, maxH / actor.photo.height);
-    const drawW = actor.photo.width * ratio;
-    const drawH = actor.photo.height * ratio;
-    const centerX = W * (.5 + (Number(state.x) || 0) * .19 + drift);
-    const centerY = H * .88 - drawH / 2
-      + (pose.bodyBob || 0) * H * .0018
-      + walkBounce * H * .009
-      + breath * H * .0035;
-    const cameraPulse = 1 + Math.sin((Number(time) || 0) * .55 + index) * .012;
-    const talkPulse = talking ? 1 + Math.max(0, speechPulse) * .012 : 1;
-    const scaleX = cameraPulse * talkPulse * (pose.walking ? 1 + walkBounce * .018 : 1);
-    const scaleY = cameraPulse * (1 - walkBounce * .022 + breath * .004);
-    ctx.save();
-    ctx.translate(centerX, centerY);
-    ctx.rotate(tilt);
-    ctx.scale(scaleX, scaleY);
-    ctx.globalAlpha = 1;
-    ctx.shadowColor = 'rgba(0,0,0,.22)';
-    ctx.shadowBlur = Math.max(2, W * .006);
-    ctx.shadowOffsetY = H * .004;
-    ctx.drawImage(actor.photo, -drawW / 2, -drawH / 2, drawW, drawH);
-    ctx.restore();
-    return;
-  }
+  // La foto PNG sirve como referencia de color para crear un personaje cartoon 2D.
+  // El cuerpo dibujado se anima por piezas: piernas, brazos, torso, cabeza y cara.
   const scale = Math.min(W / 720, H / 1280) * 1.45;
   const pose = getRigMotion(state, time, index);
   const action = pose.action;
@@ -355,7 +309,7 @@ export function createPuppetStage({ width, height }) {
     canvas,
     async addPhotoCharacter(name, file, onProgress) {
       if (disposed) throw new Error('El escenario 2D ya fue cerrado.');
-      if (onProgress) onProgress('Analizando colores de la foto y construyendo caricatura 2D articulada…');
+      if (onProgress) onProgress('Analizando tu PNG y creando el diseño cartoon 2D…');
       const photo = file ? await loadPhoto(file) : null;
       const index = actors.size;
       const actor = {
@@ -366,8 +320,8 @@ export function createPuppetStage({ width, height }) {
         hair: photoTone(photo, '#302532', 'hair')
       };
       actors.set(name, actor);
-      if (onProgress) onProgress('Caricatura 2D articulada lista: cuerpo, brazos, piernas, cabeza y cara animables.');
-      return { name, generated: true, rigged: true, hasAnimations: true, style: '2D vector caricature from photo color reference', animations: ['Idle', 'Walk', 'Talk', 'Wave', 'Point', 'Turn', 'Cry', 'Laugh', 'Phone', 'Embrace'] };
+      if (onProgress) onProgress('Personaje cartoon 2D listo: brazos, piernas, torso, cabeza, ojos y boca animables.');
+      return { name, generated: true, rigged: true, hasAnimations: true, style: '2D articulated cartoon inspired by uploaded PNG colors', animations: ['Idle', 'Walk', 'Talk', 'Wave', 'Point', 'Turn', 'Cry', 'Laugh', 'Phone', 'Embrace'] };
     },
     render(states = {}) {
       if (disposed) return;
