@@ -247,6 +247,7 @@ export default function App() {
   const [shapeSize,setShapeSize]=useState(100);
   const [shapeRotation,setShapeRotation]=useState(0);
   const [shapeStroke,setShapeStroke]=useState(4);
+  const [shapeStrokeColor,setShapeStrokeColor]=useState('#ffffff');
   const [shapeFill,setShapeFill]=useState(true);
   const [activeShape,setActiveShape]=useState(null);
   const editorRef=useRef(null);
@@ -338,9 +339,10 @@ export default function App() {
   function applyPalette(name){const hex=COLOR_PALETTES[name]?.[0];if(hex)updateColor({hex});}
   function addShape(){
     const id='shape-'+Date.now()+'-'+Math.floor(Math.random()*10000);
-    setShapes(old=>[...old,{id,type:shapeType,x:50,y:48,size:Number(shapeSize),rotation:Number(shapeRotation),fill:color.hex,alpha:color.a,stroke:'#ffffff',strokeWidth:Number(shapeStroke)}]);
+    setShapes(old=>[...old,{id,type:shapeType,x:50,y:48,size:Number(shapeSize),rotation:Number(shapeRotation),fill:color.hex,alpha:color.a,stroke:shapeStrokeColor,strokeWidth:Number(shapeStroke)}]);
     setActiveShape(id);setVideo('');
   }
+  function updateActiveShape(changes){setShapes(old=>old.map(shape=>shape.id===activeShape?{...shape,...changes}:shape));setVideo('');}
   function moveShape(id,event){
     if(!editorRef.current)return;
     const rect=editorRef.current.getBoundingClientRect();
@@ -730,9 +732,18 @@ export default function App() {
           <select value={shapeType} onChange={e=>setShapeType(e.target.value)} style={{padding:9,background:'#111014',color:'#fff',borderRadius:8}}>{Object.keys(SHAPE_PATHS).map(k=><option key={k} value={k}>{({corazon:'❤️ Corazón',estrella:'⭐ Estrella',circulo:'🔵 Círculo',cuadrado:'◼️ Cuadrado',triangulo:'🔺 Triángulo',nube:'☁️ Nube',gota:'💧 Gota',rayo:'⚡ Rayo',luna:'🌙 Luna',flor:'🌸 Flor',hoja:'🍃 Hoja',diamante:'💎 Diamante',flecha:'➡️ Flecha',burbuja:'💬 Burbuja',brillo:'✨ Brillo',marco:'🖼️ Marco',globo:'🎈 Globo'})[k]}</option>)}</select>
           <label style={{fontSize:11}}>Tamaño {shapeSize}<input type="range" min="20" max="300" value={shapeSize} onChange={e=>setShapeSize(Number(e.target.value))}/></label>
           <label style={{fontSize:11}}>Rotación {shapeRotation}°<input type="range" min="0" max="360" value={shapeRotation} onChange={e=>setShapeRotation(Number(e.target.value))}/></label>
-          <label style={{fontSize:11}}>Borde {shapeStroke}<input type="range" min="0" max="16" value={shapeStroke} onChange={e=>setShapeStroke(Number(e.target.value))}/></label>
+          <label style={{fontSize:11}}>Grosor del borde {shapeStroke}<input type="range" min="0" max="16" value={shapeStroke} onChange={e=>setShapeStroke(Number(e.target.value))}/></label><label style={{fontSize:11}}>Color del borde<input type="color" value={shapeStrokeColor} onChange={e=>setShapeStrokeColor(e.target.value)}/></label>
         </div>
         <button type="button" onClick={addShape} style={{...button,marginTop:10}}>➕ Agregar forma a la escena</button>
+        {activeShape && shapes.some(x=>x.id===activeShape) && <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:9,marginTop:12,padding:10,background:'#211f2c',borderRadius:10}}>
+          <label style={{fontSize:11}}>Relleno <input type="color" value={shapes.find(x=>x.id===activeShape).fill} onChange={e=>updateActiveShape({fill:e.target.value})}/></label>
+          <label style={{fontSize:11}}>Borde <input type="color" value={shapes.find(x=>x.id===activeShape).stroke} onChange={e=>updateActiveShape({stroke:e.target.value})}/></label>
+          <label style={{fontSize:11}}>Tamaño <input type="range" min="20" max="300" value={shapes.find(x=>x.id===activeShape).size} onChange={e=>updateActiveShape({size:Number(e.target.value)})}/></label>
+          <label style={{fontSize:11}}>Rotación <input type="range" min="0" max="360" value={shapes.find(x=>x.id===activeShape).rotation} onChange={e=>updateActiveShape({rotation:Number(e.target.value)})}/></label>
+          <label style={{fontSize:11}}>Opacidad <input type="range" min="0" max="1" step=".01" value={shapes.find(x=>x.id===activeShape).alpha} onChange={e=>updateActiveShape({alpha:Number(e.target.value)})}/></label>
+          <label style={{fontSize:11}}>Grosor <input type="range" min="0" max="16" value={shapes.find(x=>x.id===activeShape).strokeWidth} onChange={e=>updateActiveShape({strokeWidth:Number(e.target.value)})}/></label>
+        </div>}
+
         {shapes.length>0 && <div style={{display:'flex',gap:6,flexWrap:'wrap',marginTop:9}}>{shapes.map((shape,i)=><button key={shape.id} onClick={()=>setActiveShape(shape.id)} style={{...button,background:activeShape===shape.id?'#ffd45c':'#393247',color:activeShape===shape.id?'#111':'#fff',padding:'6px 9px',fontSize:11}}>Forma {i+1}</button>)}<button onClick={()=>{setShapes(old=>old.filter(x=>x.id!==activeShape));setActiveShape(null)}} style={{...button,background:'#6b293b',color:'#fff',padding:'6px 9px'}}>Eliminar seleccionada</button></div>}
       </div>
       <div style={{marginTop:14}}>
