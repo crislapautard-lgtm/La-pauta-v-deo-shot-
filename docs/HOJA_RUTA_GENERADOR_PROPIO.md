@@ -1,42 +1,30 @@
 # Hoja de ruta del generador propio de La Pauta VideoShot
 
-Este documento define la arquitectura para completar la producción sin trasladar modelos pesados al teléfono y sin depender de servicios comerciales externos.
+La Pauta VideoShot será una aplicación de fruti-novela con personajes cartoon 2D articulados. El render debe ejecutarse con Canvas 2D y mantenerse ligero para Android de gama baja.
 
 ## Reglas de arquitectura
+- Mantener el motor de personajes en 2D; no incorporar renderizadores, modelos ni dependencias 3D.
+- Evitar modelos grandes y cargas de inteligencia artificial que excedan la memoria de teléfonos modestos.
+- El navegador debe poder dibujar y animar las escenas sin GPU dedicada.
+- No afirmar que una función neuronal está lista si no existe una ruta de inferencia funcional y una prueba de extremo a extremo.
+- Preferir soluciones gratuitas y autoalojables; un servidor propio también requiere hardware y mantenimiento.
 
-- El navegador móvil es solo cliente: carga guion y fotos, muestra el plan, reproduce el resultado y descarga el vídeo.
-- La generación de imágenes, la síntesis de voz y el render de escenas complejas deben ejecutarse en un servidor controlado por el proyecto.
-- No se deben descargar modelos grandes en Android de gama baja ni activar TripoSR/WebGPU en el flujo normal de generación.
-- No se afirmará que una función neuronal está lista hasta que exista un modelo desplegado, una ruta de inferencia funcional y una prueba de extremo a extremo.
-- Preferir modelos de código abierto autoalojados y licencias compatibles. "Código abierto" no significa que la inferencia sea gratis: el servidor y su cómputo tienen coste.
+## Pipeline objetivo
+1. **Director de guion:** analizar tomas, personajes, continuidad, emociones, acciones y encuadres.
+2. **Diseñador cartoon 2D:** usar la imagen PNG como referencia para crear una ficha visual coherente por personaje y mejorar la variedad de rasgos.
+3. **Rig 2D:** animar cabeza, torso, brazos, manos, piernas, ojos y boca con poses reutilizables.
+4. **Actuación:** caminar, correr, abrazar, llorar, señalar, reaccionar y cambiar de expresión según cada toma.
+5. **Voces:** mantener una voz independiente por personaje, sin narrador ni voz en off.
+6. **Edición:** fondos por toma, transiciones, diálogos, subtítulos karaoke y mezcla de audio.
+7. **Entrega móvil:** progreso claro, reintentos, límites de tamaño y exportación compatible con Android.
 
-## Pipeline de producción objetivo
-
-1. **Director de guion** — analizar tomas, personajes, continuidad, emociones, acciones y encuadres. La primera versión local por reglas ya está integrada; debe evolucionar con pruebas de historias completas.
-2. **Diseñador visual** — generar una caricatura 2D consistente por personaje a partir de una foto de referencia y conservar una ficha visual por personaje.
-3. **Animador** — rig 2D con poses, caminata, gestos, reacciones, expresiones y visemas sincronizados con el audio.
-4. **Director de voz** — voz separada por personaje, idioma/acento y parámetros estables; sin narrador ni voz en off.
-5. **Editor** — montar escenas, fondos, transiciones, diálogos, subtítulos karaoke y mezcla de audio; exportar MP4 cuando el codificador del servidor esté disponible.
-6. **Entrega móvil** — API de trabajos asíncronos, progreso, reintentos, límites de tamaño y vídeo comprimido para Android de entrada.
-
-## Contrato mínimo del servidor (pendiente de implementar)
-
-- `POST /api/jobs`: recibe guion estructurado y referencias de personajes; responde con `jobId`.
-- `GET /api/jobs/:jobId`: estado, fase, progreso y errores.
-- `GET /api/jobs/:jobId/result`: metadatos y URL temporal del vídeo terminado.
-- El servidor valida formato, duración, cantidad de tomas, tamaño de archivos y nombres de personajes.
-- Los trabajos se procesan fuera del hilo principal del navegador; el teléfono nunca ejecuta el modelo generativo.
-- El servidor debe permitir seleccionar voz por personaje y entregar pistas de audio alineadas por frase o fonema para el animador.
-
-## Dependencias técnicas que faltan
-
-- Elegir un modelo de generación de imágenes 2D que pueda ejecutarse en el hardware real disponible.
-- Disponer de un servidor con CPU/GPU suficiente o una máquina propia; GitHub Pages no ejecuta inferencia neuronal.
-- Desplegar TTS autoalojado y confirmar licencia, voces españolas y calidad.
-- Implementar alineación temporal audio-fonema; el visema actual estimado a partir del texto no es sincronización fonética real.
-- Implementar render de servidor y exportación MP4 con audio integrado.
-- Probar carga, memoria, tiempos y reproducción en Android de gama baja.
+## Pendientes técnicos
+- Mejorar la extracción de rasgos visuales para que cada caricatura se diferencie más y recuerde mejor su PNG de referencia.
+- Añadir poses completas y transiciones para sentarse, arrodillarse, caer y levantarse.
+- Mejorar la sincronización de labios mediante marcas temporales reales del audio.
+- Validar el vídeo final con guiones de 2 a 6 tomas y personajes reales.
+- Revisar duración, pista de audio, subtítulos y formato final en Chrome Android.
+- Evaluar una voz local gratuita solo si cabe en los recursos disponibles; Puter.js actualmente requiere conexión.
 
 ## Estado honesto
-
-La Directora local, el rig 2D, las voces actuales mediante Puter.js y la grabación de navegador existen en el proyecto con distintos niveles de validación. El generador neuronal propio, TTS autoalojado, alineación fonética real y render de servidor no están desplegados. No se simularán con botones o mensajes de éxito.
+El director local, el rig 2D, las voces mediante Puter.js y la grabación en navegador existen con distintos niveles de validación. El parecido facial exacto, la sincronización fonética perfecta y una voz autónoma dentro de la página todavía no están resueltos.
