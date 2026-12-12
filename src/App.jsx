@@ -163,6 +163,7 @@ export default function App() {
   const [format, setFormat] = useState('9:16');
   const [selectedTakes, setSelectedTakes] = useState(2);
   const [characters, setCharacters] = useState([{ name: 'CARLOS', file: null }, { name: 'ROCÍO', file: null }]);
+  const [takeBackgroundFiles, setTakeBackgroundFiles] = useState(() => Array.from({ length: 2 }, () => null));
   const [voiceAssignments, setVoiceAssignments] = useState({});
   const [script, setScript] = useState('TOMA 1\nCARLOS: Rocío, tenemos que hablar. Últimamente siento que ya no eres la misma conmigo.\nROCÍO: Carlos, no empieces otra vez. Sabes que te quiero.\n\nTOMA 2\nCARLOS: Entonces dime quién es ese hombre que te escribe todas las noches.\nROCÍO: Está bien, Carlos. Hay alguien más en mi vida.\nCARLOS: ¿Después de todo lo que hice por ti? ¡No puedo creerlo!\nROCÍO: ¡Carlos, espera!');
   const [busy, setBusy] = useState(false);
@@ -254,7 +255,9 @@ export default function App() {
     const missingName = speakers.find((name) => !names.includes(name));
     if (missingName) { setError(`Agrega el personaje ${missingName} en la lista.`); return; }
     const missingPhoto = speakers.find((name) => !characters.find((person) => normalize(person.name.trim()) === name)?.file);
-    if (missingPhoto) { setError(`Falta la fotografía de ${missingPhoto}. Cada personaje necesita una foto para preparar su personaje 2D.`); return; }
+    if (missingPhoto) { setError(`Falta la fotografía de ${missingPhoto}. Sube las fotos de todos los personajes que hablan.`); return; }
+    const missingBackground = takeBackgroundFiles.findIndex((file, index) => index < shotCount && !file);
+    if (missingBackground !== -1) { setError(`Falta subir el escenario de la Toma ${missingBackground + 1}`); return; }
     if (!window.MediaRecorder || !canvasRef.current?.captureStream) { setError('Este navegador no permite grabar video. Prueba Chrome, Edge o Safari actualizado.'); return; }
 
     setBusy(true);
@@ -305,12 +308,14 @@ export default function App() {
       const stage = offscreen.getContext('2d');
       // Los fondos no cambian dentro de una toma. Se dibujan una sola vez
       // para que el render de cada fotograma se concentre en los personajes.
-      const backdropCanvases = Array.from({ length: shotCount }, (_, shotIndex) => {
+      const backdropCanvases = await Promise.all(Array.from({ length: shotCount }, async (_, shotIndex) => {
         const backdrop = document.createElement('canvas');
         backdrop.width = width; backdrop.height = height;
-        drawFrutiBackdrop(backdrop.getContext('2d'), width, height, shotIndex, null, itemsByShot[shotIndex]?.items.map((item) => item.text).join(' ') || '');
+        const backdropContext = backdrop.getContext('2d');
+        const uploadedBackground = await imageFromFile(takeBackgroundFiles[shotIndex]);
+        backdropContext.drawImage(uploadedBackground, 0, 0, width, height);
         return backdrop;
-      });
+      }));
       const drawShot = (index, time) => {
         const plan = itemsByShot[index];
         const local = Math.max(0, time - plan.start);
@@ -558,10 +563,10 @@ export default function App() {
     <p style={{ color: '#b9b6c4' }}>Sube las fotos, escribe los diálogos y crea una historia animada 2D con voz, movimientos y subtítulos karaoke.</p>
     <section style={panel}><b>Formato y tomas</b><p style={{ color: '#ffcf82', fontSize: 12, lineHeight: 1.5 }}>Perfil del dispositivo: {runtimeProfile.label}. {runtimeProfile.description} Resolución de salida: {dimensions[0]} × {dimensions[1]} · {runtimeProfile.frameRate} FPS.</p><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>{Object.keys(FORMATS).map((key) => <button key={key} style={{ ...button, background: format === key ? '#ffd45c' : '#33313d', color: format === key ? '#111' : '#fff' }} onClick={() => { setFormat(key); setVideo(''); }}>{key} {key === '9:16' ? 'vertical' : 'horizontal'}</button>)}<label style={{ color: '#fff', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>Número de tomas <select value={selectedTakes} disabled={busy} onChange={(event) => { const count = Number(event.target.value); setSelectedTakes(count); setScript((old) => resizeScriptTakes(old, count)); setVideo(''); setError(''); }} style={{ padding: '8px 10px', borderRadius: 8, color: '#fff', background: '#211f2c', border: '1px solid #71677f' }}>{[2,3,4,5,6].map((count) => <option key={count} value={count}>{count} tomas</option>)}</select></label><span style={{ color: '#d2d0da', fontSize: 13 }}>Tomas del guion: {shotCount}/{selectedTakes}</span></div></section>
     <section style={panel}><b>Personajes</b><p style={{ color: '#ffcf82', fontSize: 13 }}>La foto sirve como referencia de color para crear una caricatura 2D articulada. Cada personaje tiene una voz seleccionable e independiente; la boca y los gestos se animan durante su turno.</p><p style={{ color: '#b9b6c4' }}>Sube una foto por personaje. Se utiliza como referencia visual de colores para dibujar una caricatura nueva con cabeza, cara, brazos, torso y piernas animables; no se mueve la fotografía original. Usa una imagen clara y bien iluminada.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 }}>{characters.map((person, index) => <div key={index} style={{ padding: 12, background: '#211f2c', borderRadius: 14 }}><input value={person.name} disabled={busy} onChange={(event) => updateCharacter(index, { name: event.target.value })} placeholder="Nombre" style={{ width: '100%', boxSizing: 'border-box', padding: 9, background: '#111014', color: '#fff', border: '1px solid #494555', borderRadius: 8 }} /><label style={{ display: 'block', marginTop: 8, color: '#d8d1e6', fontSize: 12 }}>Voz asignada<select value={voiceAssignments[normalize(person.name.trim())] || assignedVoice(normalize(person.name.trim()), characters, voiceAssignments).id} disabled={busy || !person.name.trim()} onChange={(event) => setVoiceAssignments((old) => ({ ...old, [normalize(person.name.trim())]: event.target.value }))} style={{ display: 'block', width: '100%', marginTop: 5, padding: 9, color: '#fff', background: '#111014', border: '1px solid #71677f', borderRadius: 8 }}>{VOICE_PRESETS.map((voice) => <option key={voice.id} value={voice.id}>{voice.label}</option>)}</select></label><button type="button" disabled={busy} onClick={() => setCharacters((old) => old.filter((_, i) => i !== index))} style={{ display: 'block', marginTop: 7, padding: '6px 9px', borderRadius: 7, border: '1px solid #69404a', background: '#2b1d25', color: '#ffb0bd', fontSize: 11 }}>Quitar personaje</button><label style={{ display: 'block', marginTop: 10, padding: 10, background: '#393247', borderRadius: 8, cursor: 'pointer' }}>📷 Elegir fotografía<input type="file" accept="image/*" disabled={busy} onChange={(event) => updateCharacter(index, { file: event.target.files?.[0] || null })} style={{ display: 'block', width: '100%', marginTop: 8 }} /></label>{person.file && <div style={{ color: '#83d67a', fontSize: 12, marginTop: 6 }}>Foto: {person.file.name}</div>}</div>)}</div><button style={{ ...button, marginTop: 12 }} disabled={busy} onClick={() => setCharacters((old) => [...old, { name: '', file: null }])}>+ Agregar personaje</button></section>
-    <section style={{ ...panel, borderColor: 'rgba(255,207,130,.42)' }}><b>Caricaturas 2D articuladas desde fotos de referencia</b><p style={{ color: '#ffcf82', lineHeight: 1.55 }}>La aplicación dibuja un personaje caricaturizado nuevo usando los colores de la foto. La cabeza, los ojos, la boca, el torso, los brazos y las piernas se dibujan por separado para permitir gestos, parpadeos, respiración y caminatas. Cada personaje habla con la voz asignada; los demás reaccionan. El escenario cambia entre tomas.</p><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Importante: no es una copia facial exacta ni una animación de la foto original. Es una caricatura 2D estilizada; la foto aporta referencia cromática. El motor se ejecuta localmente en Canvas 2D para reducir el consumo y no requiere GPU.</p></section>
+    <section style={{ ...panel, borderColor: 'rgba(255,207,130,.42)' }}><b>Personajes basados en tus fotografías</b><p style={{ color: '#ffcf82', lineHeight: 1.55 }}>El vídeo mostrará las imágenes originales que subas, sin sustituirlas por muñecos genéricos. El movimiento se aplica a la imagen completa (balanceo, desplazamiento y acercamiento); esta versión no separa automáticamente brazos y piernas ni cambia la cara.</p></section>
     <section style={panel}>
       <b>Editor de tomas · {selectedTakes} de 6</b>
-      <p style={{ color: '#b9b6c4' }}>Cada toma tiene su propio espacio. Escribe los diálogos con el formato PERSONAJE: diálogo. Solo aparecerán en cada escena los personajes que hablen en ella. No uses narrador.</p>
+      <p style={{ color: '#b9b6c4' }}>Cada toma tiene su propio diálogo y su propio fondo obligatorio. Sube el escenario de cada toma; si falta uno, el vídeo no se generará. Los personajes usan las fotografías originales cargadas en la sección Personajes.</p>
       <div style={{ display: 'grid', gap: 12 }}>
         {Array.from({ length: selectedTakes }, (_, index) => {
           const lines = (parsed.shots[index] || []).map((line) => `${line.voice}: ${line.text}${line.action ? ` [ACCIÓN: ${line.action}]` : ''}`).join('\n');
@@ -581,6 +586,10 @@ export default function App() {
                 return [...old, ...found.filter((name) => !known.has(name)).map((name) => ({ name, file: null }))];
               });
             }} rows={4} style={{ width: '100%', boxSizing: 'border-box', padding: 12, color: '#fff', background: '#111014', border: '1px solid #33313d', borderRadius: 10, font: '14px system-ui' }} />
+            <label style={{ display: 'block', marginTop: 10, padding: 10, borderRadius: 9, background: '#30283a', color: '#ffdf75' }}>🖼️ SUBIR ESCENARIO / FONDO DE TOMA {index + 1}
+              <input aria-label={`Escenario de toma ${index + 1}`} type="file" accept="image/*" disabled={busy} onChange={(event) => setTakeBackgroundFiles((old) => { const next = [...old]; next[index] = event.target.files?.[0] || null; return next; })} style={{ display: 'block', width: '100%', marginTop: 8, color: '#fff' }} />
+              <span style={{ display: 'block', marginTop: 5, color: takeBackgroundFiles[index] ? '#83d67a' : '#ffb0bd', fontSize: 12 }}>{takeBackgroundFiles[index] ? `Fondo cargado: ${takeBackgroundFiles[index].name}` : `Falta subir el escenario de la Toma ${index + 1}`}</span>
+            </label>
           </div>;
         })}
       </div>
