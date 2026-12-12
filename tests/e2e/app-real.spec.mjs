@@ -109,6 +109,10 @@ async function uploadTwoPhotos(page, invalidFirst = false) {
     buffer: invalidFirst ? Buffer.from('esto no es una imagen') : await pngPhoto(page,'#f07822','RUBEN')
   });
   await inputs.nth(1).setInputFiles({ name:'luisa.png', mimeType:'image/png', buffer:await pngPhoto(page,'#ed5b9b','LUISA') });
+  if (!invalidFirst) {
+    await expect(page.getByText(/Personaje cargado: ruben\.png/i)).toBeVisible();
+    await expect(page.getByText(/Personaje cargado: luisa\.png/i)).toBeVisible();
+  }
 }
 
 async function imageStats(page, framePath, shotIndex) {
@@ -333,9 +337,10 @@ test('Diagnóstico: resolución móvil reducida y un solo personaje',async({page
   const nameInput=page.locator('input:not([type="file"])').first();
   await nameInput.fill('RUBEN');
   await page.getByRole('button',{name:'Quitar personaje'}).nth(1).click();
-  await page.locator('input[type="file"]').first().setInputFiles({
+  await page.getByLabel('Imagen PNG del personaje RUBEN').setInputFiles({
     name:'ruben-mobile.png',mimeType:'image/png',buffer:await pngPhoto(page,'#f07822','RUBEN')
   });
+  await expect(page.getByText(/Personaje cargado: ruben-mobile\.png/i)).toBeVisible();
   await uploadTwoBackgrounds(page);
   await page.getByLabel('Diálogos de toma 1').fill('RUBEN: Hola, esta es la prueba de un personaje.');
   await page.getByLabel('Diálogos de toma 2').fill('RUBEN: Ahora comprobamos el segundo escenario.');
