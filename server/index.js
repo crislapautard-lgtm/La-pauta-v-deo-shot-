@@ -8,8 +8,9 @@ import { createAgnesVideoPipeline } from './providers/agnes-video.js';
 import { createCogVideoX3Pipeline } from './providers/cogvideox3.js';
 import { createBalancedVideoPipeline } from './providers/multi-provider.js';
 
-const MAX_BODY_BYTES = 40 * 1024 * 1024;
+const MAX_BODY_BYTES = 80 * 1024 * 1024;
 const MAX_IMAGE_CHARS = 6 * 1024 * 1024;
+const MAX_AUDIO_CHARS = 5 * 1024 * 1024;
 const jobs = new Map();
 
 function send(res, status, data) {
@@ -31,7 +32,7 @@ async function readJson(req) {
   for await (const chunk of req) {
     size += chunk.length;
     if (size > MAX_BODY_BYTES) {
-      const error = new Error('La solicitud supera el límite de 40 MB.');
+      const error = new Error('La solicitud supera el límite de 80 MB.');
       error.status = 413;
       throw error;
     }
@@ -76,6 +77,22 @@ export function validateJobPayload(payload) {
     const take = payload.takes[i];
     if (take?.number !== i + 1 || !Array.isArray(take.dialogues) || take.dialogues.length === 0) {
       return `La toma ${i + 1} debe tener su número correcto y al menos un diálogo.`;
+    }
+    if (take.voiceTrack) {
+      const track = take.voiceTrack;
+      if (track.mimeType !== 'audio/wav' || typeof track.dataUrl !== 'string'
+        || !track.dataUrl.startsWith('data:audio/wav;base64,')
+        || track.dataUrl.length > MAX_AUDIO_CHARS
+        || !Array.isArray(track.cues) || track.cues.length > 100) {
+        return `La pista de voz de la toma ${i + 1} no es un WAV válido o supera el límite de tamaño.`;
+      }
+      for (const cue of track.cues) {
+        if (typeof cue?.text !== 'string' || !cue.text.trim()
+          || !Number.isFinite(cue.startSeconds) || !Number.isFinite(cue.endSeconds)
+          || cue.startSeconds < 0 || cue.endSeconds <= cue.startSeconds) {
+          return `Hay un subtítulo inválido en la toma ${i + 1}.`;
+        }
+      }
     }
     for (const line of take.dialogues) {
       if (!ids.has(line?.characterId) || typeof line?.text !== 'string' || !line.text.trim() || line.text.length > 2000) {
