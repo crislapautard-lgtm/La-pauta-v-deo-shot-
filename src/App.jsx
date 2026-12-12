@@ -8,6 +8,7 @@ import { drawFrutiBackdrop } from './fruti-backdrop.js';
 import { buildDirectorPlan, directorStatus } from './director-ai.js';
 import { buildProductionPayload, checkProductionServer, submitProductionJob, waitForProductionResult } from './production-api.js';
 import { createWebCodecsMp4Capture } from './mp4-export.js';
+import { synthesizePiperVoice } from './piper-voice.js';
 
 const FORMATS = { '9:16': [720, 1280], '16:9': [1280, 720] };
 const VOICE_PRESETS = [
@@ -18,6 +19,7 @@ const VOICE_PRESETS = [
   { id: 'Penelope', voice: 'Penelope', engine: 'standard', language: 'es-US', label: 'Penélope · Español latino' },
   { id: 'Miguel', voice: 'Miguel', engine: 'standard', language: 'es-US', label: 'Miguel · Español latino' },
   { id: 'Enrique', voice: 'Enrique', engine: 'standard', language: 'es-ES', label: 'Enrique · Español España' },
+  { id: 'PiperLatino', engine: 'piper', piperVoiceId: 'es_MX-ald-x_low', language: 'es-419', label: 'Piper · Latino local (21 MB)' },
 ];
 const DEFAULT_VOICES = ['Pedro', 'Lupe', 'Sergio', 'Penelope', 'Andres', 'Miguel'];
 function assignedVoice(name, characters, assignments) {
@@ -159,7 +161,14 @@ async function getPuter() {
   return puterPromise;
 }
 
-async function getVoice(puter, context, voice, text) {
+async function getVoice(puter, context, voice, text, onProgress) {
+  if (voice.engine === 'piper') {
+    try {
+      return await synthesizePiperVoice(context, text, voice.piperVoiceId, onProgress);
+    } catch (error) {
+      throw new Error(`No se pudo generar la voz local ${voice.label || 'Piper'}: ${error?.message || 'fallo del motor local'}.`);
+    }
+  }
   let audio;
   try {
     audio = await puter.ai.txt2speech(text, voice);
@@ -391,8 +400,9 @@ export default function App() {
     try {
       audioContext = new (window.AudioContext || window.webkitAudioContext)();
       await audioContext.resume();
-      setStatus('Generando voces…');
-      const puter = await getPuter();
+      setStatus('Preparando voces…');
+      const needsPuter = parsed.shots.some((shot) => shot.some((line) => assignedVoice(line.voice, characters, voiceAssignments).engine !== 'piper'));
+      const puter = needsPuter ? await getPuter() : null;
       setStatus('Preparando el escenario 2D…');
       riggedStage = createPuppetStage({ width: dimensions[0], height: dimensions[1] });
       for (const person of characters) {
@@ -406,9 +416,14 @@ export default function App() {
         const items = [];
         for (const [dialogueIndex, line] of parsed.shots[index].entries()) {
           for (const text of splitText(line.text)) {
-            setStatus(`Generando voz de ${line.voice} (${assignedVoice(line.voice, characters, voiceAssignments).label})…`);
             const voiceConfig = assignedVoice(line.voice, characters, voiceAssignments);
-            const buffer = await getVoice(puter, audioContext, voiceConfig, text);
+            setStatus(`Generando voz de ${line.voice} (${voiceConfig.label})…`);
+            const onVoiceProgress = (progress) => {
+              if (voiceConfig.engine !== 'piper') return;
+              const percent = progress?.total ? Math.round((progress.loaded / progress.total) * 100) : null;
+              setStatus(percent === null ? 'Preparando la voz local Piper…' : `Descargando la voz local Piper… ${percent}%`);
+            };
+            const buffer = await getVoice(puter, audioContext, voiceConfig, text, onVoiceProgress);
             const rate = 1;
             const item = { ...line, text, directorLineIndex: dialogueIndex, buffer, rate, env: makeEnvelope(buffer), start: cursor, end: cursor + buffer.duration / rate };
             items.push(item);
@@ -820,7 +835,7 @@ export default function App() {
       </div>
     </section>
 
-    <section style={panel}><b>Personajes</b><p style={{ color: '#ffcf82', fontSize: 13 }}>Los nombres iniciales se eligen al azar, pero puedes escribir el nombre que prefieras o tocar «Nombre aleatorio». Usa esos mismos nombres delante de cada diálogo en las tomas. Cada personaje tiene una voz seleccionable e independiente.</p><p style={{ color: '#b9b6c4' }}>Sube cada personaje en PNG y elige su fruta. Si la imagen tiene fondo, el recorte superior se integra en la cabeza frutal y el cuerpo vectorial se anima por piezas. Si subes un PNG transparente de cuerpo entero, se conserva la ilustración completa y se anima como una figura, sin separar automáticamente brazos y piernas.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 }}>{characters.map((person, index) => <div key={index} style={{ padding: 12, background: '#211f2c', borderRadius: 14 }}><input aria-label={`Nombre del personaje ${index + 1}`} value={person.name} disabled={busy} onChange={(event) => updateCharacter(index, { name: event.target.value })} placeholder="Escribe el nombre que quieras" style={{ width: '100%', boxSizing: 'border-box', padding: 9, background: '#111014', color: '#fff', border: '1px solid #494555', borderRadius: 8 }} /><button type="button" disabled={busy} onClick={() => updateCharacter(index, { name: randomCharacterName(characters.filter((_, i) => i !== index).map((item) => item.name)) })} style={{ marginTop: 6, padding: '6px 9px', borderRadius: 7, border: '1px solid #71677f', background: '#30283a', color: '#ffdf75', fontSize: 11 }}>🎲 Nombre aleatorio</button><label style={{ display: 'block', marginTop: 8, color: '#d8d1e6', fontSize: 12 }}>Fruta de la cabeza<select aria-label={`Fruta del personaje ${person.name || index + 1}`} value={person.fruitType || 'mango'} disabled={busy} onChange={(event) => updateCharacter(index, { fruitType: event.target.value })} style={{ display: 'block', width: '100%', marginTop: 5, padding: 9, color: '#fff', background: '#111014', border: '1px solid #71677f', borderRadius: 8 }}>{[['mango','Mango'],['strawberry','Fresa'],['orange','Naranja'],['apple','Manzana'],['pineapple','Piña'],['banana','Plátano'],['pear','Pera'],['coconut','Coco']].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label><label style={{ display: 'block', marginTop: 8, color: '#d8d1e6', fontSize: 12 }}>Voz asignada<select value={voiceAssignments[normalize(person.name.trim())] || assignedVoice(normalize(person.name.trim()), characters, voiceAssignments).id} disabled={busy || !person.name.trim()} onChange={(event) => setVoiceAssignments((old) => ({ ...old, [normalize(person.name.trim())]: event.target.value }))} style={{ display: 'block', width: '100%', marginTop: 5, padding: 9, color: '#fff', background: '#111014', border: '1px solid #71677f', borderRadius: 8 }}>{VOICE_PRESETS.map((voice) => <option key={voice.id} value={voice.id}>{voice.label}</option>)}</select></label><button type="button" disabled={busy} onClick={() => setCharacters((old) => old.filter((_, i) => i !== index))} style={{ display: 'block', marginTop: 7, padding: '6px 9px', borderRadius: 7, border: '1px solid #69404a', background: '#2b1d25', color: '#ffb0bd', fontSize: 11 }}>Quitar personaje</button><div style={{ marginTop: 10, padding: 10, background: '#393247', borderRadius: 8 }}>
+    <section style={panel}><b>Personajes</b><p style={{ color: '#ffcf82', fontSize: 13 }}>Los nombres iniciales se eligen al azar, pero puedes escribir el nombre que prefieras o tocar «Nombre aleatorio». Usa esos mismos nombres delante de cada diálogo en las tomas. Cada personaje tiene una voz seleccionable e independiente.</p><p style={{ color: '#b9b6c4' }}>Voz local Piper: modelo ligero de 21 MB en español latino. La primera vez necesita descargarlo; después queda guardado en el navegador y la síntesis se hace en el dispositivo. Puedes elegirlo por personaje; las demás voces siguen usando Puter.</p><p style={{ color: '#b9b6c4' }}>Sube cada personaje en PNG y elige su fruta. Si la imagen tiene fondo, el recorte superior se integra en la cabeza frutal y el cuerpo vectorial se anima por piezas. Si subes un PNG transparente de cuerpo entero, se conserva la ilustración completa y se anima como una figura, sin separar automáticamente brazos y piernas.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 }}>{characters.map((person, index) => <div key={index} style={{ padding: 12, background: '#211f2c', borderRadius: 14 }}><input aria-label={`Nombre del personaje ${index + 1}`} value={person.name} disabled={busy} onChange={(event) => updateCharacter(index, { name: event.target.value })} placeholder="Escribe el nombre que quieras" style={{ width: '100%', boxSizing: 'border-box', padding: 9, background: '#111014', color: '#fff', border: '1px solid #494555', borderRadius: 8 }} /><button type="button" disabled={busy} onClick={() => updateCharacter(index, { name: randomCharacterName(characters.filter((_, i) => i !== index).map((item) => item.name)) })} style={{ marginTop: 6, padding: '6px 9px', borderRadius: 7, border: '1px solid #71677f', background: '#30283a', color: '#ffdf75', fontSize: 11 }}>🎲 Nombre aleatorio</button><label style={{ display: 'block', marginTop: 8, color: '#d8d1e6', fontSize: 12 }}>Fruta de la cabeza<select aria-label={`Fruta del personaje ${person.name || index + 1}`} value={person.fruitType || 'mango'} disabled={busy} onChange={(event) => updateCharacter(index, { fruitType: event.target.value })} style={{ display: 'block', width: '100%', marginTop: 5, padding: 9, color: '#fff', background: '#111014', border: '1px solid #71677f', borderRadius: 8 }}>{[['mango','Mango'],['strawberry','Fresa'],['orange','Naranja'],['apple','Manzana'],['pineapple','Piña'],['banana','Plátano'],['pear','Pera'],['coconut','Coco']].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label><label style={{ display: 'block', marginTop: 8, color: '#d8d1e6', fontSize: 12 }}>Voz asignada<select value={voiceAssignments[normalize(person.name.trim())] || assignedVoice(normalize(person.name.trim()), characters, voiceAssignments).id} disabled={busy || !person.name.trim()} onChange={(event) => setVoiceAssignments((old) => ({ ...old, [normalize(person.name.trim())]: event.target.value }))} style={{ display: 'block', width: '100%', marginTop: 5, padding: 9, color: '#fff', background: '#111014', border: '1px solid #71677f', borderRadius: 8 }}>{VOICE_PRESETS.map((voice) => <option key={voice.id} value={voice.id}>{voice.label}</option>)}</select></label><button type="button" disabled={busy} onClick={() => setCharacters((old) => old.filter((_, i) => i !== index))} style={{ display: 'block', marginTop: 7, padding: '6px 9px', borderRadius: 7, border: '1px solid #69404a', background: '#2b1d25', color: '#ffb0bd', fontSize: 11 }}>Quitar personaje</button><div style={{ marginTop: 10, padding: 10, background: '#393247', borderRadius: 8 }}>
   <label htmlFor={`character-image-${index}`} style={{ display: 'block', color: '#ffdf75', fontWeight: 800, padding: '10px 12px', background: '#51415f', border: '1px solid #8e789e', borderRadius: 8, textAlign: 'center', cursor: 'pointer' }}>🖼️ SELECCIONAR FOTO DE LA GALERÍA</label>
   <input id={`character-image-${index}`} aria-label={`Imagen PNG del personaje ${person.name || index + 1}`} type="file" accept="image/*" disabled={busy} onChange={async (event) => {
     const original = event.target.files?.[0] || null;
