@@ -7,6 +7,7 @@ import { getMobileRuntimeProfile } from './mobile-runtime.js';
 import { drawFrutiBackdrop } from './fruti-backdrop.js';
 import { buildDirectorPlan, directorStatus } from './director-ai.js';
 import { buildProductionPayload, checkProductionServer, submitProductionJob, waitForProductionResult } from './production-api.js';
+import { createWebCodecsMp4Capture } from './mp4-export.js';
 
 const FORMATS = { '9:16': [720, 1280], '16:9': [1280, 720] };
 const VOICE_PRESETS = [
@@ -370,7 +371,7 @@ export default function App() {
     if (missingPhoto) { setError(`Falta la fotografía de ${missingPhoto}. Sube las fotos de todos los personajes que hablan.`); return; }
     const nonPngPhoto = speakers.find((name) => !isPngImage(characters.find((person) => normalize(person.name.trim()) === name)?.file));
     if (nonPngPhoto) { setError(`La imagen de ${nonPngPhoto} debe estar en formato PNG. Exporta la foto como PNG y vuelve a subirla.`); return; }
-    if (!window.MediaRecorder || !canvasRef.current?.captureStream) { setError('Este navegador no permite grabar video. Prueba Chrome, Edge o Safari actualizado.'); return; }
+    if (!canvasRef.current?.captureStream || typeof MediaStream === 'undefined') { setError('Este navegador no permite capturar el escenario. Prueba Chrome, Edge o Safari actualizado.'); return; }
 
     setBusy(true);
     let audioContext;
@@ -379,6 +380,14 @@ export default function App() {
     let renderTimer;
     let originalCanvasStyle = null;
     let recorder;
+    let canvasStream;
+    let destination;
+    let mp4Capture;
+    let mime = '';
+    let ext = '';
+    let chunks = [];
+    let done;
+    let exportMode = '';
     try {
       audioContext = new (window.AudioContext || window.webkitAudioContext)();
       await audioContext.resume();
@@ -648,19 +657,47 @@ export default function App() {
       // pantalla, aunque la pestaña siga activa.
       originalCanvasStyle = canvas.getAttribute('style');
       canvas.style.cssText += ';position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100vw,380px);height:auto;max-width:100vw;max-height:100vh;z-index:9999;background:#000;';
-      const canvasStream = canvas.captureStream(runtimeProfile.frameRate);
-      const destination = audioContext.createMediaStreamDestination();
+      canvasStream = canvas.captureStream(runtimeProfile.frameRate);
+      destination = audioContext.createMediaStreamDestination();
       stream = new MediaStream([...canvasStream.getVideoTracks(), ...destination.stream.getAudioTracks()]);
-      const options = [
-        ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'mp4'], ['video/webm;codecs=vp9,opus', 'webm'], ['video/webm;codecs=vp8,opus', 'webm'], ['video/webm', 'webm'],
-      ].find(([type]) => MediaRecorder.isTypeSupported(type));
-      if (!options) throw new Error('Este navegador no ofrece un formato de video compatible. Prueba Chrome o Safari actualizado.');
-      const [mime, ext] = options; setExtension(ext);
-      const chunks = [];
-      recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: runtimeProfile.videoBitsPerSecond });
-      recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
-      const done = new Promise((resolve, reject) => { recorder.onstop = resolve; recorder.onerror = () => reject(new Error('Falló la grabación.')); });
-      recorder.start(250);
+      const nativeMp4Type = 'video/mp4;codecs=avc1.42E01E,mp4a.40.2';
+      if (window.MediaRecorder && MediaRecorder.isTypeSupported(nativeMp4Type)) {
+        mime = nativeMp4Type;
+        ext = 'mp4';
+        exportMode = 'mediarecorder-mp4';
+      } else {
+        mp4Capture = await createWebCodecsMp4Capture({
+          videoStream: canvasStream,
+          audioStream: destination.stream,
+          width,
+          height,
+          frameRate: runtimeProfile.frameRate,
+          sampleRate: audioContext.sampleRate,
+          videoBitrate: runtimeProfile.videoBitsPerSecond,
+          audioBitrate: 128000,
+        });
+        if (mp4Capture) {
+          mime = 'video/mp4';
+          ext = 'mp4';
+          exportMode = 'webcodecs-mp4';
+        } else {
+          const webmOptions = [
+            ['video/webm;codecs=vp9,opus', 'webm'], ['video/webm;codecs=vp8,opus', 'webm'], ['video/webm', 'webm'],
+          ];
+          const fallback = window.MediaRecorder && webmOptions.find(([type]) => MediaRecorder.isTypeSupported(type));
+          if (!fallback) throw new Error('Este navegador no ofrece H.264/AAC ni una grabación WebM compatible.');
+          [mime, ext] = fallback;
+          exportMode = 'mediarecorder-webm';
+        }
+      }
+      setExtension(ext);
+      if (!mp4Capture) {
+        if (!window.MediaRecorder) throw new Error('Este navegador no dispone de MediaRecorder para la alternativa WebM.');
+        recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: runtimeProfile.videoBitsPerSecond });
+        recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+        done = new Promise((resolve, reject) => { recorder.onstop = resolve; recorder.onerror = () => reject(new Error('Falló la grabación.')); });
+        recorder.start(250);
+      }
       const audioStart = audioContext.currentTime + 0.15;
       // Mantiene viva la pista de audio durante toda la duración visual,
       // incluso cuando hay pausas largas entre diálogos o al final de una toma.
@@ -678,7 +715,7 @@ export default function App() {
         const source = audioContext.createBufferSource(); source.buffer = item.buffer; source.playbackRate.value = item.rate;
         source.connect(destination); source.start(audioStart + shot.start + item.start);
       }));
-      setStatus('Grabando escenas, voces y actuación sincronizadas… Mantén esta pestaña abierta.');
+      setStatus(exportMode === 'webcodecs-mp4' ? 'Codificando MP4 H.264/AAC… Mantén esta pestaña abierta.' : 'Grabando escenas, voces y actuación sincronizadas… Mantén esta pestaña abierta.');
       const recordingStartedAt = performance.now();
       await new Promise((resolve) => {
         const tick = () => {
@@ -695,8 +732,14 @@ export default function App() {
         tick();
         renderTimer = window.setInterval(tick, 1000 / runtimeProfile.frameRate);
       });
-      if (recorder.state === 'recording') recorder.stop();
-      await done;
+      let finalBlob;
+      if (mp4Capture) {
+        finalBlob = await mp4Capture.finish();
+      } else {
+        if (recorder?.state === 'recording') recorder.stop();
+        await done;
+        finalBlob = new Blob(chunks, { type: mime });
+      }
       stream.getTracks().forEach((track) => track.stop());
       await audioContext.close();
       if (originalCanvasStyle === null) canvas.removeAttribute('style'); else canvas.setAttribute('style', originalCanvasStyle);
@@ -707,17 +750,18 @@ export default function App() {
       longTaskObserver?.disconnect();
       window.__PAUTA_CAPTURE_DEBUG__ = {
         ...(window.__PAUTA_CAPTURE_DEBUG__ || {}),
-        renderCalls, finished: true,
+        renderCalls, finished: true, exportMode, extension: ext,
         videoTrackState: canvasStream.getVideoTracks()[0]?.readyState,
         maxRenderMs, maxMainThreadBlockMs, longTaskCount,
         renderSamplesMs: [...renderDurationsMs]
       };
-      setVideo(URL.createObjectURL(new Blob(chunks, { type: mime })));
+      setVideo(URL.createObjectURL(finalBlob));
       setStatus(`Video listo · ${shotCount} tomas · ${Math.round(total)} s · ${ext.toUpperCase()}.`);
     } catch (caught) {
       console.error(caught);
       if (renderTimer) window.clearInterval(renderTimer);
       if (recorder?.state === 'recording') recorder.stop();
+      if (mp4Capture) await mp4Capture.cancel();
       stream?.getTracks().forEach((track) => track.stop());
       if (audioContext && audioContext.state !== 'closed') await audioContext.close();
       setError(caught?.message || 'No se pudo crear el video.'); setStatus('');
