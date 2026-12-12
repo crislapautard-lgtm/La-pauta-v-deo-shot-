@@ -113,7 +113,7 @@ function loadPhoto(file) {
       try { resolve(removeEdgeWhiteBackground(image)); }
       catch { resolve(image); }
     };
-    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo abrir la fotografía.')); };
+    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error(`No se pudo abrir ${file.name || 'la fotografía'}.`)); };
     image.src = url;
   });
 }
@@ -133,9 +133,9 @@ function drawLimb(ctx, x1, y1, x2, y2, width, color, hand = false) {
 }
 
 function drawActor(ctx, actor, state, time, index) {
-  // Todos los personajes subidos se renderizan como caricaturas vectoriales
-  // articuladas; la foto sirve de referencia cromática, no como sprite plano.
   const W = ctx.canvas.width, H = ctx.canvas.height;
+  // La foto PNG sirve como referencia de color para crear un personaje cartoon 2D.
+  // El cuerpo dibujado se anima por piezas: piernas, brazos, torso, cabeza y cara.
   const scale = Math.min(W / 720, H / 1280) * 1.45;
   const pose = getRigMotion(state, time, index);
   const action = pose.action;
@@ -146,7 +146,9 @@ function drawActor(ctx, actor, state, time, index) {
   const towardCenter = /walk|run/.test(action) ? -side * travel * .55 : 0;
   const leaving = /exit|farewell|alejar|salir/.test(action) ? side * travel : 0;
   const centerX = W * (.5 + (Number(state.x) || 0) * .19 + towardCenter + leaving);
-  const floorY = H * .88 + (Number(state.z) || 0) * 14 * scale;
+  const getUpDrop = pose.gettingUp ? 54 * (1 - (pose.getUpProgress || 0)) : 0;
+  const postureDrop = pose.kneeling ? 54 : pose.sitting ? 82 : pose.fallen ? 42 : getUpDrop;
+  const floorY = H * .88 + (Number(state.z) || 0) * 14 * scale + postureDrop * scale;
   const walk = /walk|run|exit|farewell|alejar|acercar|salir|entrar/i.test(action);
   const talking = state.isSpeaking === true || /talk|speak|dialog|hablar/i.test(action) || Number(state.speechLevel) > .015;
   const wave = /wave|greet|point|phone|reassure|embrace|salud|saludar|señal|tel[eé]fono|abraz/i.test(action);
@@ -169,19 +171,24 @@ function drawActor(ctx, actor, state, time, index) {
   const hair = actor.hair;
   ctx.save();
   ctx.translate(centerX, floorY + breathe * .22 + pose.bodyBob * scale);
+  ctx.rotate(pose.bodyLean || 0);
   ctx.scale(1 + (walk ? Math.abs(stride) * .025 : 0), 1);
   // Ground shadow
   ctx.fillStyle = 'rgba(36,28,37,.17)';
   ctx.beginPath(); ctx.ellipse(0, 0, 82 * scale, 15 * scale, 0, 0, Math.PI * 2); ctx.fill();
   // Legs and shoes
   const hipY = -150 * scale;
-  const kneeSpread = 23 * scale;
+  const kneeSpread = (pose.sitting ? 46 : pose.kneeling ? 36 : 23) * scale;
+  const kneeY = (pose.sitting ? -66 : pose.kneeling ? -48 : pose.gettingUp ? -48 - 27 * (pose.getUpProgress || 0) : -75) * scale;
+  const footY = (pose.sitting ? -5 : pose.kneeling ? -8 : -9) * scale;
   const leftKnee = stride * 22 * scale;
   const rightKnee = -stride * 22 * scale;
-  drawLimb(ctx, -24 * scale, hipY, -kneeSpread + leftKnee, -75 * scale, 24 * scale, pants);
-  drawLimb(ctx, -kneeSpread + leftKnee, -75 * scale, -30 * scale + stride * 25 * scale, -9 * scale, 19 * scale, pants);
-  drawLimb(ctx, 24 * scale, hipY, kneeSpread + rightKnee, -75 * scale, 24 * scale, pants);
-  drawLimb(ctx, kneeSpread + rightKnee, -75 * scale, 30 * scale - stride * 25 * scale, -9 * scale, 19 * scale, pants);
+  const leftFoot = pose.sitting ? -64 : -30 + stride * 25;
+  const rightFoot = pose.sitting ? 64 : 30 - stride * 25;
+  drawLimb(ctx, -24 * scale, hipY, -kneeSpread + leftKnee, kneeY, 24 * scale, pants);
+  drawLimb(ctx, -kneeSpread + leftKnee, kneeY, leftFoot * scale, footY, 19 * scale, pants);
+  drawLimb(ctx, 24 * scale, hipY, kneeSpread + rightKnee, kneeY, 24 * scale, pants);
+  drawLimb(ctx, kneeSpread + rightKnee, kneeY, rightFoot * scale, footY, 19 * scale, pants);
   ctx.fillStyle = '#282a35';
   rounded(ctx, -56 * scale + stride * 20 * scale, -17 * scale, 52 * scale, 19 * scale, 9 * scale);
   rounded(ctx, 7 * scale - stride * 20 * scale, -17 * scale, 52 * scale, 19 * scale, 9 * scale);
@@ -191,8 +198,8 @@ function drawActor(ctx, actor, state, time, index) {
   // movimiento visible, sin convertir al personaje en una pose exagerada.
   const armSwing = pose.armSwing * scale;
   const raised = pose.raised * scale;
-  const leftHand = action === 'embrace' ? [-118, -245] : action === 'hand-on-chest' ? [-30, -215] : [-77 - armSwing, -125];
-  const rightHand = action === 'point' ? [132, -205] : action === 'phone' ? [58, -285] : action === 'embrace' ? [118, -245] : [wave ? 96 : 78, -128 - raised];
+  const leftHand = action === 'embrace' ? [-118, -245] : action === 'hand-on-chest' ? [-30, -215] : pose.recoiling ? [-92, -238] : [-77 - armSwing, -125];
+  const rightHand = action === 'point' ? [132, -205] : action === 'phone' ? [58, -285] : action === 'embrace' ? [118, -245] : pose.recoiling ? [92, -238] : [wave ? 96 : 78, -128 - raised];
   drawLimb(ctx, -48 * scale, -265 * scale, -83 * scale - armSwing, -190 * scale, 25 * scale, shirt, true);
   drawLimb(ctx, -83 * scale - armSwing, -190 * scale, leftHand[0] * scale, leftHand[1] * scale, 19 * scale, skin, true);
   drawLimb(ctx, 48 * scale, -265 * scale, 83 * scale + armSwing, -190 * scale - raised, 25 * scale, shirt, true);
@@ -222,8 +229,8 @@ function drawActor(ctx, actor, state, time, index) {
 
   // Head and face
   ctx.save();
-  ctx.translate(headX, headY + (pose.headNod || 0) * scale);
-  const tilt = pose.headTilt;
+  ctx.translate(headX, headY + (pose.headNod || 0) * scale + (pose.fallen ? 18 * scale : 0));
+  const tilt = pose.headTilt + (pose.fallen ? (Number(state.x) < 0 ? -.28 : .28) : 0);
   ctx.rotate(tilt);
   // Estilo caricatura 2D: el retrato subido se usa como referencia de color,
   // nunca se pega como una fotografía circular sobre el cuerpo ilustrado.
@@ -309,7 +316,7 @@ export function createPuppetStage({ width, height }) {
     canvas,
     async addPhotoCharacter(name, file, onProgress) {
       if (disposed) throw new Error('El escenario 2D ya fue cerrado.');
-      if (onProgress) onProgress('Analizando colores de la foto y construyendo caricatura 2D articulada…');
+      if (onProgress) onProgress('Analizando tu PNG y creando el diseño cartoon 2D…');
       const photo = file ? await loadPhoto(file) : null;
       const index = actors.size;
       const actor = {
@@ -320,8 +327,8 @@ export function createPuppetStage({ width, height }) {
         hair: photoTone(photo, '#302532', 'hair')
       };
       actors.set(name, actor);
-      if (onProgress) onProgress('Caricatura 2D articulada lista: cuerpo, brazos, piernas, cabeza y cara animables.');
-      return { name, generated: true, rigged: true, hasAnimations: true, style: '2D vector caricature from photo color reference', animations: ['Idle', 'Walk', 'Talk', 'Wave', 'Point', 'Turn', 'Cry', 'Laugh', 'Phone', 'Embrace'] };
+      if (onProgress) onProgress('Personaje cartoon 2D listo: brazos, piernas, torso, cabeza, ojos y boca animables.');
+      return { name, generated: true, rigged: true, hasAnimations: true, style: '2D articulated cartoon inspired by uploaded PNG colors', animations: ['Idle', 'Walk', 'Talk', 'Wave', 'Point', 'Turn', 'Cry', 'Laugh', 'Phone', 'Embrace'] };
     },
     render(states = {}) {
       if (disposed) return;
