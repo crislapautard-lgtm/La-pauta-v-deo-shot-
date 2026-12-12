@@ -341,7 +341,7 @@ export default function App() {
   function applyPalette(name){const hex=COLOR_PALETTES[name]?.[0];if(hex)updateColor({hex});}
   function addShape(){
     const id='shape-'+Date.now()+'-'+Math.floor(Math.random()*10000);
-    setShapes(old=>[...old,{id,type:shapeType,x:50,y:48,size:Number(shapeSize),rotation:Number(shapeRotation),fill:color.hex,alpha:color.a,stroke:shapeStrokeColor,strokeWidth:Number(shapeStroke)}]);
+    setShapes(old=>[...old,{id,type:shapeType,x:50,y:48,size:Number(shapeSize),rotation:Number(shapeRotation),fill:shapeFill?color.hex:'none',alpha:color.a,stroke:shapeStrokeColor,strokeWidth:Number(shapeStroke)}]);
     setActiveShape(id);setVideo('');
   }
   function updateActiveShape(changes){setShapes(old=>old.map(shape=>shape.id===activeShape?{...shape,...changes}:shape));setVideo('');}
@@ -432,6 +432,14 @@ export default function App() {
         } else {
           const sceneText = parsed.shots[shotIndex].map((line) => [line.text, line.action].filter(Boolean).join(' ')).join(' ');
           drawFrutiBackdrop(backdropContext, width, height, shotIndex, null, sceneText);
+        }
+        if (colorApplied && colorTarget === 'background' && (selectedSceneColor === 'all' || Number(selectedSceneColor) === shotIndex)) {
+          backdropContext.save();
+          backdropContext.globalCompositeOperation = 'source-atop';
+          backdropContext.globalAlpha = color.a;
+          backdropContext.fillStyle = color.hex;
+          backdropContext.fillRect(0, 0, width, height);
+          backdropContext.restore();
         }
         return backdrop;
       }));
@@ -749,6 +757,7 @@ export default function App() {
           <select value={shapeType} onChange={e=>setShapeType(e.target.value)} style={{padding:9,background:'#111014',color:'#fff',borderRadius:8}}>{Object.keys(SHAPE_PATHS).map(k=><option key={k} value={k}>{({corazon:'❤️ Corazón',estrella:'⭐ Estrella',circulo:'🔵 Círculo',cuadrado:'◼️ Cuadrado',triangulo:'🔺 Triángulo',nube:'☁️ Nube',gota:'💧 Gota',rayo:'⚡ Rayo',luna:'🌙 Luna',flor:'🌸 Flor',hoja:'🍃 Hoja',diamante:'💎 Diamante',flecha:'➡️ Flecha',burbuja:'💬 Burbuja',brillo:'✨ Brillo',marco:'🖼️ Marco',globo:'🎈 Globo'})[k]}</option>)}</select>
           <label style={{fontSize:11}}>Tamaño {shapeSize}<input type="range" min="20" max="300" value={shapeSize} onChange={e=>setShapeSize(Number(e.target.value))}/></label>
           <label style={{fontSize:11}}>Rotación {shapeRotation}°<input type="range" min="0" max="360" value={shapeRotation} onChange={e=>setShapeRotation(Number(e.target.value))}/></label>
+          <label style={{fontSize:11,display:'flex',alignItems:'center',gap:7}}><input type="checkbox" checked={shapeFill} onChange={e=>setShapeFill(e.target.checked)}/> Rellenar forma nueva</label>
           <label style={{fontSize:11}}>Grosor del borde {shapeStroke}<input type="range" min="0" max="16" value={shapeStroke} onChange={e=>setShapeStroke(Number(e.target.value))}/></label><label style={{fontSize:11}}>Color del borde<input type="color" value={shapeStrokeColor} onChange={e=>setShapeStrokeColor(e.target.value)}/></label>
         </div>
         <button type="button" onClick={addShape} style={{...button,marginTop:10}}>➕ Agregar forma a la escena</button>
