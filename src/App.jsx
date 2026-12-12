@@ -164,7 +164,6 @@ function isPngImage(file) {
 
 async function convertCharacterToPng(file) {
   if (!file || !file.type.startsWith('image/')) throw new Error('Selecciona una imagen válida.');
-  if (isPngImage(file)) return file;
   const image = await imageFromFile(file);
   const canvas = document.createElement('canvas');
   canvas.width = image.naturalWidth || image.width;
