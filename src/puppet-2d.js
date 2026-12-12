@@ -230,19 +230,27 @@ function drawIllustratedCharacter(ctx, actor, state, time, index, pose) {
   const dw = image.width * ratio, dh = image.height * ratio;
   const phase = Number(pose.phase) || time * 5;
   const stride = pose.walking ? Math.sin(phase) : 0;
-  const jump = /jump|salto|saltar/.test(action) ? Math.abs(Math.sin(phase * 1.7)) * H * .045 : 0;
+  const actionTime = Math.max(0, Number(state.actionTime) || 0);
+  const jump = pose.jumping ? (Number(pose.jump) || 0) * H * .12 : 0;
+  const falling = action === 'fall';
+  const kneeling = action === 'kneel' || action === 'sit';
+  const gettingUp = action === 'getup' ? Math.min(1, actionTime / 1.25) : 0;
+  const crouch = kneeling ? .72 : action === 'getup' ? .72 + gettingUp * .28 : 1;
   const bob = (Number(pose.bodyBob) || 0) * Math.min(W, H) * .001 + Math.abs(stride) * (moving ? H * .012 : H * .002);
-  const lean = (Number(pose.bodyLean) || 0) + (moving ? stride * .055 : Math.sin(phase * .7 + index) * .012);
-  const floorY = H * .9 + (Number(state.z) || 0) * H * .012;
+  const lean = falling
+    ? (side < 0 ? -1 : 1) * Math.min(1.15, .3 + actionTime * 1.1)
+    : action === 'recoil' ? (side < 0 ? -.18 : .18)
+      : (Number(pose.bodyLean) || 0) + (moving ? stride * .055 : Math.sin(phase * .7 + index) * .012);
+  const floorY = H * .9 + (Number(state.z) || 0) * H * .012 + (falling ? H * .08 : kneeling ? H * .035 : 0);
   ctx.save();
   ctx.fillStyle = 'rgba(20,24,32,.22)';
   ctx.beginPath();
   ctx.ellipse(centerX, floorY + 2, dw * .24, Math.max(4, H * .012), 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.translate(centerX, floorY - jump - bob - dh * .5);
+  ctx.translate(centerX, floorY - jump - bob - dh * .5 * crouch);
   ctx.rotate(lean);
   const squash = moving ? Math.sin(phase * 2) * .018 : Math.sin(phase * .8 + index) * .006;
-  ctx.scale(1 + squash, 1 - squash);
+  ctx.scale(1 + squash, (1 - squash) * crouch);
   ctx.drawImage(image, -dw * .5, -dh * .5, dw, dh);
   ctx.restore();
 }
