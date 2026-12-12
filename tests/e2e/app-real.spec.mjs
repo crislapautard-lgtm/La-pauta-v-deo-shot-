@@ -215,7 +215,7 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
   await page.getByLabel('Diálogos de toma 1').fill('RUBEN: ¡Luisa! [ACCIÓN: sorpresa]\nLUISA: Vine a buscarte porque tenemos que hablar de lo que pasó ayer. [ACCIÓN: hablar]');
   await page.getByLabel('Diálogos de toma 2').fill('LUISA: ¡Rubén! [ACCIÓN: señalar]\nRUBEN: Te estuve buscando por todo el huerto y tenemos que hablar ahora mismo. [ACCIÓN: caminar]');
   const dialogues=['¡Luisa!','Vine a buscarte porque tenemos que hablar de lo que pasó ayer.','¡Rubén!','Te estuve buscando por todo el huerto y tenemos que hablar ahora mismo.'];
-  const shotDurations=[0,1].map(i=>Math.max(2.5,.25+dialogues.slice(i*2,i*2+2).reduce((sum,t)=>sum+Math.max(.25,t.length*.06)+.32,0)+.25));
+  const shotDurations=[0,1].map(i=>Math.max(30,.25+dialogues.slice(i*2,i*2+2).reduce((sum,t)=>sum+Math.max(.25,t.length*.06)+.32,0)+.25));
   const expectedDuration=shotDurations.reduce((a,b)=>a+b,0);
   await page.getByRole('button',{name:'Generar video'}).click();
   await expect(page.locator('video')).toBeVisible({timeout:180000});
