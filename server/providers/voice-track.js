@@ -28,7 +28,7 @@ export function combineVoiceTracks(tracks = []) {
   const parsed = usable.map((track) => {
     const match = String(track.dataUrl).match(/^data:audio\\/wav;base64,([A-Za-z0-9+/=]+)$/);
     if (!match) throw new Error('Una de las pistas de voz no es WAV Base64 válido.');
-    const wav = Buffer.from(match[1], 'base64');
+    const wav = Buffer.from(encoded, 'base64');
     if (wav.toString('ascii', 0, 4) !== 'RIFF' || wav.toString('ascii', 8, 12) !== 'WAVE' || wav.toString('ascii', 36, 40) !== 'data') {
       throw new Error('El audio de voz no tiene una cabecera WAV PCM compatible.');
     }
