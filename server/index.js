@@ -235,12 +235,36 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const port = Number(process.env.PORT || 8787);
-  const selectedProvider = String(process.env.VIDEO_PROVIDER || 'auto').toLowerCase();
-  const hasAgnes = Boolean(process.env.AGNES_API_KEY && process.env.PUBLIC_BASE_URL);
-  const hasZhipu = Boolean(process.env.ZHIPU_API_KEY && process.env.PUBLIC_BASE_URL);
+
+  // Normalizar variables sin mostrar secretos en los logs.
+  const selectedProvider = String(process.env.VIDEO_PROVIDER || 'auto')
+    .trim()
+    .toLowerCase();
+
+  process.env.AGNES_API_KEY = String(process.env.AGNES_API_KEY || '').trim();
+  process.env.ZHIPU_API_KEY = String(process.env.ZHIPU_API_KEY || '').trim();
+  process.env.PUBLIC_BASE_URL = String(process.env.PUBLIC_BASE_URL || '').trim();
+  process.env.VIDEO_API_TOKEN = String(process.env.VIDEO_API_TOKEN || '').trim();
+
+  const hasAgnes = Boolean(
+    process.env.AGNES_API_KEY && process.env.PUBLIC_BASE_URL
+  );
+
+  const hasZhipu = Boolean(
+    process.env.ZHIPU_API_KEY && process.env.PUBLIC_BASE_URL
+  );
+
+  // Diagnóstico seguro: informa presencia, nunca imprime el contenido de las claves.
+  console.log('VIDEO_PROVIDER:', selectedProvider);
+  console.log('AGNES_API_KEY presente:', Boolean(process.env.AGNES_API_KEY));
+  console.log('ZHIPU_API_KEY presente:', Boolean(process.env.ZHIPU_API_KEY));
+  console.log('PUBLIC_BASE_URL presente:', Boolean(process.env.PUBLIC_BASE_URL));
+  console.log('VIDEO_API_TOKEN presente:', Boolean(process.env.VIDEO_API_TOKEN));
+
   const providers = [];
   if (hasAgnes) providers.push(createAgnesVideoPipeline());
   if (hasZhipu) providers.push(createCogVideoX3Pipeline());
+
   const pipeline = selectedProvider === 'agnes'
     ? (hasAgnes ? providers.find((item) => item.name === 'agnes-video-2.5-flash') : null)
     : selectedProvider === 'zhipu'
@@ -248,8 +272,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       : selectedProvider === 'balanced'
         ? (providers.length === 2 ? createBalancedVideoPipeline({ providers }) : null)
         : providers.find((item) => item.name === 'agnes-video-2.5-flash') || providers[0] || null;
-  const server = createVideoShotServer({ pipeline, apiToken: process.env.VIDEO_API_TOKEN });
+
+  const server = createVideoShotServer({
+    pipeline,
+    apiToken: process.env.VIDEO_API_TOKEN
+  });
+
   server.listen(port, '0.0.0.0', () => {
-    console.log(`La Pauta VideoShot API escuchando en el puerto ${port}. Motor: ${pipeline?.name || 'no configurado'}.`);
+    console.log(
+      `La Pauta VideoShot API escuchando en el puerto ${port}. ` +
+      `Motor: ${pipeline?.name || 'no configurado'}.`
+    );
   });
 }
