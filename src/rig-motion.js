@@ -40,7 +40,7 @@ export function getRigMotion(state = {}, time = 0, index = 0) {
     kneeling: action === 'kneel',
     sitting: action === 'sit',
     fallen: action === 'fall',
-    gettingUp: action === 'getup',
+    gettingUp: action === 'getup',\n    getUpProgress: action === 'getup' ? Math.max(0, Math.min(1, actionTime / 1.25)) : 0,
     recoiling: action === 'recoil',
     bodyLean: action === 'fall' ? (Number(state.x) < 0 ? -0.52 : 0.52)
       : action === 'recoil' ? (Number(state.x) < 0 ? -0.16 : 0.16)
