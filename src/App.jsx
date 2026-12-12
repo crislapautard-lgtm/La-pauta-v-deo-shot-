@@ -361,6 +361,25 @@ export default function App() {
         const previous = [...plan.items].reverse().find((item) => item.end <= local);
         const activeName = current?.voice;
         stage.clearRect(0, 0, width, height);
+        // Cámara 2D cinematográfica: cada toma tiene un encuadre y un movimiento
+        // suave distintos, sin recortar bruscamente a los personajes.
+        const shotProgress = Math.max(0, Math.min(1, local / Math.max(0.1, plan.duration)));
+        const cameraStyles = [
+          { zoom: 1.035, driftX: -0.012, driftY: 0.004 },
+          { zoom: 1.085, driftX: 0.014, driftY: -0.006 },
+          { zoom: 1.055, driftX: -0.009, driftY: -0.004 },
+          { zoom: 1.095, driftX: 0.01, driftY: 0.005 },
+          { zoom: 1.025, driftX: 0.006, driftY: -0.003 },
+          { zoom: 1.07, driftX: -0.013, driftY: 0.002 },
+        ];
+        const camera = cameraStyles[index % cameraStyles.length];
+        const zoom = 1 + (camera.zoom - 1) * (0.5 - 0.5 * Math.cos(shotProgress * Math.PI));
+        const driftX = Math.sin(shotProgress * Math.PI) * camera.driftX * width;
+        const driftY = Math.sin(shotProgress * Math.PI) * camera.driftY * height;
+        stage.save();
+        stage.translate(width * 0.5 + driftX, height * 0.5 + driftY);
+        stage.scale(zoom, zoom);
+        stage.translate(-width * 0.5, -height * 0.5);
         stage.drawImage(backdropCanvases[index], 0, 0, width, height);
         const shotPeople = [...new Set(plan.items.map((item) => item.voice).filter(Boolean))];
         const people = activeName && !shotPeople.includes(activeName) ? [activeName, ...shotPeople] : shotPeople;
@@ -423,6 +442,7 @@ export default function App() {
           riggedStage.render(modelStates);
           stage.drawImage(riggedStage.canvas, 0, 0, width, height);
         }
+        stage.restore();
 
       };
       // El escenario ahora es Canvas 2D articulado: es mucho más ligero que
