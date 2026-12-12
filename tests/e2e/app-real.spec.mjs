@@ -389,7 +389,9 @@ test('Fase 1c: personaje sin foto muestra error claro y no se bloquea',async({pa
 });
 
 test('Fase 1c: foto PNG corrupta muestra error claro y no se bloquea',async({page})=>{
-  await routeSyntheticPuter(page); await page.goto('/'); await setCharacterNames(page); await uploadTwoPhotos(page,true);
+  await page.goto('/'); await setCharacterNames(page);
+  const input=page.locator('input[type="file"][aria-label^="Imagen PNG del personaje"]').nth(0);
+  await input.setInputFiles({name:'foto-invalida.png',mimeType:'image/png',buffer:Buffer.from('esto no es una imagen')});
   await expect(page.getByText('No se pudo abrir foto-invalida.png.')).toBeVisible();
   await expect(page.getByRole('button',{name:'Generar video'})).toBeEnabled();
 });
