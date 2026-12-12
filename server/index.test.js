@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createVideoShotServer, validateJobPayload } from './index.js';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 function validPayload() {
   const image = { mimeType: 'image/png', dataUrl: 'data:image/png;base64,aGVsbG8=' };
@@ -58,4 +61,34 @@ test('acepta un trabajo con adaptador y expone estado y resultado', async () => 
     assert.equal(result.mimeType, 'video/mp4');
     assert.equal(result.durationSeconds, 12);
   });
+});
+
+
+test('transmite el MP4 terminado y permite descargar fragmentos Range', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'pauta-video-stream-'));
+  const filePath = join(directory, 'final.mp4');
+  await writeFile(filePath, '0123456789');
+  try {
+    await withServer({ pipeline: { name: 'stream-test', async process(_payload, { jobId }) {
+      return { url: `https://video.example/api/jobs/${jobId}/video`, filePath, mimeType: 'video/mp4', durationSeconds: 30 };
+    } } }, async (base) => {
+      const submitted = await fetch(base + '/api/jobs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(validPayload()) });
+      const { jobId } = await submitted.json();
+      let state;
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        state = await fetch(base + '/api/jobs/' + jobId).then((response) => response.json());
+        if (state.status === 'completed' || state.status === 'failed') break;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      assert.equal(state.status, 'completed');
+      const result = await fetch(base + '/api/jobs/' + jobId + '/result').then((response) => response.json());
+      assert.equal(result.url, `https://video.example/api/jobs/${jobId}/video`);
+      const range = await fetch(base + '/api/jobs/' + jobId + '/video', { headers: { range: 'bytes=2-5' } });
+      assert.equal(range.status, 206);
+      assert.equal(range.headers.get('content-range'), 'bytes 2-5/10');
+      assert.equal(await range.text(), '2345');
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
