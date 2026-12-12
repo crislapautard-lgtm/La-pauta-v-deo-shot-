@@ -32,7 +32,7 @@ export function createBalancedVideoPipeline({
           });
           const result = await provider.process({
             ...payload,
-            takes: [{ ...take, number: 1 }],
+            takes: [{ ...take }],
           }, {
             jobId: subJobId,
             reportProgress(update = {}) {
