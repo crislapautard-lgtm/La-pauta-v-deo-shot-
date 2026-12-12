@@ -273,6 +273,20 @@ function drawIllustratedCharacter(ctx, actor, state, time, index, pose) {
   ctx.restore();
 }
 
+function traceFaceSilhouette(ctx, radius) {
+  // Silueta de rostro ilustrado: frente, sienes, mejillas y mentón.
+  // Evita el recorte circular que hacía parecer una foto pegada al muñeco.
+  ctx.beginPath();
+  ctx.moveTo(-radius * .72, -radius * .48);
+  ctx.quadraticCurveTo(-radius * .82, -radius * 1.02, 0, -radius * 1.04);
+  ctx.quadraticCurveTo(radius * .82, -radius * 1.02, radius * .72, -radius * .48);
+  ctx.lineTo(radius * .68, radius * .28);
+  ctx.quadraticCurveTo(radius * .58, radius * .78, radius * .16, radius * .98);
+  ctx.quadraticCurveTo(0, radius * 1.08, -radius * .16, radius * .98);
+  ctx.quadraticCurveTo(-radius * .58, radius * .78, -radius * .68, radius * .28);
+  ctx.closePath();
+}
+
 function drawActor(ctx, actor, state, time, index) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
   // La foto PNG sirve como referencia de color para crear un personaje cartoon 2D.
@@ -379,15 +393,19 @@ function drawActor(ctx, actor, state, time, index) {
   const face = ctx.createLinearGradient(-headR, -headR, headR, headR);
   face.addColorStop(0, skin); face.addColorStop(1, '#a96e55');
   ctx.fillStyle = face;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, headR * .86, headR * 1.04, 0, 0, Math.PI * 2);
+  traceFaceSilhouette(ctx, headR);
   ctx.fill();
   if (actor.faceArt) {
     ctx.save();
-    ctx.beginPath();
-    ctx.ellipse(0, 0, headR * .88, headR * 1.06, 0, 0, Math.PI * 2);
+    traceFaceSilhouette(ctx, headR);
     ctx.clip();
     ctx.drawImage(actor.faceArt, -headR * .94, -headR * 1.08, headR * 1.88, headR * 2.16);
+    ctx.restore();
+    ctx.save();
+    traceFaceSilhouette(ctx, headR);
+    ctx.strokeStyle = 'rgba(55,38,45,.58)';
+    ctx.lineWidth = 2.4 * scale;
+    ctx.stroke();
     ctx.restore();
   } else {
     ctx.fillStyle = hair;
