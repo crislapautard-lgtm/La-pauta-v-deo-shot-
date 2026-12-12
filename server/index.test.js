@@ -18,7 +18,7 @@ function validPayload() {
 }
 
 async function withServer(options, run) {
-  const server = createVideoShotServer(options);
+  const server = createVideoShotServer({ apiToken: 'test-token', ...options });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   try { await run(`http://127.0.0.1:${address.port}`); }
@@ -36,7 +36,7 @@ test('explica que no hay generador configurado y no finge crear un vídeo', asyn
   await withServer({}, async (base) => {
     const health = await fetch(base + '/api/health').then((r) => r.json());
     assert.equal(health.generationReady, false);
-    const response = await fetch(base + '/api/jobs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(validPayload()) });
+    const response = await fetch(base + '/api/jobs', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer test-token' }, body: JSON.stringify(validPayload()) });
     assert.equal(response.status, 503);
     assert.equal((await response.json()).error, 'PIPELINE_NOT_CONFIGURED');
   });
@@ -52,12 +52,12 @@ test('acepta un trabajo con adaptador y expone estado y resultado', async () => 
     const { jobId } = await response.json();
     let state;
     for (let attempt = 0; attempt < 20; attempt += 1) {
-      state = await fetch(base + '/api/jobs/' + jobId).then((r) => r.json());
+      state = await fetch(base + '/api/jobs/' + jobId, { headers: { authorization: 'Bearer test-token' } }).then((r) => r.json());
       if (state.status === 'completed' || state.status === 'failed') break;
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
     assert.equal(state.status, 'completed');
-    const result = await fetch(base + '/api/jobs/' + jobId + '/result').then((r) => r.json());
+    const result = await fetch(base + '/api/jobs/' + jobId + '/result', { headers: { authorization: 'Bearer test-token' } }).then((r) => r.json());
     assert.equal(result.mimeType, 'video/mp4');
     assert.equal(result.durationSeconds, 12);
   });
@@ -83,7 +83,7 @@ test('transmite el MP4 terminado y permite descargar fragmentos Range', async ()
       assert.equal(state.status, 'completed');
       const result = await fetch(base + '/api/jobs/' + jobId + '/result').then((response) => response.json());
       assert.equal(result.url, `https://video.example/api/jobs/${jobId}/video`);
-      const range = await fetch(base + '/api/jobs/' + jobId + '/video', { headers: { range: 'bytes=2-5' } });
+      const range = await fetch(base + '/api/jobs/' + jobId + '/video', { headers: { range: 'bytes=2-5', authorization: 'Bearer test-token' } });
       assert.equal(range.status, 206);
       assert.equal(range.headers.get('content-range'), 'bytes 2-5/10');
       assert.equal(await range.text(), '2345');
