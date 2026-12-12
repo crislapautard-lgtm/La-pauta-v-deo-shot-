@@ -54,7 +54,7 @@ Variables de entorno:
 | `VIDEO_OUTPUT_DIR` | No | Carpeta persistente de MP4; por defecto `video-output`. |
 | `FFMPEG_PATH` | No | Ruta a FFmpeg; por defecto `ffmpeg`. |
 
-Ejemplo (configura solo las claves de los proveedores que tengas):
+Copia `.env.example` a `.env` en el servidor y completa los valores. El archivo `.env` real debe permanecer fuera de Git. Ejemplo (configura solo las claves de los proveedores que tengas):
 
 ```bash
 VIDEO_API_TOKEN="un-token-largo-y-aleatorio"
