@@ -171,19 +171,24 @@ function drawActor(ctx, actor, state, time, index) {
   const hair = actor.hair;
   ctx.save();
   ctx.translate(centerX, floorY + breathe * .22 + pose.bodyBob * scale);
+  ctx.rotate(pose.bodyLean || 0);
   ctx.scale(1 + (walk ? Math.abs(stride) * .025 : 0), 1);
   // Ground shadow
   ctx.fillStyle = 'rgba(36,28,37,.17)';
   ctx.beginPath(); ctx.ellipse(0, 0, 82 * scale, 15 * scale, 0, 0, Math.PI * 2); ctx.fill();
   // Legs and shoes
   const hipY = -150 * scale;
-  const kneeSpread = 23 * scale;
+  const kneeSpread = (pose.sitting ? 46 : pose.kneeling ? 36 : 23) * scale;
+  const kneeY = (pose.sitting ? -66 : pose.kneeling ? -48 : pose.gettingUp ? -48 - 27 * (pose.getUpProgress || 0) : -75) * scale;
+  const footY = (pose.sitting ? -5 : pose.kneeling ? -8 : -9) * scale;
   const leftKnee = stride * 22 * scale;
   const rightKnee = -stride * 22 * scale;
-  drawLimb(ctx, -24 * scale, hipY, -kneeSpread + leftKnee, -75 * scale, 24 * scale, pants);
-  drawLimb(ctx, -kneeSpread + leftKnee, -75 * scale, -30 * scale + stride * 25 * scale, -9 * scale, 19 * scale, pants);
-  drawLimb(ctx, 24 * scale, hipY, kneeSpread + rightKnee, -75 * scale, 24 * scale, pants);
-  drawLimb(ctx, kneeSpread + rightKnee, -75 * scale, 30 * scale - stride * 25 * scale, -9 * scale, 19 * scale, pants);
+  const leftFoot = pose.sitting ? -64 : -30 + stride * 25;
+  const rightFoot = pose.sitting ? 64 : 30 - stride * 25;
+  drawLimb(ctx, -24 * scale, hipY, -kneeSpread + leftKnee, kneeY, 24 * scale, pants);
+  drawLimb(ctx, -kneeSpread + leftKnee, kneeY, leftFoot * scale, footY, 19 * scale, pants);
+  drawLimb(ctx, 24 * scale, hipY, kneeSpread + rightKnee, kneeY, 24 * scale, pants);
+  drawLimb(ctx, kneeSpread + rightKnee, kneeY, rightFoot * scale, footY, 19 * scale, pants);
   ctx.fillStyle = '#282a35';
   rounded(ctx, -56 * scale + stride * 20 * scale, -17 * scale, 52 * scale, 19 * scale, 9 * scale);
   rounded(ctx, 7 * scale - stride * 20 * scale, -17 * scale, 52 * scale, 19 * scale, 9 * scale);
@@ -193,8 +198,8 @@ function drawActor(ctx, actor, state, time, index) {
   // movimiento visible, sin convertir al personaje en una pose exagerada.
   const armSwing = pose.armSwing * scale;
   const raised = pose.raised * scale;
-  const leftHand = action === 'embrace' ? [-118, -245] : action === 'hand-on-chest' ? [-30, -215] : [-77 - armSwing, -125];
-  const rightHand = action === 'point' ? [132, -205] : action === 'phone' ? [58, -285] : action === 'embrace' ? [118, -245] : [wave ? 96 : 78, -128 - raised];
+  const leftHand = action === 'embrace' ? [-118, -245] : action === 'hand-on-chest' ? [-30, -215] : pose.recoiling ? [-92, -238] : [-77 - armSwing, -125];
+  const rightHand = action === 'point' ? [132, -205] : action === 'phone' ? [58, -285] : action === 'embrace' ? [118, -245] : pose.recoiling ? [92, -238] : [wave ? 96 : 78, -128 - raised];
   drawLimb(ctx, -48 * scale, -265 * scale, -83 * scale - armSwing, -190 * scale, 25 * scale, shirt, true);
   drawLimb(ctx, -83 * scale - armSwing, -190 * scale, leftHand[0] * scale, leftHand[1] * scale, 19 * scale, skin, true);
   drawLimb(ctx, 48 * scale, -265 * scale, 83 * scale + armSwing, -190 * scale - raised, 25 * scale, shirt, true);
