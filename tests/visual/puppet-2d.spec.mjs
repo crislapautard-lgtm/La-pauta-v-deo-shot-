@@ -21,8 +21,8 @@ test('personajes 2D articulados: rostro, cuerpo completo y movimiento', async ({
     const first = new File([await makePhoto('#e56b52', '#332633')], 'uno.png', { type: 'image/png' });
     const second = new File([await makePhoto('#4779b9', '#432b25')], 'dos.png', { type: 'image/png' });
     const stage = createPuppetStage({ width, height });
-    await stage.addPhotoCharacter('UNO', first);
-    await stage.addPhotoCharacter('DOS', second);
+    await stage.addPhotoCharacter('UNO', first, null, 'mango');
+    await stage.addPhotoCharacter('DOS', second, null, 'strawberry');
     const states = (time, action) => ({
       UNO: { x: -1.1, time, action, emotion: 'happy', speechLevel: action === 'talk' ? .7 : .04 },
       DOS: { x: 1.1, time: time + .7, action: 'listen', emotion: 'surprise', speechLevel: .02 }
@@ -35,18 +35,20 @@ test('personajes 2D articulados: rostro, cuerpo completo y movimiento', async ({
     stage.render(states(1.8, 'walk')); ctx.clearRect(0, 0, width, height); ctx.drawImage(stage.canvas, 0, 0);
     const walk = ctx.getImageData(0, 0, width, height).data;
     const walkPng = output.toDataURL('image/png');
-    let visible = 0, changed = 0, edge = 0;
+    let visible = 0, changed = 0, edge = 0, crownGreen = 0;
     for (let y = 0; y < height; y += 3) for (let x = 0; x < width; x += 3) {
       const i = (y * width + x) * 4;
       if (talk[i + 3] > 20) { visible++; if (x < 18 || x > width - 18) edge++; }
+      if (y < height * .42 && talk[i + 1] > talk[i] * 1.18 && talk[i + 1] > talk[i + 2] * .92 && talk[i + 3] > 80) crownGreen++;
       if (Math.max(Math.abs(talk[i] - walk[i]), Math.abs(talk[i + 1] - walk[i + 1]), Math.abs(talk[i + 2] - walk[i + 2]), Math.abs(talk[i + 3] - walk[i + 3])) > 24) changed++;
     }
     stage.dispose();
-    return { visible, changed, edge, talkPng, walkPng };
+    return { visible, changed, edge, crownGreen, talkPng, walkPng };
   });
   expect(result.visible, 'los personajes deben dibujarse').toBeGreaterThan(2500);
   expect(result.changed, 'caminar debe cambiar la pose entre fotogramas').toBeGreaterThan(300);
   expect(result.edge, 'los cuerpos deben quedar dentro del encuadre').toBeLessThan(80);
+  expect(result.crownGreen, 'las cabezas frutales deben mostrar hojas o corona verde').toBeGreaterThan(80);
   const decode = (value) => Buffer.from(value.split(',')[1], 'base64');
   await writeFile(path.resolve('test-results/2d/puppet-talk.png'), decode(result.talkPng));
   await writeFile(path.resolve('test-results/2d/puppet-walk.png'), decode(result.walkPng));
