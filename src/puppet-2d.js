@@ -280,6 +280,100 @@ function drawIllustratedCharacter(ctx, actor, state, time, index, pose) {
   ctx.restore();
 }
 
+function traceFruitSilhouette(ctx, radius, type = 'mango') {
+  const r = radius;
+  ctx.beginPath();
+  switch (type) {
+    case 'strawberry':
+      ctx.moveTo(0, -r * .92);
+      ctx.bezierCurveTo(r * .48, -r * 1.02, r * .9, -r * .62, r * .82, -r * .12);
+      ctx.bezierCurveTo(r * .74, r * .35, r * .34, r * .9, 0, r * 1.08);
+      ctx.bezierCurveTo(-r * .34, r * .9, -r * .74, r * .35, -r * .82, -r * .12);
+      ctx.bezierCurveTo(-r * .9, -r * .62, -r * .48, -r * 1.02, 0, -r * .92);
+      break;
+    case 'orange':
+    case 'coconut':
+      ctx.ellipse(0, 0, r * .91, r * .9, 0, 0, Math.PI * 2);
+      break;
+    case 'apple':
+      ctx.moveTo(0, -r * .78);
+      ctx.bezierCurveTo(-r * .18, -r * 1.02, -r * .7, -r * .98, -r * .86, -r * .54);
+      ctx.bezierCurveTo(-r * 1.04, -r * .05, -r * .72, r * .68, -r * .18, r * .96);
+      ctx.quadraticCurveTo(0, r * 1.04, r * .18, r * .96);
+      ctx.bezierCurveTo(r * .72, r * .68, r * 1.04, -r * .05, r * .86, -r * .54);
+      ctx.bezierCurveTo(r * .7, -r * .98, r * .18, -r * 1.02, 0, -r * .78);
+      break;
+    case 'pear':
+      ctx.moveTo(0, -r * .94);
+      ctx.bezierCurveTo(r * .18, -r * .72, r * .28, -r * .38, r * .5, -r * .12);
+      ctx.bezierCurveTo(r * .98, r * .36, r * .72, r * .94, 0, r * 1.02);
+      ctx.bezierCurveTo(-r * .72, r * .94, -r * .98, r * .36, -r * .5, -r * .12);
+      ctx.bezierCurveTo(-r * .28, -r * .38, -r * .18, -r * .72, 0, -r * .94);
+      break;
+    case 'banana':
+      ctx.moveTo(-r * .86, -r * .52);
+      ctx.quadraticCurveTo(-r * .2, -r * 1.08, r * .88, -r * .42);
+      ctx.quadraticCurveTo(r * .52, r * .76, -r * .28, r * .88);
+      ctx.quadraticCurveTo(-r * .92, r * .5, -r * .86, -r * .52);
+      break;
+    case 'pineapple':
+      ctx.moveTo(0, -r * .9);
+      ctx.bezierCurveTo(r * .55, -r * .92, r * .82, -r * .54, r * .78, 0);
+      ctx.bezierCurveTo(r * .74, r * .66, r * .38, r * .98, 0, r * 1.02);
+      ctx.bezierCurveTo(-r * .38, r * .98, -r * .74, r * .66, -r * .78, 0);
+      ctx.bezierCurveTo(-r * .82, -r * .54, -r * .55, -r * .92, 0, -r * .9);
+      break;
+    case 'mango':
+    default:
+      ctx.moveTo(-r * .56, -r * .78);
+      ctx.bezierCurveTo(-r * .12, -r * 1.08, r * .7, -r * .82, r * .82, -r * .22);
+      ctx.bezierCurveTo(r * .98, r * .38, r * .46, r * .94, -r * .08, r * 1.02);
+      ctx.bezierCurveTo(-r * .62, r * .96, -r * .98, r * .36, -r * .82, -r * .16);
+      ctx.bezierCurveTo(-r * .78, -r * .42, -r * .7, -r * .66, -r * .56, -r * .78);
+      break;
+  }
+  ctx.closePath();
+}
+
+function drawFruitCrown(ctx, radius, type = 'mango', scale = 1) {
+  const r = radius;
+  if (type === 'coconut') return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (type === 'strawberry') {
+    ctx.fillStyle = '#4d9b4c';
+    for (let i = -2; i <= 2; i += 1) {
+      ctx.beginPath();
+      ctx.moveTo(i * r * .2, -r * .72);
+      ctx.quadraticCurveTo(i * r * .36, -r * 1.2, (i + .4) * r * .38, -r * .92);
+      ctx.quadraticCurveTo(i * r * .24, -r * .78, i * r * .2, -r * .72);
+      ctx.fill();
+    }
+  } else if (type === 'pineapple') {
+    ctx.fillStyle = '#56a64b';
+    for (let i = -2; i <= 2; i += 1) {
+      ctx.beginPath();
+      ctx.moveTo(i * r * .14, -r * .72);
+      ctx.quadraticCurveTo((i - .55) * r * .3, -r * 1.45, (i + .4) * r * .25, -r * 1.05);
+      ctx.quadraticCurveTo(i * r * .22, -r * .82, i * r * .14, -r * .72);
+      ctx.fill();
+    }
+  } else {
+    ctx.strokeStyle = '#5c8e3e';
+    ctx.lineWidth = Math.max(3, r * .1);
+    ctx.beginPath();
+    ctx.moveTo(0, -r * .76);
+    ctx.quadraticCurveTo(r * .08, -r * 1.02, r * .18, -r * 1.12);
+    ctx.stroke();
+    ctx.fillStyle = '#4f9c4a';
+    ctx.beginPath();
+    ctx.ellipse(r * .28, -r * .98, r * .3, r * .12, -.55, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function traceFaceSilhouette(ctx, radius) {
   // Silueta de rostro ilustrado: frente, sienes, mejillas y mentón.
   // Evita el recorte circular que hacía parecer una foto pegada al muñeco.
@@ -400,20 +494,21 @@ function drawActor(ctx, actor, state, time, index) {
   const face = ctx.createLinearGradient(-headR, -headR, headR, headR);
   face.addColorStop(0, skin); face.addColorStop(1, '#a96e55');
   ctx.fillStyle = face;
-  traceFaceSilhouette(ctx, headR);
+  traceFruitSilhouette(ctx, headR, actor.fruitType);
   ctx.fill();
   if (actor.faceArt) {
     ctx.save();
-    traceFaceSilhouette(ctx, headR);
+    traceFruitSilhouette(ctx, headR, actor.fruitType);
     ctx.clip();
     ctx.drawImage(actor.faceArt, -headR * .94, -headR * 1.08, headR * 1.88, headR * 2.16);
     ctx.restore();
     ctx.save();
-    traceFaceSilhouette(ctx, headR);
+    traceFruitSilhouette(ctx, headR, actor.fruitType);
     ctx.strokeStyle = 'rgba(55,38,45,.58)';
     ctx.lineWidth = 2.4 * scale;
     ctx.stroke();
     ctx.restore();
+    drawFruitCrown(ctx, headR, actor.fruitType, scale);
   } else {
     ctx.fillStyle = hair;
     ctx.beginPath();
@@ -492,14 +587,14 @@ export function createPuppetStage({ width, height }) {
   let disposed = false;
   return {
     canvas,
-    async addPhotoCharacter(name, file, onProgress) {
+    async addPhotoCharacter(name, file, onProgress, fruitType = 'mango') {
       if (disposed) throw new Error('El escenario 2D ya fue cerrado.');
-      if (onProgress) onProgress('Analizando tu PNG y creando el diseño cartoon 2D…');
+      if (onProgress) onProgress('Analizando tu PNG y creando el personaje frutal cartoon 2D…');
       const photo = file ? await loadPhoto(file) : null;
       const index = actors.size;
       const shirt = clothingTone(photo, colorFromPhoto(photo, PALETTE[index % PALETTE.length]));
       const actor = {
-        name, photo,
+        name, photo, fruitType,
         fullBodyArt: photo && photo.__sourceHasAlpha === true ? photo : null,
         shirt, baseShirt: shirt,
         faceArt: cartoonizeHead(photo),
@@ -508,8 +603,8 @@ export function createPuppetStage({ width, height }) {
         hair: photoTone(photo, '#302532', 'hair')
       };
       actors.set(name, actor);
-      if (onProgress) onProgress('Caricatura 2D creada desde tu PNG: rostro y cabello estilizados, ropa tomada como referencia y cuerpo articulado.');
-      return { name, generated: true, rigged: true, hasAnimations: true, style: '2D articulated cartoon with posterized face and hair derived from uploaded PNG', animations: ['Idle', 'Walk', 'Talk', 'Wave', 'Point', 'Turn', 'Cry', 'Laugh', 'Phone', 'Embrace'] };
+      if (onProgress) onProgress('Personaje frutal 2D creado: tu imagen se integra en la silueta de fruta y el cuerpo se anima por piezas.');
+      return { name, generated: true, rigged: true, hasAnimations: true, style: '2D fruit-headed cartoon with uploaded image clipped into a selected fruit silhouette', animations: ['Idle', 'Walk', 'Talk', 'Wave', 'Point', 'Turn', 'Cry', 'Laugh', 'Phone', 'Embrace'] };
     },
     render(states = {}) {
       if (disposed) return;
