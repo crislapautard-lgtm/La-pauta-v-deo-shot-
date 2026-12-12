@@ -1,15 +1,24 @@
 const DEFAULT_POLL_MS = 1800;
 const MAX_POLLS = 180;
 
+function savedServerToken() {
+  try { return localStorage.getItem('pauta-videoshot-server-token') || ''; }
+  catch { return ''; }
+}
+
+function authHeaders(token = savedServerToken()) {
+  return token ? { authorization: 'Bearer ' + token } : {};
+}
+
 export function normalizeApiUrl(value) {
   return String(value || '').trim().replace(/\/+$/, '');
 }
 
-export async function checkProductionServer(baseUrl, fetchImpl = fetch) {
+export async function checkProductionServer(baseUrl, fetchImpl = fetch, token = savedServerToken()) {
   const url = normalizeApiUrl(baseUrl);
   if (!url) return { online: false, generationReady: false, message: 'Escribe la dirección de tu servidor para conectarlo.' };
   try {
-    const response = await fetchImpl(url + '/api/health', { headers: { accept: 'application/json' } });
+    const response = await fetchImpl(url + '/api/health', { headers: { accept: 'application/json', ...authHeaders(token) } });
     const data = await response.json();
     if (!response.ok) throw new Error(data.message || `HTTP ${response.status}`);
     return { online: data.status === 'online', generationReady: data.generationReady === true, pipeline: data.pipeline || 'not-configured', message: data.message || 'Servidor conectado.' };
@@ -55,12 +64,12 @@ export async function buildProductionPayload({ characters, shots, format, voiceA
   };
 }
 
-export async function submitProductionJob(baseUrl, payload, fetchImpl = fetch) {
+export async function submitProductionJob(baseUrl, payload, fetchImpl = fetch, token = savedServerToken()) {
   const url = normalizeApiUrl(baseUrl);
   if (!url) throw new Error('Configura primero la dirección del servidor.');
   const response = await fetchImpl(url + '/api/jobs', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json' },
+    headers: { 'content-type': 'application/json', accept: 'application/json', ...authHeaders(token) },
     body: JSON.stringify(payload),
   });
   const data = await response.json();
@@ -75,10 +84,11 @@ export async function waitForProductionResult(baseUrl, jobId, {
   pollMs = DEFAULT_POLL_MS,
   maxPolls = MAX_POLLS,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  token = savedServerToken(),
 } = {}) {
   const url = normalizeApiUrl(baseUrl);
   for (let attempt = 0; attempt < maxPolls; attempt += 1) {
-    const response = await fetchImpl(`${url}/api/jobs/${jobId}`, { headers: { accept: 'application/json' } });
+    const response = await fetchImpl(`${url}/api/jobs/${jobId}`, { headers: { accept: 'application/json', ...authHeaders(token) } });
     const state = await response.json();
     if (!response.ok) throw new Error(state.message || `No se pudo consultar el trabajo (HTTP ${response.status}).`);
     onProgress(state);
