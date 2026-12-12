@@ -175,8 +175,12 @@ function loadPhoto(file) {
     const url = URL.createObjectURL(file);
     image.onload = () => {
       URL.revokeObjectURL(url);
-      try { resolve(removeEdgeWhiteBackground(image)); }
-      catch { resolve(image); }
+      try {
+        const sourceHasAlpha = hasTransparentPixels(image);
+        const processed = removeEdgeWhiteBackground(image);
+        processed.__sourceHasAlpha = sourceHasAlpha;
+        resolve(processed);
+      } catch { resolve(image); }
     };
     image.onerror = () => { URL.revokeObjectURL(url); reject(new Error(`No se pudo abrir ${file.name || 'la fotografía'}.`)); };
     image.src = url;
@@ -444,7 +448,7 @@ export function createPuppetStage({ width, height }) {
       const index = actors.size;
       const actor = {
         name, photo,
-        fullBodyArt: photo && hasTransparentPixels(photo) ? photo : null,
+        fullBodyArt: photo && photo.__sourceHasAlpha === true ? photo : null,
         shirt: clothingTone(photo, colorFromPhoto(photo, PALETTE[index % PALETTE.length])),
         faceArt: cartoonizeHead(photo),
         pants: ['#34415f', '#58445f', '#315a4c', '#57483d'][index % 4],
