@@ -518,7 +518,7 @@ export default function App() {
               cameraTargetY: composition.cameraTargetY,
             };
           });
-          if(colorTarget==='character' && selectedCharacterColor) riggedStage.setCharacterColor?.(selectedCharacterColor,color.hex);
+          if(colorTarget==='character' && selectedCharacterColor) riggedStage.setCharacterColor?.(selectedCharacterColor,color.hex,color.a);
           riggedStage.render(modelStates);
           stage.drawImage(riggedStage.canvas, 0, 0, width, height);
         }
@@ -591,7 +591,9 @@ export default function App() {
             const y = boxTop + font * (2.35 + row * 1.3);
             line.forEach(({ word, wordIndex }) => {
               ctx.fillStyle = wordIndex === activeWord ? '#ffd84d' : (colorTarget==='text' ? color.hex : '#ffffff');
+              ctx.globalAlpha = colorTarget==='text' ? color.a : 1;
               ctx.fillText(word, x, y);
+              ctx.globalAlpha = 1;
               x += ctx.measureText(word + ' ').width;
             });
           });
