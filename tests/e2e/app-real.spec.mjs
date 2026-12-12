@@ -270,6 +270,13 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
   const ext=path.extname(file).slice(1).toLowerCase();
   const container=String(probe.format.format_name||'').toLowerCase();
   expect(ext==='webm'?container.includes('webm'):container.includes('mp4')||container.includes('mov')).toBeTruthy();
+  if (ext === 'mp4') {
+    expect(videoStream.codec_name, 'MP4 debe usar H.264').toBe('h264');
+    expect(audioStream.codec_name, 'MP4 debe usar AAC').toBe('aac');
+  } else {
+    expect(['vp9','vp8']).toContain(videoStream.codec_name);
+    expect(audioStream.codec_name).toBe('opus');
+  }
 
   const frameRows=[];
   for(let shot=0;shot<2;shot++){
@@ -308,7 +315,7 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
     syntheticDoubles:['solo stub de https://js.puter.com/v2/ que devuelve .src con WAV mono PCM 16-bit 22050 Hz; fotos PNG generadas localmente en test'],
     realPuterVoiceTested:false,realPuterVoiceNote:'La voz real de Puter NO se probó.',
     imagesRemainLocal:true,characters:['RUBEN','LUISA'],scriptShots:2,
-    extension:ext,container:probe.format.format_name,videoCodec:videoStream.codec_name,audioCodec:audioStream.codec_name,
+    extension:ext,exportMode:captureDebug?.exportMode,container:probe.format.format_name,videoCodec:videoStream.codec_name,audioCodec:audioStream.codec_name,
     dimensions:[videoStream.width,videoStream.height],durationSeconds:duration,expectedDurationSeconds:expectedDuration,
     durationDifferenceSeconds:Math.abs(duration-expectedDuration),
     videoLastPtsTime,audioLastPtsTime,videoDuration,audioDuration,
@@ -364,13 +371,16 @@ test('Diagnóstico: resolución móvil reducida y un solo personaje',async({page
   const audioLastPtsTime=probeLastPtsTime(file,'a:0');
   const videoDuration=probePacketDuration(file,'v:0',fps);
   const audioDuration=probePacketDuration(file,'a:0');
-  const report={profile:'Android ligero',viewport:[360,640],expectedCanvas:[480,854],videoSize:[videoStream.width,videoStream.height],duration:Number(probe.format.duration),videoDuration,audioDuration,videoLastPtsTime,audioLastPtsTime,renderCalls:debug.renderCalls,maxRenderMs:debug.maxRenderMs,maxMainThreadBlockMs:debug.maxMainThreadBlockMs,longTaskCount:debug.longTaskCount,renderSamplesMs:debug.renderSamplesMs};
+  const extension=path.extname(file).slice(1).toLowerCase();
+  const report={profile:'Android ligero',viewport:[360,640],expectedCanvas:[480,854],extension,exportMode:debug.exportMode,videoCodec:videoStream.codec_name,audioCodec:audioStream.codec_name,videoSize:[videoStream.width,videoStream.height],duration:Number(probe.format.duration),videoDuration,audioDuration,videoLastPtsTime,audioLastPtsTime,renderCalls:debug.renderCalls,maxRenderMs:debug.maxRenderMs,maxMainThreadBlockMs:debug.maxMainThreadBlockMs,longTaskCount:debug.longTaskCount,renderSamplesMs:debug.renderSamplesMs};
   await writeFile(path.join(root,'mobile-single-character-report.json'),JSON.stringify(report,null,2)+'\n');
   console.log('PAUTA_MOBILE_SINGLE_CHARACTER='+JSON.stringify(report));
   expect(videoStream).toBeTruthy();
   expect(audioStream).toBeTruthy();
   expect(videoStream.width).toBe(480);
   expect(videoStream.height).toBe(854);
+  expect(['mp4','webm']).toContain(extension);
+  if (extension === 'mp4') { expect(videoStream.codec_name).toBe('h264'); expect(audioStream.codec_name).toBe('aac'); }
   expect(videoDuration,'el vídeo reducido debe cubrir las dos tomas').toBeGreaterThan(4.4);
 });
 
