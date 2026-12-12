@@ -193,6 +193,75 @@ async function getVoice(puter, context, voice, text) {
   }
 }
 
+function audioBufferToWavDataUrl(buffer) {
+  const samples = buffer.getChannelData(0);
+  const bytes = new Uint8Array(44 + samples.length * 2);
+  const view = new DataView(bytes.buffer);
+  const writeText = (offset, value) => { for (let i = 0; i < value.length; i += 1) bytes[offset + i] = value.charCodeAt(i); };
+  writeText(0, 'RIFF');
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeText(8, 'WAVE');
+  writeText(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, buffer.sampleRate, true);
+  view.setUint32(28, buffer.sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeText(36, 'data');
+  view.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i += 1) {
+    const value = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(44 + i * 2, value < 0 ? value * 0x8000 : value * 0x7fff, true);
+  }
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return 'data:audio/wav;base64,' + btoa(binary);
+}
+
+async function buildSpanishVoiceTracks(shots, characters, assignments) {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) throw new Error('Este navegador no permite preparar las voces para el servidor.');
+  const context = new AudioContextClass();
+  try {
+    await context.resume();
+    const puter = await getPuter();
+    const tracks = [];
+    for (let takeIndex = 0; takeIndex < shots.length; takeIndex += 1) {
+      const parts = [];
+      for (const line of shots[takeIndex]) {
+        const voice = assignedVoice(line.voice, characters, assignments);
+        const audio = await getVoice(puter, context, voice, line.text);
+        parts.push({ audio, text: line.text, speaker: line.voice });
+      }
+      const gapSamples = Math.round(context.sampleRate * 0.45);
+      const totalSamples = parts.reduce((total, part) => total + part.audio.length, 0) + Math.max(0, parts.length - 1) * gapSamples;
+      const combined = context.createBuffer(1, Math.max(1, totalSamples), context.sampleRate);
+      const output = combined.getChannelData(0);
+      const cues = [];
+      let cursor = 0;
+      for (let i = 0; i < parts.length; i += 1) {
+        const part = parts[i];
+        const length = Math.min(part.audio.length, output.length - cursor);
+        const left = part.audio.getChannelData(0);
+        const right = part.audio.numberOfChannels > 1 ? part.audio.getChannelData(1) : left;
+        for (let sample = 0; sample < length; sample += 1) output[cursor + sample] = (left[sample] + right[sample]) * 0.5;
+        const start = cursor / context.sampleRate;
+        cursor += length;
+        cues.push({ speaker: part.speaker, text: part.text, startSeconds: start, endSeconds: cursor / context.sampleRate });
+        if (i < parts.length - 1) cursor += gapSamples;
+      }
+      tracks.push({ mimeType: 'audio/wav', dataUrl: audioBufferToWavDataUrl(combined), cues });
+    }
+    return tracks;
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+
 function imageFromFile(file) {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -313,12 +382,15 @@ export default function App() {
     if (!serverStatus.generationReady) { setError('El servidor está conectado o configurado, pero todavía no tiene un motor generativo real disponible.'); return; }
     setBusy(true);
     try {
+      setStatus('Generando voces en español para cada toma…');
+      const voiceTracks = await buildSpanishVoiceTracks(parsed.shots, characters, voiceAssignments);
       setStatus('Preparando fotos y diálogos para el servidor propio…');
       const payload = await buildProductionPayload({
         characters: characters.map((person) => ({ ...person, normalizedName: normalize(person.name.trim()) })),
         shots: parsed.shots,
         format,
         voiceAssignments,
+        voiceTracks,
       });
       const jobId = await submitProductionJob(serverUrl, payload, fetch, serverToken);
       setStatus('Trabajo enviado al servidor. Esperando la producción…');
