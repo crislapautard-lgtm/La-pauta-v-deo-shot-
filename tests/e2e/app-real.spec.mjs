@@ -202,6 +202,7 @@ function probePacketDuration(file, selector, fallbackRate = 0) {
 test('Producción remota: muestra un aviso claro cuando no hay servidor configurado',async({page})=>{
   await page.goto('./');
   await setCharacterNames(page);
+  await uploadTwoPhotos(page);
   await page.getByLabel('Diálogos de toma 1').fill('RUBEN: Hola.');
   await page.getByLabel('Diálogos de toma 2').fill('LUISA: Adiós.');
   await page.getByRole('button',{name:'Generar vídeo con voces gratis'}).click();
@@ -221,6 +222,8 @@ test('Producción remota: mantiene el aviso de servidor en móvil Android ligero
   });
   await page.goto('./');
   await expect(page.getByText(/Android ligero/)).toBeVisible();
+  await setCharacterNames(page);
+  await uploadTwoPhotos(page);
   await page.getByLabel('Diálogos de toma 1').fill('RUBEN: Hola.');
   await page.getByLabel('Diálogos de toma 2').fill('RUBEN: Seguimos.');
   await page.getByRole('button',{name:'Generar vídeo con voces gratis'}).click();
