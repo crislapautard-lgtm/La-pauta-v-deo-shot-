@@ -585,13 +585,13 @@ export default function App() {
           const boxHeight = (lines.length + 1) * font * 1.35 + 22;
           const boxTop = height - boxHeight - height * 0.055;
           ctx.fillRect(width * 0.045, boxTop, width * 0.91, boxHeight);
-          ctx.fillStyle = COLORS[names.indexOf(item.voice) % COLORS.length];
+          ctx.fillStyle = colorTarget==='text' ? color.hex : COLORS[names.indexOf(item.voice) % COLORS.length];
           ctx.fillText(item.voice, width * 0.075, boxTop + font * 1.15);
           lines.slice(0, 4).forEach((line, row) => {
             let x = width * 0.075;
             const y = boxTop + font * (2.35 + row * 1.3);
             line.forEach(({ word, wordIndex }) => {
-              ctx.fillStyle = wordIndex === activeWord ? '#ffd84d' : (colorTarget==='text' ? color.hex : '#ffffff');
+              ctx.fillStyle = colorTarget==='text' ? color.hex : (wordIndex === activeWord ? '#ffd84d' : '#ffffff');
               ctx.globalAlpha = colorTarget==='text' ? color.a : 1;
               ctx.fillText(word, x, y);
               ctx.globalAlpha = 1;
