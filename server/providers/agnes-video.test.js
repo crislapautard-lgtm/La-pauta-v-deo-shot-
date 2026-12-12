@@ -29,8 +29,8 @@ test('crea prompts en español y solo incluye las fotos de quienes hablan', () =
   assert.equal(request.seconds, '10');
   assert.equal(request.aspect_ratio, '9:16');
   assert.equal(request.images.length, 2);
-  assert.match(request.prompt, /Carlos dice en español latino/);
-  assert.match(request.prompt, /Rocío dice en español latino/);
+  assert.match(request.prompt, /Carlos: «Te quiero/);
+  assert.match(request.prompt, /Rocío: «Tenemos que hablar/);
   assert.doesNotMatch(request.prompt, /Extra/);
   assert.match(buildAgnesPrompt(input.takes[0], input.characters, input.format), /fruti-novela/);
 });
