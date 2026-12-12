@@ -243,6 +243,7 @@ export default function App() {
   const [selectedCharacterColor,setSelectedCharacterColor]=useState('');
   const [selectedSceneColor,setSelectedSceneColor]=useState('all');
   const [color,setColor]=useState({h:340,s:90,l:60,a:1,hex:'#ff2d55'});
+  const [colorApplied,setColorApplied]=useState(false);
   const [shapes,setShapes]=useState([]);
   const [shapeType,setShapeType]=useState('corazon');
   const [shapeSize,setShapeSize]=useState(100);
@@ -335,7 +336,7 @@ export default function App() {
     const merged={...color,...next};
     if(next.hex){const parsedHex=hexToHsl(next.hex);if(parsedHex)Object.assign(merged,parsedHex);}
     else merged.hex=hslToHex(merged.h,merged.s,merged.l);
-    setColor(merged);setVideo('');
+    setColor(merged);setColorApplied(true);setVideo('');
   }
   function applyPalette(name){const hex=COLOR_PALETTES[name]?.[0];if(hex)updateColor({hex});}
   function addShape(){
@@ -519,7 +520,7 @@ export default function App() {
               cameraTargetY: composition.cameraTargetY,
             };
           });
-          if(colorTarget==='character' && selectedCharacterColor) riggedStage.setCharacterColor?.(selectedCharacterColor,color.hex,color.a);
+          if(colorApplied && colorTarget==='character' && selectedCharacterColor) riggedStage.setCharacterColor?.(selectedCharacterColor,color.hex,color.a);
           riggedStage.render(modelStates);
           stage.drawImage(riggedStage.canvas, 0, 0, width, height);
         }
@@ -585,14 +586,14 @@ export default function App() {
           const boxHeight = (lines.length + 1) * font * 1.35 + 22;
           const boxTop = height - boxHeight - height * 0.055;
           ctx.fillRect(width * 0.045, boxTop, width * 0.91, boxHeight);
-          ctx.fillStyle = colorTarget==='text' ? color.hex : COLORS[names.indexOf(item.voice) % COLORS.length];
+          ctx.fillStyle = colorApplied && colorTarget==='text' ? color.hex : COLORS[names.indexOf(item.voice) % COLORS.length];
           ctx.fillText(item.voice, width * 0.075, boxTop + font * 1.15);
           lines.slice(0, 4).forEach((line, row) => {
             let x = width * 0.075;
             const y = boxTop + font * (2.35 + row * 1.3);
             line.forEach(({ word, wordIndex }) => {
               ctx.fillStyle = colorTarget==='text' ? color.hex : (wordIndex === activeWord ? '#ffd84d' : '#ffffff');
-              ctx.globalAlpha = colorTarget==='text' ? color.a : 1;
+              ctx.globalAlpha = colorApplied && colorTarget==='text' ? color.a : 1;
               ctx.fillText(word, x, y);
               ctx.globalAlpha = 1;
               x += ctx.measureText(word + ' ').width;
