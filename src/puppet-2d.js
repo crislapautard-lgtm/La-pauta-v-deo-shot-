@@ -134,23 +134,51 @@ function drawLimb(ctx, x1, y1, x2, y2, width, color, hand = false) {
 
 function drawActor(ctx, actor, state, time, index) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
-  // La fotografía original es el personaje: no la reemplazamos por un muñeco generado.
+  // Conservamos la foto original y la animamos como un sprite 2D completo.
+  // La pose cambia continuamente según acción, emoción y diálogo.
   if (actor.photo) {
     const pose = getRigMotion(state, time, index);
+    const action = pose.action;
     const side = Math.sign(Number(state.x) || (index ? 1 : -1));
-    const traveling = /walk|run|exit|farewell|alejar|acercar|salir|entrar/i.test(pose.action);
-    const drift = traveling ? pose.travel * ( /exit|farewell|salir|alejar/i.test(pose.action) ? side : -side * .28) : 0;
-    const bob = Math.sin((Number(time) || 0) * 3.2 + index) * H * .003;
+    const exitMotion = /exit|farewell|salir|alejar/i.test(action);
+    const travelMotion = pose.walking || /walk|run|entrar|acercar/i.test(action);
+    const travel = Math.min(.34, Math.max(0, pose.travel || 0));
+    const direction = exitMotion ? side : -side;
+    const drift = travelMotion ? direction * travel * (exitMotion ? 1 : .55) : 0;
+    const phase = pose.phase || (Number(time) || 0) * 2;
+    const talking = pose.talking || Number(state.speechLevel) > .02;
+    const speechPulse = talking ? Math.sin(phase * 2.2) : 0;
+    const walkBounce = pose.walking ? Math.abs(Math.sin(phase)) : 0;
+    const breath = Math.sin((Number(time) || 0) * 2.1 + index * 1.4);
+    const emotionTilt = pose.sad ? -.035 : pose.angry ? .045 : pose.happy ? .018 : 0;
+    const turnTilt = action === 'turn' ? Math.sin(phase * .65) * .13 : 0;
+    const fallTilt = action === 'fall' ? side * Math.min(.55, (Number(state.actionTime) || 0) * .22) : 0;
+    const tilt = emotionTilt + turnTilt + fallTilt
+      + Math.sin(phase * .72 + index) * (talking ? .055 : .035)
+      + (pose.walking ? Math.sin(phase) * .075 : 0);
     const maxW = W * (W / H > 1.2 ? .31 : .43);
     const maxH = H * .69;
     const ratio = Math.min(maxW / actor.photo.width, maxH / actor.photo.height);
     const drawW = actor.photo.width * ratio;
     const drawH = actor.photo.height * ratio;
-    const x = W * (.5 + (Number(state.x) || 0) * .19 + drift) - drawW / 2;
-    const y = H * .88 - drawH + bob;
+    const centerX = W * (.5 + (Number(state.x) || 0) * .19 + drift);
+    const centerY = H * .88 - drawH / 2
+      + (pose.bodyBob || 0) * H * .0018
+      + walkBounce * H * .009
+      + breath * H * .0035;
+    const cameraPulse = 1 + Math.sin((Number(time) || 0) * .55 + index) * .012;
+    const talkPulse = talking ? 1 + Math.max(0, speechPulse) * .012 : 1;
+    const scaleX = cameraPulse * talkPulse * (pose.walking ? 1 + walkBounce * .018 : 1);
+    const scaleY = cameraPulse * (1 - walkBounce * .022 + breath * .004);
     ctx.save();
+    ctx.translate(centerX, centerY);
+    ctx.rotate(tilt);
+    ctx.scale(scaleX, scaleY);
     ctx.globalAlpha = 1;
-    ctx.drawImage(actor.photo, x, y, drawW, drawH);
+    ctx.shadowColor = 'rgba(0,0,0,.22)';
+    ctx.shadowBlur = Math.max(2, W * .006);
+    ctx.shadowOffsetY = H * .004;
+    ctx.drawImage(actor.photo, -drawW / 2, -drawH / 2, drawW, drawH);
     ctx.restore();
     return;
   }
