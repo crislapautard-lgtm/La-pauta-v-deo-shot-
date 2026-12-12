@@ -97,9 +97,8 @@ async function uploadTwoBackgrounds(page) {
 }
 
 async function setCharacterNames(page, first='RUBEN', second='LUISA') {
-  const names = page.locator('input:not([type="file"])');
-  await names.nth(0).fill(first);
-  await names.nth(1).fill(second);
+  await page.getByLabel('Nombre del personaje 1').fill(first);
+  await page.getByLabel('Nombre del personaje 2').fill(second);
 }
 
 async function uploadTwoPhotos(page, invalidFirst = false) {
