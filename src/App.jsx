@@ -404,7 +404,7 @@ export default function App() {
             cursor = item.end + 0.32;
           }
         }
-        itemsByShot.push({ items, duration: Math.max(2.5, cursor + 0.25) });
+        itemsByShot.push({ items, duration: Math.max(30, cursor + 0.25) });
       }
       let elapsed = 0;
       itemsByShot.forEach((shot) => { shot.start = elapsed; elapsed += shot.duration; });
