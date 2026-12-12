@@ -654,6 +654,18 @@ export default function App() {
       const done = new Promise((resolve, reject) => { recorder.onstop = resolve; recorder.onerror = () => reject(new Error('Falló la grabación.')); });
       recorder.start(250);
       const audioStart = audioContext.currentTime + 0.15;
+      // Mantiene viva la pista de audio durante toda la duración visual,
+      // incluso cuando hay pausas largas entre diálogos o al final de una toma.
+      // Sin este tono silencioso, MediaRecorder corta la pista en el último
+      // paquete de voz y el vídeo queda con decenas de segundos sin audio.
+      const silence = audioContext.createGain();
+      silence.gain.value = 0;
+      const keepAudioTrackAlive = audioContext.createOscillator();
+      keepAudioTrackAlive.frequency.value = 20;
+      keepAudioTrackAlive.connect(silence);
+      silence.connect(destination);
+      keepAudioTrackAlive.start(audioStart);
+      keepAudioTrackAlive.stop(audioStart + total + 0.3);
       itemsByShot.forEach((shot) => shot.items.forEach((item) => {
         const source = audioContext.createBufferSource(); source.buffer = item.buffer; source.playbackRate.value = item.rate;
         source.connect(destination); source.start(audioStart + shot.start + item.start);
