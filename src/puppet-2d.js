@@ -113,7 +113,7 @@ function loadPhoto(file) {
       try { resolve(removeEdgeWhiteBackground(image)); }
       catch { resolve(image); }
     };
-    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo abrir la fotografía.')); };
+    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error(`No se pudo abrir ${file.name || 'la fotografía'}.`)); };
     image.src = url;
   });
 }
