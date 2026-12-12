@@ -162,6 +162,13 @@ function isPngImage(file) {
   return Boolean(file && (file.type === 'image/png' || /\.png$/i.test(file.name || '')));
 }
 
+function isJpgOrPng(file) {
+  return Boolean(file && (
+    ['image/jpeg', 'image/png'].includes(file.type)
+    || /\.(jpe?g|png)$/i.test(file.name || '')
+  ));
+}
+
 
 const RANDOM_CHARACTER_NAMES = ['Valentina','Mateo','Camila','Thiago','Isabella','Gael','Sofía','Dylan','Lucía','Adrián','Mía','Elian','Daniela','Samuel','Aitana','Bruno','Mariana','Ian','Antonella','Leo','Nicolás','Alma','Emilio','Renata','Liam','Abril','Sebastián','Noa','Victoria','Alex'];
 function randomCharacterName(exclude = []) {
@@ -270,8 +277,8 @@ export default function App() {
     if (missingPhoto) { setError(`Falta la fotografía de ${missingPhoto}. Sube las fotos de todos los personajes que hablan.`); return; }
     const nonPngPhoto = speakers.find((name) => !isPngImage(characters.find((person) => normalize(person.name.trim()) === name)?.file));
     if (nonPngPhoto) { setError(`La imagen de ${nonPngPhoto} debe estar en formato PNG. Exporta la foto como PNG y vuelve a subirla.`); return; }
-    const missingBackground = takeBackgroundFiles.findIndex((file, index) => index < shotCount && !file);
-    if (missingBackground !== -1) { setError(`Falta subir el escenario de la Toma ${missingBackground + 1}`); return; }
+    const missingBackground = Array.from({ length: shotCount }, (_, index) => index).find((index) => !takeBackgroundFiles[index]);
+    if (missingBackground !== undefined) { setError(`Falta subir el escenario de la Toma ${missingBackground + 1}`); return; }
     if (!window.MediaRecorder || !canvasRef.current?.captureStream) { setError('Este navegador no permite grabar video. Prueba Chrome, Edge o Safari actualizado.'); return; }
 
     setBusy(true);
@@ -601,7 +608,7 @@ export default function App() {
               });
             }} rows={4} style={{ width: '100%', boxSizing: 'border-box', padding: 12, color: '#fff', background: '#111014', border: '1px solid #33313d', borderRadius: 10, font: '14px system-ui' }} />
             <label style={{ display: 'block', marginTop: 10, padding: 10, borderRadius: 9, background: '#30283a', color: '#ffdf75' }}>🖼️ SUBIR IMAGEN DE FONDO · TOMA {index + 1}
-              <input aria-label={`Escenario de toma ${index + 1}`} type="file" accept="image/*" disabled={busy} onChange={(event) => setTakeBackgroundFiles((old) => { const next = [...old]; next[index] = event.target.files?.[0] || null; return next; })} style={{ display: 'block', width: '100%', marginTop: 8, color: '#fff' }} />
+              <input aria-label={`Escenario de toma ${index + 1}`} type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" disabled={busy} onChange={(event) => { const file = event.target.files?.[0] || null; if (file && !isJpgOrPng(file)) { setError('Los escenarios deben estar en JPG o PNG.'); event.target.value = ''; return; } setError(''); setTakeBackgroundFiles((old) => { const next = [...old]; next[index] = file; return next; }); }} style={{ display: 'block', width: '100%', marginTop: 8, color: '#fff' }} />
               <span style={{ display: 'block', marginTop: 5, color: takeBackgroundFiles[index] ? '#83d67a' : '#ffb0bd', fontSize: 12 }}>{takeBackgroundFiles[index] ? `Fondo cargado: ${takeBackgroundFiles[index].name}` : `Falta subir el escenario de la Toma ${index + 1}`}</span>
             </label>
           </div>;
