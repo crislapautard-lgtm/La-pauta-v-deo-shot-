@@ -83,7 +83,7 @@ test('transmite el MP4 terminado y permite descargar fragmentos Range', async ()
       assert.equal(state.status, 'completed');
       const result = await fetch(base + '/api/jobs/' + jobId + '/result').then((response) => response.json());
       assert.equal(result.url, `https://video.example/api/jobs/${jobId}/video`);
-      const range = await fetch(base + '/api/jobs/' + jobId + '/video', { headers: { range: 'bytes=2-5', authorization: 'Bearer test-token' } });
+      const range = await fetch(base + '/api/jobs/' + jobId + '/video', { headers: { range: 'bytes=2-5' } });
       assert.equal(range.status, 206);
       assert.equal(range.headers.get('content-range'), 'bytes 2-5/10');
       assert.equal(await range.text(), '2345');
@@ -91,4 +91,20 @@ test('transmite el MP4 terminado y permite descargar fragmentos Range', async ()
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+
+test('bloquea trabajos sin token de acceso y cuando el servidor no tiene token configurado', async () => {
+  await withServer({ pipeline: { name: 'protected', async process() { throw new Error('no debe ejecutarse'); } } }, async (base) => {
+    const denied = await fetch(base + '/api/jobs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(validPayload()) });
+    assert.equal(denied.status, 401);
+    assert.equal((await denied.json()).error, 'UNAUTHORIZED');
+  });
+  await withServer({ apiToken: '', pipeline: { name: 'unsafe', async process() {} } }, async (base) => {
+    const health = await fetch(base + '/api/health').then((response) => response.json());
+    assert.equal(health.generationReady, false);
+    const denied = await fetch(base + '/api/jobs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(validPayload()) });
+    assert.equal(denied.status, 503);
+    assert.equal((await denied.json()).error, 'API_TOKEN_NOT_CONFIGURED');
+  });
 });
