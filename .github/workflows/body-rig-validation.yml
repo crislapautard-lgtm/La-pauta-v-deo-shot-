@@ -7,7 +7,7 @@ on:
       - fix/escenario-fruti-novela
       - feature/2d-articulated-puppets
       - fix/duplicated-actors-and-script-defaults
-      - fix/preserve-uploaded-character-art
+      - fix/preserve-uploaded-character-art\n      - fix/usar-fotos-y-escenarios-por-toma
   pull_request:
     branches:
       - main
