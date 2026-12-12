@@ -7,7 +7,7 @@ import { getMobileRuntimeProfile } from './mobile-runtime.js';
 import { drawFrutiBackdrop } from './fruti-backdrop.js';
 import { buildDirectorPlan, directorStatus } from './director-ai.js';
 import { buildProductionPayload, checkProductionServer, submitProductionJob, waitForProductionResult } from './production-api.js';
-import { createWebCodecsMp4Capture } from './mp4-export.js';
+import { createWebCodecsMp4Capture, h264CodecFor } from './mp4-export.js';
 
 const FORMATS = { '9:16': [720, 1280], '16:9': [1280, 720] };
 const VOICE_PRESETS = [
@@ -660,8 +660,14 @@ export default function App() {
       canvasStream = canvas.captureStream(runtimeProfile.frameRate);
       destination = audioContext.createMediaStreamDestination();
       stream = new MediaStream([...canvasStream.getVideoTracks(), ...destination.stream.getAudioTracks()]);
-      const nativeMp4Type = 'video/mp4;codecs=avc1.42E01E,mp4a.40.2';
-      if (window.MediaRecorder && MediaRecorder.isTypeSupported(nativeMp4Type)) {
+      const nativeMp4Types = [
+        `video/mp4;codecs=${h264CodecFor(width, height, runtimeProfile.frameRate)},mp4a.40.2`,
+        'video/mp4',
+      ];
+      const nativeMp4Type = window.MediaRecorder && typeof MediaRecorder.isTypeSupported === 'function'
+        ? nativeMp4Types.find((type) => MediaRecorder.isTypeSupported(type))
+        : null;
+      if (nativeMp4Type) {
         mime = nativeMp4Type;
         ext = 'mp4';
         exportMode = 'mediarecorder-mp4';
