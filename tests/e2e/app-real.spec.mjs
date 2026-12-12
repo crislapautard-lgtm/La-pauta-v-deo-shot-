@@ -97,9 +97,8 @@ async function uploadTwoBackgrounds(page) {
 }
 
 async function setCharacterNames(page, first='RUBEN', second='LUISA') {
-  const names = page.locator('input:not([type="file"])');
-  await names.nth(0).fill(first);
-  await names.nth(1).fill(second);
+  await page.getByLabel('Nombre del personaje 1').fill(first);
+  await page.getByLabel('Nombre del personaje 2').fill(second);
 }
 
 async function uploadTwoPhotos(page, invalidFirst = false) {
@@ -110,6 +109,10 @@ async function uploadTwoPhotos(page, invalidFirst = false) {
     buffer: invalidFirst ? Buffer.from('esto no es una imagen') : await pngPhoto(page,'#f07822','RUBEN')
   });
   await inputs.nth(1).setInputFiles({ name:'luisa.png', mimeType:'image/png', buffer:await pngPhoto(page,'#ed5b9b','LUISA') });
+  if (!invalidFirst) {
+    await expect(page.getByText(/Personaje cargado: ruben\.png/i)).toBeVisible();
+    await expect(page.getByText(/Personaje cargado: luisa\.png/i)).toBeVisible();
+  }
 }
 
 async function imageStats(page, framePath, shotIndex) {
@@ -215,7 +218,7 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
   await page.getByLabel('Diálogos de toma 1').fill('RUBEN: ¡Luisa! [ACCIÓN: sorpresa]\nLUISA: Vine a buscarte porque tenemos que hablar de lo que pasó ayer. [ACCIÓN: hablar]');
   await page.getByLabel('Diálogos de toma 2').fill('LUISA: ¡Rubén! [ACCIÓN: señalar]\nRUBEN: Te estuve buscando por todo el huerto y tenemos que hablar ahora mismo. [ACCIÓN: caminar]');
   const dialogues=['¡Luisa!','Vine a buscarte porque tenemos que hablar de lo que pasó ayer.','¡Rubén!','Te estuve buscando por todo el huerto y tenemos que hablar ahora mismo.'];
-  const shotDurations=[0,1].map(i=>Math.max(2.5,.25+dialogues.slice(i*2,i*2+2).reduce((sum,t)=>sum+Math.max(.25,t.length*.06)+.32,0)+.25));
+  const shotDurations=[0,1].map(i=>Math.max(30,.25+dialogues.slice(i*2,i*2+2).reduce((sum,t)=>sum+Math.max(.25,t.length*.06)+.32,0)+.25));
   const expectedDuration=shotDurations.reduce((a,b)=>a+b,0);
   await page.getByRole('button',{name:'Generar video'}).click();
   await expect(page.locator('video')).toBeVisible({timeout:180000});
@@ -274,7 +277,7 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
       const time=shotDurations.slice(0,shot).reduce((a,b)=>a+b,0)+shotDurations[shot]*pct;
       const name=`toma${shot+1}_${Math.round(pct*100)}.png`;
       const frame=path.join(framesDir,name);
-      execFileSync('ffmpeg',['-y','-i',file,'-ss',String(time),'-frames:v','1','-vf','scale=540:960',frame],{stdio:'ignore'});
+      execFileSync('ffmpeg',['-y','-ss',String(time),'-i',file,'-frames:v','1','-vf','scale=540:960',frame],{stdio:'ignore'});
       const metrics=await imageStats(page,frame,shot);
       expect(metrics.darkRatio,`${name}: píxeles oscuros <3%`).toBeLessThan(.03);
       expect(metrics.skyBlueRatio,`${name}: cielo azul en 10% superior`).toBeGreaterThan(.5);
@@ -331,12 +334,14 @@ test('Diagnóstico: resolución móvil reducida y un solo personaje',async({page
   await routeSyntheticPuter(page);
   await page.goto('./');
   await expect(page.getByText(/Android ligero/)).toBeVisible();
-  const nameInput=page.locator('input:not([type="file"])').first();
-  await nameInput.fill('RUBEN');
+  await page.getByLabel('Nombre del personaje 1').fill('RUBEN');
   await page.getByRole('button',{name:'Quitar personaje'}).nth(1).click();
-  await page.locator('input[type="file"]').first().setInputFiles({
+  const singleCharacterPhoto=page.locator('input[type="file"][aria-label^="Imagen PNG del personaje"]').first();
+  await expect(singleCharacterPhoto).toHaveCount(1);
+  await singleCharacterPhoto.setInputFiles({
     name:'ruben-mobile.png',mimeType:'image/png',buffer:await pngPhoto(page,'#f07822','RUBEN')
   });
+  await expect(page.getByText(/Personaje cargado: ruben-mobile\.png/i)).toBeVisible();
   await uploadTwoBackgrounds(page);
   await page.getByLabel('Diálogos de toma 1').fill('RUBEN: Hola, esta es la prueba de un personaje.');
   await page.getByLabel('Diálogos de toma 2').fill('RUBEN: Ahora comprobamos el segundo escenario.');

@@ -25,6 +25,49 @@ function assignedVoice(name, characters, assignments) {
   const index = Math.max(0, characters.findIndex((person) => normalize(person.name.trim()) === name));
   return VOICE_PRESETS.find((voice) => voice.id === (DEFAULT_VOICES[index % DEFAULT_VOICES.length])) || VOICE_PRESETS[0];
 }
+
+const COLOR_PALETTES = {
+  romantico:['#FF2D55','#FF6B9D','#FFC0CB','#FF1493','#FFD700'],
+  tropical:['#00D1A9','#FFD700','#FF6B35','#00BFFF','#7CFC00'],
+  neon:['#FF00FF','#00FFFF','#FFFF00','#00FF00','#FF073A'],
+  pastel:['#FFB6C1','#ADD8E6','#FFFACD','#98FB98','#DDA0DD'],
+  atardecer:['#FF7E5F','#FEB47B','#FF6A00','#FFD700','#FF1493'],
+  noche:['#101A3A','#263B70','#6756A5','#B9C7FF','#F6D77A'],
+  dominicano:['#CE1126','#002D62','#FFFFFF','#FFD700','#00A651']
+};
+const SHAPE_PATHS = {
+  corazon:'M50 88 C42 78 8 56 8 31 C8 10 35 4 50 25 C65 4 92 10 92 31 C92 56 58 78 50 88Z',
+  estrella:'M50 5 L61 36 L95 36 L68 56 L78 90 L50 70 L22 90 L32 56 L5 36 L39 36Z',
+  circulo:'M50 5 A45 45 0 1 1 49.9 5Z',
+  cuadrado:'M12 12 H88 V88 H12Z',
+  triangulo:'M50 8 L94 90 H6Z',
+  nube:'M22 70 C5 68 4 43 22 37 C24 14 55 8 68 29 C91 24 100 58 81 69Z',
+  gota:'M50 5 C42 25 15 52 18 69 A32 32 0 0 0 82 69 C85 52 58 25 50 5Z',
+  rayo:'M56 4 L18 55 H44 L36 96 L83 38 H55Z',
+  luna:'M70 8 A43 43 0 1 0 91 69 A34 34 0 0 1 70 8Z',
+  flor:'M50 29 C20 5 8 35 34 48 C5 62 25 91 50 66 C75 91 95 62 66 48 C92 35 80 5 50 29Z',
+  hoja:'M10 82 C12 22 58 4 91 9 C91 55 62 91 10 82Z M16 78 L78 20',
+  diamante:'M50 5 L94 39 L50 95 L6 39Z',
+  flecha:'M5 38 H62 V12 L96 50 L62 88 V62 H5Z',
+  burbuja:'M10 12 H90 V70 H48 L25 91 V70 H10Z',
+  brillo:'M50 3 L61 38 L97 50 L61 62 L50 97 L39 62 L3 50 L39 38Z',
+  marco:'M8 28 V8 H28 M72 8 H92 V28 M92 72 V92 H72 M28 92 H8 V72',
+  globo:'M50 5 A39 39 0 1 1 49.9 5 M35 78 L28 96 L53 80'
+};
+function hslToHex(h,s,l){
+  const hue=((Number(h)%360)+360)%360/360, sat=Number(s)/100, light=Number(l)/100;
+  const a=sat*Math.min(light,1-light);
+  const f=n=>{const k=(n+hue*12)%12;const c=light-a*Math.max(-1,Math.min(k-3,9-k,1));return Math.round(255*c).toString(16).padStart(2,'0');};
+  return '#'+f(0)+f(8)+f(4);
+}
+function hexToHsl(hex){
+  const raw=String(hex).replace('#',''); if(!/^[0-9a-f]{6}$/i.test(raw)) return null;
+  const r=parseInt(raw.slice(0,2),16)/255,g=parseInt(raw.slice(2,4),16)/255,b=parseInt(raw.slice(4,6),16)/255;
+  const max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min;let h=0,s=0,l=(max+min)/2;
+  if(d){s=d/(1-Math.abs(2*l-1));switch(max){case r:h=((g-b)/d+(g<b?6:0))/6;break;case g:h=((b-r)/d+2)/6;break;default:h=((r-g)/d+4)/6;}}
+  return {h:Math.round(h*360),s:Math.round(s*100),l:Math.round(l*100)};
+}
+
 const COLORS = ['#ff9a42', '#ff6f9c', '#83d67a', '#ffd45c', '#78c8ff', '#c69bff'];
 const normalize = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
 const detectSpeakerNames = (script) => [...new Set([...script.matchAll(/^\s*([\p{L}][\p{L}0-9 _-]{0,29})\s*:/gimu)].map((match) => normalize(match[1].trim())))].filter((name) => !/^(NARRADOR|NARRACION|VOZ EN OFF)$/.test(name));
@@ -196,6 +239,20 @@ function randomCharacterName(exclude = []) {
 
 export default function App() {
   const [format, setFormat] = useState('9:16');
+  const [colorTarget,setColorTarget]=useState('background');
+  const [selectedCharacterColor,setSelectedCharacterColor]=useState('');
+  const [selectedSceneColor,setSelectedSceneColor]=useState('all');
+  const [color,setColor]=useState({h:340,s:90,l:60,a:1,hex:'#ff2d55'});
+  const [colorApplied,setColorApplied]=useState(false);
+  const [shapes,setShapes]=useState([]);
+  const [shapeType,setShapeType]=useState('corazon');
+  const [shapeSize,setShapeSize]=useState(100);
+  const [shapeRotation,setShapeRotation]=useState(0);
+  const [shapeStroke,setShapeStroke]=useState(4);
+  const [shapeStrokeColor,setShapeStrokeColor]=useState('#ffffff');
+  const [shapeFill,setShapeFill]=useState(true);
+  const [activeShape,setActiveShape]=useState(null);
+  const editorRef=useRef(null);
   const [selectedTakes, setSelectedTakes] = useState(2);
   const [characters, setCharacters] = useState(() => { const first = randomCharacterName(); return [{ name: first, file: null }, { name: randomCharacterName([first]), file: null }]; });
   const [takeBackgroundFiles, setTakeBackgroundFiles] = useState(() => Array.from({ length: 2 }, () => null));
@@ -275,6 +332,26 @@ export default function App() {
     }
   }
 
+  function updateColor(next){
+    const merged={...color,...next};
+    if(next.hex){const parsedHex=hexToHsl(next.hex);if(parsedHex)Object.assign(merged,parsedHex);}
+    else merged.hex=hslToHex(merged.h,merged.s,merged.l);
+    setColor(merged);setColorApplied(true);setVideo('');
+  }
+  function applyPalette(name){const hex=COLOR_PALETTES[name]?.[0];if(hex)updateColor({hex});}
+  function addShape(){
+    const id='shape-'+Date.now()+'-'+Math.floor(Math.random()*10000);
+    setShapes(old=>[...old,{id,type:shapeType,x:50,y:48,size:Number(shapeSize),rotation:Number(shapeRotation),fill:shapeFill?color.hex:'none',alpha:color.a,stroke:shapeStrokeColor,strokeWidth:Number(shapeStroke)}]);
+    setActiveShape(id);setVideo('');
+  }
+  function updateActiveShape(changes){setShapes(old=>old.map(shape=>shape.id===activeShape?{...shape,...changes}:shape));setVideo('');}
+  function moveShape(id,event){
+    if(!editorRef.current)return;
+    const rect=editorRef.current.getBoundingClientRect();
+    const x=Math.max(3,Math.min(97,((event.clientX-rect.left)/rect.width)*100));
+    const y=Math.max(3,Math.min(97,((event.clientY-rect.top)/rect.height)*100));
+    setShapes(old=>old.map(shape=>shape.id===id?{...shape,x,y}:shape));
+  }
   function updateCharacter(index, changes) {
     setCharacters((old) => old.map((person, i) => i === index ? { ...person, ...changes } : person));
     setVideo('');
@@ -293,8 +370,6 @@ export default function App() {
     if (missingPhoto) { setError(`Falta la fotografía de ${missingPhoto}. Sube las fotos de todos los personajes que hablan.`); return; }
     const nonPngPhoto = speakers.find((name) => !isPngImage(characters.find((person) => normalize(person.name.trim()) === name)?.file));
     if (nonPngPhoto) { setError(`La imagen de ${nonPngPhoto} debe estar en formato PNG. Exporta la foto como PNG y vuelve a subirla.`); return; }
-    const missingBackground = Array.from({ length: shotCount }, (_, index) => index).find((index) => !takeBackgroundFiles[index]);
-    if (missingBackground !== undefined) { setError(`Falta subir el escenario de la Toma ${missingBackground + 1}`); return; }
     if (!window.MediaRecorder || !canvasRef.current?.captureStream) { setError('Este navegador no permite grabar video. Prueba Chrome, Edge o Safari actualizado.'); return; }
 
     setBusy(true);
@@ -331,7 +406,7 @@ export default function App() {
             cursor = item.end + 0.32;
           }
         }
-        itemsByShot.push({ items, duration: Math.max(2.5, cursor + 0.25) });
+        itemsByShot.push({ items, duration: Math.max(30, cursor + 0.25) });
       }
       let elapsed = 0;
       itemsByShot.forEach((shot) => { shot.start = elapsed; elapsed += shot.duration; });
@@ -349,8 +424,23 @@ export default function App() {
         const backdrop = document.createElement('canvas');
         backdrop.width = width; backdrop.height = height;
         const backdropContext = backdrop.getContext('2d');
-        const uploadedBackground = await imageFromFile(takeBackgroundFiles[shotIndex]);
-        backdropContext.drawImage(uploadedBackground, 0, 0, width, height);
+        const uploadedBackground = takeBackgroundFiles[shotIndex];
+        if (uploadedBackground) {
+          const image = await imageFromFile(uploadedBackground);
+          backdropContext.drawImage(image, 0, 0, width, height);
+          URL.revokeObjectURL(image.src);
+        } else {
+          const sceneText = parsed.shots[shotIndex].map((line) => [line.text, line.action].filter(Boolean).join(' ')).join(' ');
+          drawFrutiBackdrop(backdropContext, width, height, shotIndex, null, sceneText);
+        }
+        if (colorApplied && colorTarget === 'background' && (selectedSceneColor === 'all' || Number(selectedSceneColor) === shotIndex)) {
+          backdropContext.save();
+          backdropContext.globalCompositeOperation = 'source-atop';
+          backdropContext.globalAlpha = color.a;
+          backdropContext.fillStyle = color.hex;
+          backdropContext.fillRect(0, 0, width, height);
+          backdropContext.restore();
+        }
         return backdrop;
       }));
       const drawShot = (index, time) => {
@@ -438,6 +528,7 @@ export default function App() {
               cameraTargetY: composition.cameraTargetY,
             };
           });
+          if(colorApplied && colorTarget==='character' && selectedCharacterColor) riggedStage.setCharacterColor?.(selectedCharacterColor,color.hex,color.a);
           riggedStage.render(modelStates);
           stage.drawImage(riggedStage.canvas, 0, 0, width, height);
         }
@@ -503,18 +594,27 @@ export default function App() {
           const boxHeight = (lines.length + 1) * font * 1.35 + 22;
           const boxTop = height - boxHeight - height * 0.055;
           ctx.fillRect(width * 0.045, boxTop, width * 0.91, boxHeight);
-          ctx.fillStyle = COLORS[names.indexOf(item.voice) % COLORS.length];
+          ctx.fillStyle = colorApplied && colorTarget==='text' ? color.hex : COLORS[names.indexOf(item.voice) % COLORS.length];
           ctx.fillText(item.voice, width * 0.075, boxTop + font * 1.15);
           lines.slice(0, 4).forEach((line, row) => {
             let x = width * 0.075;
             const y = boxTop + font * (2.35 + row * 1.3);
             line.forEach(({ word, wordIndex }) => {
-              ctx.fillStyle = wordIndex === activeWord ? '#ffd84d' : '#ffffff';
+              ctx.fillStyle = colorApplied && colorTarget==='text' ? color.hex : (wordIndex === activeWord ? '#ffd84d' : '#ffffff');
+              ctx.globalAlpha = colorApplied && colorTarget==='text' ? color.a : 1;
               ctx.fillText(word, x, y);
+              ctx.globalAlpha = 1;
               x += ctx.measureText(word + ' ').width;
             });
           });
         }
+        shapes.forEach(shape=>{
+          const path=new Path2D(SHAPE_PATHS[shape.type]||SHAPE_PATHS.corazon);
+          const size=shape.size/100*Math.min(width,height)*.22;
+          ctx.save();ctx.translate(width*shape.x/100,height*shape.y/100);ctx.rotate(shape.rotation*Math.PI/180);ctx.scale(size/100,size/100);
+          ctx.globalAlpha=shape.alpha??1;ctx.lineWidth=shape.strokeWidth||3;ctx.strokeStyle=shape.stroke||'#fff';ctx.fillStyle=shape.fill||'#ff2d55';
+          if(shape.type==='marco'){ctx.stroke(path);}else{if(shape.fill!== 'none')ctx.fill(path);ctx.stroke(path);}ctx.restore();
+        });
         // Algunos navegadores omiten cuadros de canvas idénticos. Este píxel
         // alterna dos tonos casi negros para mantener viva la pista de vídeo
         // durante pausas de diálogo sin alterar visualmente la escena.
@@ -562,6 +662,18 @@ export default function App() {
       const done = new Promise((resolve, reject) => { recorder.onstop = resolve; recorder.onerror = () => reject(new Error('Falló la grabación.')); });
       recorder.start(250);
       const audioStart = audioContext.currentTime + 0.15;
+      // Mantiene viva la pista de audio durante toda la duración visual,
+      // incluso cuando hay pausas largas entre diálogos o al final de una toma.
+      // Sin este tono silencioso, MediaRecorder corta la pista en el último
+      // paquete de voz y el vídeo queda con decenas de segundos sin audio.
+      const silence = audioContext.createGain();
+      silence.gain.value = 0;
+      const keepAudioTrackAlive = audioContext.createOscillator();
+      keepAudioTrackAlive.frequency.value = 20;
+      keepAudioTrackAlive.connect(silence);
+      silence.connect(destination);
+      keepAudioTrackAlive.start(audioStart);
+      keepAudioTrackAlive.stop(audioStart + total + 0.3);
       itemsByShot.forEach((shot) => shot.items.forEach((item) => {
         const source = audioContext.createBufferSource(); source.buffer = item.buffer; source.playbackRate.value = item.rate;
         source.connect(destination); source.start(audioStart + shot.start + item.start);
@@ -619,6 +731,56 @@ export default function App() {
     <section style={{ ...panel, border: '2px solid #ffd45c', background: 'linear-gradient(135deg,rgba(255,212,92,.16),rgba(255,111,156,.10))' }}><b style={{ color: '#ffd45c', fontSize: 17 }}>IMPORTANTE: PERSONAJES 2D TIPO CARICATURA</b><p style={{ marginBottom: 0, lineHeight: 1.6 }}>Todos los personajes deben ser caricaturas 2D. Cada uno habla solo cuando le corresponde según el guion. La aplicación no utiliza narrador ni voz en off. Elige de 2 a 6 tomas. En cada toma aparecen únicamente los personajes que participan en sus diálogos; puedes cambiar de escenario en cada toma.</p></section>
     <p style={{ color: '#b9b6c4' }}>Sube las fotos, elige o inventa los nombres de tus personajes y escribe sus diálogos. No hay nombres obligatorios ni personajes fijos.</p>
     <section style={panel}><b>Formato y tomas</b><p style={{ color: '#ffcf82', fontSize: 12, lineHeight: 1.5 }}>Perfil del dispositivo: {runtimeProfile.label}. {runtimeProfile.description} Resolución de salida: {dimensions[0]} × {dimensions[1]} · {runtimeProfile.frameRate} FPS.</p><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>{Object.keys(FORMATS).map((key) => <button key={key} style={{ ...button, background: format === key ? '#ffd45c' : '#33313d', color: format === key ? '#111' : '#fff' }} onClick={() => { setFormat(key); setVideo(''); }}>{key} {key === '9:16' ? 'vertical' : 'horizontal'}</button>)}<label style={{ color: '#fff', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>Número de tomas <select value={selectedTakes} disabled={busy} onChange={(event) => { const count = Number(event.target.value); setSelectedTakes(count); setScript((old) => resizeScriptTakes(old, count)); setVideo(''); setError(''); }} style={{ padding: '8px 10px', borderRadius: 8, color: '#fff', background: '#211f2c', border: '1px solid #71677f' }}>{[2,3,4,5,6].map((count) => <option key={count} value={count}>{count} tomas</option>)}</select></label><span style={{ color: '#d2d0da', fontSize: 13 }}>Tomas del guion: {shotCount}/{selectedTakes}</span></div></section>
+
+    <section style={panel}>
+      <b>🎨 Millones de colores y formas</b>
+      <p style={{color:'#b9b6c4',fontSize:12}}>Selecciona qué elemento quieres colorear. Los cambios de fondo, personajes y subtítulos se incorporan al vídeo exportado.</p>
+      <label style={{display:'block',marginBottom:7}}>Aplicar color a
+        <select value={colorTarget} onChange={e=>setColorTarget(e.target.value)} style={{display:'block',width:'100%',marginTop:5,padding:10,borderRadius:8,background:'#111014',color:'#fff'}}>
+          <option value="background">Escenario</option><option value="character">Personaje</option><option value="text">Texto / subtítulos</option>
+        </select>
+      </label>
+      {colorTarget==='character' && <select value={selectedCharacterColor} onChange={e=>setSelectedCharacterColor(e.target.value)} style={{width:'100%',padding:9,marginBottom:9,background:'#111014',color:'#fff',borderRadius:8}}><option value="">Selecciona personaje</option>{characters.map(p=><option key={p.name} value={normalize(p.name.trim())}>{p.name}</option>)}</select>}
+      {colorTarget==='background' && <select aria-label="Escenario que recibirá el color" value={selectedSceneColor} onChange={e=>setSelectedSceneColor(e.target.value)} style={{width:'100%',padding:9,marginBottom:9,background:'#111014',color:'#fff',borderRadius:8}}><option value="all">Todos los escenarios</option>{Array.from({length:selectedTakes},(_,i)=><option key={i} value={String(i)}>Solo TOMA {i+1}</option>)}</select>}
+      <div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
+        <input aria-label="Selector de color" type="color" value={color.hex} onChange={e=>updateColor({hex:e.target.value})}/>
+        <input aria-label="Código HEX" value={color.hex} onChange={e=>updateColor({hex:e.target.value})} style={{width:115,padding:8,background:'#111014',color:'#fff',border:'1px solid #555',borderRadius:8}}/>
+        <div style={{width:58,height:42,borderRadius:9,background:color.hex,opacity:color.a,border:'1px solid #fff'}}/>
+        <button type="button" style={button} onClick={()=>updateColor({h:Math.floor(Math.random()*361),s:Math.floor(Math.random()*101),l:Math.floor(Math.random()*101)})}>🎲 Aleatorio</button>
+        <button type="button" style={{...button,background:'#393247',color:'#fff'}} onClick={()=>navigator.clipboard?.writeText(color.hex)}>📋 Copiar HEX</button>
+      </div>
+      {[[ 'h','Tono (Hue)',0,360,1],['s','Saturación',0,100,1],['l','Brillo',0,100,1],['a','Opacidad',0,1,.01]].map(([key,label,min,max,step])=><label key={key} style={{display:'block',marginTop:10,fontSize:12}}>{label}: {color[key]}{key==='h'?'°':key==='a'?'':'%'}<input type="range" min={min} max={max} step={step} value={color[key]} onChange={e=>updateColor({[key]:Number(e.target.value)})} style={{display:'block',width:'100%'}}/></label>)}
+      <div style={{display:'flex',gap:6,flexWrap:'wrap',marginTop:12}}>{Object.entries(COLOR_PALETTES).map(([name,swatches])=><div key={name} style={{background:'#252131',padding:7,borderRadius:9}}><button type="button" onClick={()=>applyPalette(name)} style={{...button,padding:'6px 9px',fontSize:11,background:'#393247',color:'#fff'}}>{({romantico:'💕 Romántico',tropical:'🌴 Tropical',neon:'⚡ Neón',pastel:'🍭 Pastel',atardecer:'🌅 Atardecer',noche:'🌙 Noche',dominicano:'🇩🇴 Dominicano'})[name]}</button><div style={{display:'flex',gap:3,marginTop:5}}>{swatches.map(hex=><button key={hex} aria-label={'Color '+hex} onClick={()=>updateColor({hex})} style={{width:18,height:18,borderRadius:20,border:0,background:hex}}/>)}</div></div>)}</div>
+      <div style={{borderTop:'1px solid #494555',marginTop:15,paddingTop:13}}>
+        <b>⭐ Formas para la escena</b>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(125px,1fr))',gap:8,marginTop:9}}>
+          <select value={shapeType} onChange={e=>setShapeType(e.target.value)} style={{padding:9,background:'#111014',color:'#fff',borderRadius:8}}>{Object.keys(SHAPE_PATHS).map(k=><option key={k} value={k}>{({corazon:'❤️ Corazón',estrella:'⭐ Estrella',circulo:'🔵 Círculo',cuadrado:'◼️ Cuadrado',triangulo:'🔺 Triángulo',nube:'☁️ Nube',gota:'💧 Gota',rayo:'⚡ Rayo',luna:'🌙 Luna',flor:'🌸 Flor',hoja:'🍃 Hoja',diamante:'💎 Diamante',flecha:'➡️ Flecha',burbuja:'💬 Burbuja',brillo:'✨ Brillo',marco:'🖼️ Marco',globo:'🎈 Globo'})[k]}</option>)}</select>
+          <label style={{fontSize:11}}>Tamaño {shapeSize}<input type="range" min="20" max="300" value={shapeSize} onChange={e=>setShapeSize(Number(e.target.value))}/></label>
+          <label style={{fontSize:11}}>Rotación {shapeRotation}°<input type="range" min="0" max="360" value={shapeRotation} onChange={e=>setShapeRotation(Number(e.target.value))}/></label>
+          <label style={{fontSize:11,display:'flex',alignItems:'center',gap:7}}><input type="checkbox" checked={shapeFill} onChange={e=>setShapeFill(e.target.checked)}/> Rellenar forma nueva</label>
+          <label style={{fontSize:11}}>Grosor del borde {shapeStroke}<input type="range" min="0" max="16" value={shapeStroke} onChange={e=>setShapeStroke(Number(e.target.value))}/></label><label style={{fontSize:11}}>Color del borde<input type="color" value={shapeStrokeColor} onChange={e=>setShapeStrokeColor(e.target.value)}/></label>
+        </div>
+        <button type="button" onClick={addShape} style={{...button,marginTop:10}}>➕ Agregar forma a la escena</button>
+        {activeShape && shapes.some(x=>x.id===activeShape) && <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:9,marginTop:12,padding:10,background:'#211f2c',borderRadius:10}}>
+          <label style={{fontSize:11}}>Relleno <input type="color" value={shapes.find(x=>x.id===activeShape).fill} onChange={e=>updateActiveShape({fill:e.target.value})}/></label>
+          <label style={{fontSize:11}}>Borde <input type="color" value={shapes.find(x=>x.id===activeShape).stroke} onChange={e=>updateActiveShape({stroke:e.target.value})}/></label>
+          <label style={{fontSize:11}}>Tamaño <input type="range" min="20" max="300" value={shapes.find(x=>x.id===activeShape).size} onChange={e=>updateActiveShape({size:Number(e.target.value)})}/></label>
+          <label style={{fontSize:11}}>Rotación <input type="range" min="0" max="360" value={shapes.find(x=>x.id===activeShape).rotation} onChange={e=>updateActiveShape({rotation:Number(e.target.value)})}/></label>
+          <label style={{fontSize:11}}>Opacidad <input type="range" min="0" max="1" step=".01" value={shapes.find(x=>x.id===activeShape).alpha} onChange={e=>updateActiveShape({alpha:Number(e.target.value)})}/></label>
+          <label style={{fontSize:11}}>Grosor <input type="range" min="0" max="16" value={shapes.find(x=>x.id===activeShape).strokeWidth} onChange={e=>updateActiveShape({strokeWidth:Number(e.target.value)})}/></label>
+        </div>}
+
+        {shapes.length>0 && <div style={{display:'flex',gap:6,flexWrap:'wrap',marginTop:9}}>{shapes.map((shape,i)=><button key={shape.id} onClick={()=>setActiveShape(shape.id)} style={{...button,background:activeShape===shape.id?'#ffd45c':'#393247',color:activeShape===shape.id?'#111':'#fff',padding:'6px 9px',fontSize:11}}>Forma {i+1}</button>)}<button onClick={()=>{setShapes(old=>old.filter(x=>x.id!==activeShape));setActiveShape(null)}} style={{...button,background:'#6b293b',color:'#fff',padding:'6px 9px'}}>Eliminar seleccionada</button></div>}
+      </div>
+      <div style={{marginTop:14}}>
+        <b>Vista previa táctil: arrastra las formas con el dedo</b>
+        <div ref={editorRef} style={{position:'relative',width:'100%',aspectRatio:format==='9:16'?'9 / 16':'16 / 9',maxHeight:420,overflow:'hidden',borderRadius:12,background:'linear-gradient(145deg,#273d67,#f0b17d)',touchAction:'none',border:'1px solid #777'}}>
+          {shapes.map(shape=><svg key={shape.id} viewBox="0 0 100 100" onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);setActiveShape(shape.id)}} onPointerMove={e=>{if(e.buttons===1||e.pointerType==='touch')moveShape(shape.id,e)}} style={{position:'absolute',left:shape.x+'%',top:shape.y+'%',width:shape.size/100*22+'%',height:shape.size/100*22+'%',overflow:'visible',transform:'translate(-50%,-50%) rotate('+shape.rotation+'deg)',touchAction:'none',cursor:'grab'}}><path d={SHAPE_PATHS[shape.type]} fill={shape.type==='marco'?'none':shape.fill} fillOpacity={shape.alpha} stroke={activeShape===shape.id?'#fff':shape.stroke} strokeWidth={shape.strokeWidth} vectorEffect="non-scaling-stroke"/></svg>)}
+        </div>
+        <p style={{fontSize:11,color:'#ffcf82'}}>Las formas se incluyen en el render final. Selecciona una y arrástrala para colocarla donde quieras.</p>
+      </div>
+    </section>
+
     <section style={panel}><b>Personajes</b><p style={{ color: '#ffcf82', fontSize: 13 }}>Los nombres iniciales se eligen al azar, pero puedes escribir el nombre que prefieras o tocar «Nombre aleatorio». Usa esos mismos nombres delante de cada diálogo en las tomas. Cada personaje tiene una voz seleccionable e independiente.</p><p style={{ color: '#b9b6c4' }}>Sube cada personaje en PNG (preferiblemente con fondo transparente). La imagen se analiza como referencia de colores para dibujar su versión cartoon 2D; no se pega como una foto estática. La página rechazará otros formatos para los personajes.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 }}>{characters.map((person, index) => <div key={index} style={{ padding: 12, background: '#211f2c', borderRadius: 14 }}><input aria-label={`Nombre del personaje ${index + 1}`} value={person.name} disabled={busy} onChange={(event) => updateCharacter(index, { name: event.target.value })} placeholder="Escribe el nombre que quieras" style={{ width: '100%', boxSizing: 'border-box', padding: 9, background: '#111014', color: '#fff', border: '1px solid #494555', borderRadius: 8 }} /><button type="button" disabled={busy} onClick={() => updateCharacter(index, { name: randomCharacterName(characters.filter((_, i) => i !== index).map((item) => item.name)) })} style={{ marginTop: 6, padding: '6px 9px', borderRadius: 7, border: '1px solid #71677f', background: '#30283a', color: '#ffdf75', fontSize: 11 }}>🎲 Nombre aleatorio</button><label style={{ display: 'block', marginTop: 8, color: '#d8d1e6', fontSize: 12 }}>Voz asignada<select value={voiceAssignments[normalize(person.name.trim())] || assignedVoice(normalize(person.name.trim()), characters, voiceAssignments).id} disabled={busy || !person.name.trim()} onChange={(event) => setVoiceAssignments((old) => ({ ...old, [normalize(person.name.trim())]: event.target.value }))} style={{ display: 'block', width: '100%', marginTop: 5, padding: 9, color: '#fff', background: '#111014', border: '1px solid #71677f', borderRadius: 8 }}>{VOICE_PRESETS.map((voice) => <option key={voice.id} value={voice.id}>{voice.label}</option>)}</select></label><button type="button" disabled={busy} onClick={() => setCharacters((old) => old.filter((_, i) => i !== index))} style={{ display: 'block', marginTop: 7, padding: '6px 9px', borderRadius: 7, border: '1px solid #69404a', background: '#2b1d25', color: '#ffb0bd', fontSize: 11 }}>Quitar personaje</button><div style={{ marginTop: 10, padding: 10, background: '#393247', borderRadius: 8 }}>
   <label htmlFor={`character-image-${index}`} style={{ display: 'block', color: '#ffdf75', fontWeight: 800, padding: '10px 12px', background: '#51415f', border: '1px solid #8e789e', borderRadius: 8, textAlign: 'center', cursor: 'pointer' }}>🖼️ SELECCIONAR FOTO DE LA GALERÍA</label>
   <input id={`character-image-${index}`} aria-label={`Imagen PNG del personaje ${person.name || index + 1}`} type="file" accept="image/*" disabled={busy} onChange={async (event) => {
@@ -642,7 +804,7 @@ export default function App() {
     <section style={{ ...panel, borderColor: 'rgba(255,207,130,.42)' }}><b>Personajes 2D · cómo obtener el mejor resultado</b><p style={{ color: '#ffcf82', lineHeight: 1.55 }}>Puedes elegir una foto de tu galería. Para conservar el diseño completo y evitar la cabeza circular sobre un cuerpo genérico, usa preferiblemente una ilustración caricatura 2D de cuerpo entero en PNG con fondo transparente. Ese personaje se anima como una figura completa con balanceo, inclinación, rebote y desplazamiento. Si subes una fotografía normal o un PNG con fondo, el motor todavía usa el modo de personaje articulado aproximado; no convierte por sí solo una foto en un dibujo animado profesional ni separa automáticamente brazos y piernas.</p></section>
     <section style={panel}>
       <b>Editor de tomas · {selectedTakes} de 6</b>
-      <p style={{ color: '#b9b6c4' }}>Cada toma tiene su propio diálogo y un selector independiente para subir la imagen de fondo de esa escena (JPG o PNG). Puedes usar un escenario distinto en cada toma; si falta uno, el vídeo no se generará. Los personajes usan sus PNG cargados en la sección Personajes.</p>
+      <p style={{ color: '#b9b6c4' }}>Cada toma tiene su propio diálogo. La página crea automáticamente un escenario 2D según las palabras y acciones del guion; si quieres, puedes subir una imagen de fondo para reemplazar el escenario automático. Los personajes usan sus PNG cargados en la sección Personajes.</p>
       <div style={{ display: 'grid', gap: 12 }}>
         {Array.from({ length: selectedTakes }, (_, index) => {
           const lines = (parsed.shots[index] || []).map((line) => `${line.voice}: ${line.text}${line.action ? ` [ACCIÓN: ${line.action}]` : ''}`).join('\n');
@@ -662,9 +824,9 @@ export default function App() {
                 return [...old, ...found.filter((name) => !known.has(name)).map((name) => ({ name, file: null }))];
               });
             }} rows={4} style={{ width: '100%', boxSizing: 'border-box', padding: 12, color: '#fff', background: '#111014', border: '1px solid #33313d', borderRadius: 10, font: '14px system-ui' }} />
-            <label style={{ display: 'block', marginTop: 10, padding: 10, borderRadius: 9, background: '#30283a', color: '#ffdf75' }}>🖼️ SUBIR IMAGEN DE FONDO · TOMA {index + 1}
+            <label style={{ display: 'block', marginTop: 10, padding: 10, borderRadius: 9, background: '#30283a', color: '#ffdf75' }}>🖼️ FONDO PERSONALIZADO (OPCIONAL) · TOMA {index + 1}
               <input aria-label={`Escenario de toma ${index + 1}`} type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" disabled={busy} onChange={(event) => { const file = event.target.files?.[0] || null; if (file && !isJpgOrPng(file)) { setError('Los escenarios deben estar en JPG o PNG.'); event.target.value = ''; return; } setError(''); setTakeBackgroundFiles((old) => { const next = [...old]; next[index] = file; return next; }); }} style={{ display: 'block', width: '100%', marginTop: 8, color: '#fff' }} />
-              <span style={{ display: 'block', marginTop: 5, color: takeBackgroundFiles[index] ? '#83d67a' : '#ffb0bd', fontSize: 12 }}>{takeBackgroundFiles[index] ? `Fondo cargado: ${takeBackgroundFiles[index].name}` : `Falta subir el escenario de la Toma ${index + 1}`}</span>
+              <span style={{ display: 'block', marginTop: 5, color: takeBackgroundFiles[index] ? '#83d67a' : '#ffb0bd', fontSize: 12 }}>{takeBackgroundFiles[index] ? `Fondo personalizado: ${takeBackgroundFiles[index].name}` : `Escenario automático según el guion`}</span>
             </label>
           </div>;
         })}
@@ -677,7 +839,7 @@ export default function App() {
     </section>
     <section style={{ ...panel, border: '1px solid rgba(255,212,92,.55)', background: 'linear-gradient(135deg,rgba(255,212,92,.13),rgba(255,111,156,.08))' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><b style={{ color: '#ffdf75', fontSize: 17 }}>🧠 Directora IA · La Pauta</b><span style={{ color: '#b9f4d0', fontSize: 11 }}>ANÁLISIS LOCAL ACTIVO</span></div>
-      <p style={{ color: '#e2dce9', lineHeight: 1.55 }}>Analiza el guion, detecta quién participa en cada toma y prepara emociones, acciones y encuadres para cada turno. El plan se actualiza al editar el guion.</p>
+      <p style={{ color: '#e2dce9', lineHeight: 1.55 }}>Analiza el guion, detecta quién participa y el lugar de cada toma, y prepara escenarios 2D, emociones, acciones y encuadres. El plan se actualiza al editar el guion.</p>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}><span style={{ background: '#30283a', borderRadius: 20, padding: '6px 10px', fontSize: 11 }}>{directorSummary.shots} tomas</span><span style={{ background: '#30283a', borderRadius: 20, padding: '6px 10px', fontSize: 11 }}>{directorSummary.dialogueLines} diálogos</span><span style={{ background: '#30283a', borderRadius: 20, padding: '6px 10px', fontSize: 11 }}>{directorSummary.actors} personajes</span></div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 9 }}>{directorPlan.shots.map((shot) => <div key={shot.number} style={{ background: 'rgba(12,10,18,.55)', border: '1px solid rgba(255,255,255,.08)', borderRadius: 12, padding: 11 }}><b style={{ color: '#ffdf75', fontSize: 12 }}>TOMA {shot.number}</b><div style={{ color: '#fff', fontSize: 12, marginTop: 5 }}>{shot.summary}</div><div style={{ color: '#b9b6c4', fontSize: 11, marginTop: 6 }}>En escena: {shot.cast.join(', ') || '—'}</div>{shot.performances.map((p,j)=><div key={j} style={{ color: '#d7c8f2', fontSize: 10, marginTop: 5 }}>{p.speaker}: {p.emotion} · {p.action} · cámara {p.camera}</div>)}</div>)}</div>
       <p style={{ color: '#ffcf82', fontSize: 10, lineHeight: 1.5, marginBottom: 0 }}>Transparencia: esta primera versión es un motor propio de dirección por reglas y continuidad; todavía no es un modelo neuronal generativo ni crea imágenes nuevas por sí solo. No usa Runway, Kling ni otro generador externo.</p>
