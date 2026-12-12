@@ -385,8 +385,13 @@ export default function App() {
       setStatus('Generando voces en español para cada toma…');
       const voiceTracks = await buildSpanishVoiceTracks(parsed.shots, characters, voiceAssignments);
       setStatus('Preparando fotos y diálogos para el servidor propio…');
+      const remoteCharacters = [];
+      for (const person of characters) {
+        const file = person.file && person.file.type !== 'image/png' ? await convertCharacterToPng(person.file) : person.file;
+        remoteCharacters.push({ ...person, file, normalizedName: normalize(person.name.trim()) });
+      }
       const payload = await buildProductionPayload({
-        characters: characters.map((person) => ({ ...person, normalizedName: normalize(person.name.trim()) })),
+        characters: remoteCharacters,
         shots: parsed.shots,
         format,
         voiceAssignments,
