@@ -173,7 +173,7 @@ export default function App() {
   const [characters, setCharacters] = useState(() => { const first = randomCharacterName(); return [{ name: first, file: null }, { name: randomCharacterName([first]), file: null }]; });
   const [takeBackgroundFiles, setTakeBackgroundFiles] = useState(() => Array.from({ length: 2 }, () => null));
   const [voiceAssignments, setVoiceAssignments] = useState({});
-  const [script, setScript] = useState('');
+  const [script, setScript] = useState(() => `TOMA 1\n${characters[0].name}: Hola, tenemos que hablar.\n${characters[1].name}: Claro, dime qué sucede.\n\nTOMA 2\n${characters[0].name}: Quiero que empecemos de nuevo.\n${characters[1].name}: Me parece bien. Hablemos con sinceridad.`);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
