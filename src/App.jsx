@@ -267,6 +267,7 @@ export default function App() {
   const [serverUrl, setServerUrl] = useState(() => {
     try { return localStorage.getItem('pauta-videoshot-server') || ''; } catch { return ''; }
   });
+  const [serverToken, setServerToken] = useState(() => { try { return localStorage.getItem('pauta-videoshot-server-token') || ''; } catch { return ''; } });
   const [serverStatus, setServerStatus] = useState({ online: false, generationReady: false, message: 'Conecta tu servidor propio para habilitar la generación remota.' });
   const [serverChecking, setServerChecking] = useState(false);
   const canvasRef = useRef(null);
@@ -288,18 +289,20 @@ export default function App() {
       setServerStatus({ online: false, generationReady: false, message: 'Aún no hay un servidor propio conectado.' });
       return () => { active = false; };
     }
-    checkProductionServer(serverUrl).then((status) => { if (active) setServerStatus(status); });
+    checkProductionServer(serverUrl, fetch, serverToken).then((status) => { if (active) setServerStatus(status); });
     return () => { active = false; };
-  }, [serverUrl]);
+  }, [serverUrl, serverToken]);
 
   async function verifyProductionServer() {
     setServerChecking(true);
-    const status = await checkProductionServer(serverUrl);
+    const status = await checkProductionServer(serverUrl, fetch, serverToken);
     setServerStatus(status);
     setServerChecking(false);
     try {
       if (serverUrl.trim()) localStorage.setItem('pauta-videoshot-server', serverUrl.trim());
       else localStorage.removeItem('pauta-videoshot-server');
+      if (serverToken.trim()) localStorage.setItem('pauta-videoshot-server-token', serverToken.trim());
+      else localStorage.removeItem('pauta-videoshot-server-token');
     } catch { /* El almacenamiento del navegador puede estar deshabilitado. */ }
   }
 
@@ -317,9 +320,10 @@ export default function App() {
         format,
         voiceAssignments,
       });
-      const jobId = await submitProductionJob(serverUrl, payload);
+      const jobId = await submitProductionJob(serverUrl, payload, fetch, serverToken);
       setStatus('Trabajo enviado al servidor. Esperando la producción…');
       const result = await waitForProductionResult(serverUrl, jobId, {
+        token: serverToken,
         onProgress: (job) => setStatus(`Producción propia: ${job.phase || job.status} · ${Math.round(job.progress || 0)}%`),
       });
       setVideo(result.url);
@@ -885,8 +889,9 @@ export default function App() {
     </section>
     <section style={{ ...panel, border: '1px solid rgba(255,212,92,.5)' }}>
       <b>Servidor propio de producción</b>
-      <p style={{ color: '#d2d0da', lineHeight: 1.5 }}>La página puede enviar las fotos y el guion a tu propio servidor. La dirección se guarda solo en este navegador. No escribas aquí contraseñas ni claves privadas.</p>
+      <p style={{ color: '#d2d0da', lineHeight: 1.5 }}>La página puede enviar las fotos y el guion a tu propio servidor. La dirección y el token de acceso de tu servidor se guardan solo en este navegador. La clave del proveedor de vídeo va únicamente en el servidor; nunca la pegues aquí.</p>
       <input aria-label="Dirección del servidor propio" value={serverUrl} disabled={busy} onChange={(event) => setServerUrl(event.target.value)} placeholder="https://tu-servidor.com" style={{ width: '100%', boxSizing: 'border-box', padding: 11, borderRadius: 9, background: '#111014', color: '#fff', border: '1px solid #494555' }} />
+      <input aria-label="Token de acceso del servidor" type="password" autoComplete="off" value={serverToken} disabled={busy} onChange={(event) => setServerToken(event.target.value)} placeholder="Token de acceso del servidor" style={{ width: '100%', boxSizing: 'border-box', padding: 11, marginTop: 8, borderRadius: 9, background: '#111014', color: '#fff', border: '1px solid #494555' }} />
       <button type="button" disabled={busy || serverChecking} onClick={verifyProductionServer} style={{ ...button, marginTop: 10, background: '#393247', color: '#fff' }}>{serverChecking ? 'Comprobando…' : 'Comprobar servidor'}</button>
       <p role="status" style={{ color: serverStatus.generationReady ? '#83d67a' : '#ffcf82', fontSize: 12, lineHeight: 1.5, marginBottom: 0 }}>
         {serverStatus.online ? 'Servidor conectado. ' : ''}{serverStatus.message}
