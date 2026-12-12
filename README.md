@@ -18,13 +18,11 @@ La página prepara los personajes en un escenario Canvas 2D ligero. Cada persona
 - La voz web utiliza Puter.js y necesita conexión a internet. La prueba automatizada simula el servicio de voz, por lo que no demuestra la disponibilidad de Puter en todos los teléfonos.
 - Para exportar, se intenta MP4 H.264/AAC con WebCodecs cuando ambos códecs están disponibles. Si el dispositivo no los admite, se usa WebM VP9/VP8 + Opus. La extensión se elige según el formato real; no se etiqueta un vídeo VP9/Opus como MP4.
 
-## Generación remota con proveedor de vídeo
+## Generación remota con varios proveedores
 
-La rama de producción incorpora un primer adaptador real para Agnes Video 2.5 Flash. Envía las fotos de los personajes que hablan como referencias, genera tres clips de 10 segundos por TOMA y concatena los clips en un MP4 mediante FFmpeg. La API privada debe ejecutarse en un servidor con FFmpeg; GitHub Pages solo sirve la interfaz.
+La API del servidor puede usar Agnes Video 2.5 Flash y Zhipu CogVideoX-3. En modo `auto`, si ambas claves están configuradas, reparte tomas completas entre ambos; con una sola usa el proveedor disponible. Cada toma se construye con tres clips de 10 segundos y se ensambla en un MP4. La interfaz prepara la voz española mediante el servicio Puter.js existente y el servidor la mezcla con subtítulos por frase.
 
-La modalidad Flash se anuncia como gratuita durante una promoción, no como un servicio gratuito garantizado para siempre. Hace falta una clave de proveedor configurada como secreto del servidor. No introduzcas claves privadas en la página ni en el repositorio.
-
-Esta primera integración todavía no es un sistema multi-proveedor: el segundo proveedor, la voz española independiente y la mezcla final de audio quedan pendientes de pruebas e implementación. Consulta [API_SERVIDOR.md](docs/API_SERVIDOR.md) para configuración y límites. La integración simulada de CI no sustituye una generación real con una clave válida.
+Agnes Flash tiene una promoción gratuita anunciada por tiempo limitado, no una garantía permanente. CogVideoX-3 no debe tratarse como gratuito: confirma el precio en tu cuenta antes de usarlo. La integración todavía requiere claves válidas y desplegar el servidor con FFmpeg; GitHub Pages por sí solo no genera vídeo. Las pruebas CI simulan a los proveedores y no sustituyen una generación real. Consulta [docs/API_SERVIDOR.md](docs/API_SERVIDOR.md) para variables, límites y despliegue.
 
 ## Guion
 
