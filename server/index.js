@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { createAgnesVideoPipeline } from './providers/agnes-video.js';
 import { createCogVideoX3Pipeline } from './providers/cogvideox3.js';
+import { createBalancedVideoPipeline } from './providers/multi-provider.js';
 
 const MAX_BODY_BYTES = 40 * 1024 * 1024;
 const MAX_IMAGE_CHARS = 6 * 1024 * 1024;
@@ -30,7 +31,7 @@ async function readJson(req) {
   for await (const chunk of req) {
     size += chunk.length;
     if (size > MAX_BODY_BYTES) {
-      const error = new Error('La solicitud supera el límite de 28 MB.');
+      const error = new Error('La solicitud supera el límite de 40 MB.');
       error.status = 413;
       throw error;
     }
@@ -111,15 +112,14 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
         status: 'online',
         generationReady: Boolean(pipeline?.process && apiToken),
         pipeline: pipeline?.name || 'not-configured',
-        message: pipeline?.process
-          ? 'El adaptador de producción está conectado.'
-          : !apiToken ? 'Falta configurar VIDEO_API_TOKEN para proteger la API.' : 'La API está activa, pero falta configurar un proveedor de vídeo.',
+        message: !apiToken ? 'Falta configurar VIDEO_API_TOKEN para proteger la API.' : pipeline?.process ? 'El adaptador de producción está conectado.' : 'La API está activa, pero falta configurar un proveedor de vídeo.',
       });
     }
 
+    const isVideoRoute = req.method === 'GET' && /^\\/api\\/jobs\\/[0-9a-f-]{36}\\/video$/i.test(url.pathname);
     const isJobRoute = url.pathname.startsWith('/api/jobs/');
     const isCreateRoute = req.method === 'POST' && url.pathname === '/api/jobs';
-    if ((isCreateRoute || isJobRoute) && !secureTokenMatch(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''), apiToken)) {
+    if ((isCreateRoute || (isJobRoute && !isVideoRoute)) && !secureTokenMatch(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''), apiToken)) {
       return send(res, apiToken ? 401 : 503, {
         error: apiToken ? 'UNAUTHORIZED' : 'API_TOKEN_NOT_CONFIGURED',
         message: apiToken ? 'Token de acceso del servidor incorrecto.' : 'El servidor debe configurar VIDEO_API_TOKEN antes de aceptar trabajos.',
@@ -217,16 +217,21 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const port = Number(process.env.PORT || 8787);
-  const selectedProvider = String(process.env.VIDEO_PROVIDER || '').toLowerCase();
-  const pipeline = selectedProvider === 'zhipu'
-    ? (process.env.ZHIPU_API_KEY && process.env.PUBLIC_BASE_URL ? createCogVideoX3Pipeline() : null)
-    : selectedProvider === 'agnes'
-      ? (process.env.AGNES_API_KEY && process.env.PUBLIC_BASE_URL ? createAgnesVideoPipeline() : null)
-      : process.env.AGNES_API_KEY && process.env.PUBLIC_BASE_URL
-        ? createAgnesVideoPipeline()
-        : process.env.ZHIPU_API_KEY && process.env.PUBLIC_BASE_URL
-          ? createCogVideoX3Pipeline()
-          : null;
+  const selectedProvider = String(process.env.VIDEO_PROVIDER || 'auto').toLowerCase();
+  const hasAgnes = Boolean(process.env.AGNES_API_KEY && process.env.PUBLIC_BASE_URL);
+  const hasZhipu = Boolean(process.env.ZHIPU_API_KEY && process.env.PUBLIC_BASE_URL);
+  const providers = [];
+  if (hasAgnes) providers.push(createAgnesVideoPipeline());
+  if (hasZhipu) providers.push(createCogVideoX3Pipeline());
+  const pipeline = selectedProvider === 'agnes'
+    ? (hasAgnes ? providers.find((item) => item.name === 'agnes-video-2.5-flash') : null)
+    : selectedProvider === 'zhipu'
+      ? (hasZhipu ? providers.find((item) => item.name === 'zhipu-cogvideox-3') : null)
+      : selectedProvider === 'balanced'
+        ? (providers.length === 2 ? createBalancedVideoPipeline({ providers }) : null)
+        : providers.length === 2
+          ? createBalancedVideoPipeline({ providers })
+          : providers[0] || null;
   const server = createVideoShotServer({ pipeline, apiToken: process.env.VIDEO_API_TOKEN });
   server.listen(port, '0.0.0.0', () => {
     console.log(`La Pauta VideoShot API escuchando en el puerto ${port}. Motor: ${pipeline?.name || 'no configurado'}.`);
