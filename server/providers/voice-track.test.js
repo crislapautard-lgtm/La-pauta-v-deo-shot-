@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildSrt, combineVoiceTracks, muxSpanishVoiceTrack } from './voice-track.js';
+import { buildSrt, combineVoiceTracks, generateSpanishVoiceTracks, muxSpanishVoiceTrack } from './voice-track.js';
 
 function wav(samples = 800) {
   const pcm = Buffer.alloc(samples * 2);
@@ -67,4 +67,40 @@ test('mezcla voz, rellena silencio y añade subtítulos al MP4', async () => {
 
 test('rechaza una pista que no sea WAV Base64', () => {
   assert.throws(() => combineVoiceTracks([{ dataUrl: 'data:audio/mp3;base64,AAAA' }]), /WAV Base64/);
+});
+
+
+test('genera voces en español en el servidor y conserva los subtítulos por personaje', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'pauta-espeak-test-'));
+  const image = { mimeType: 'image/png', dataUrl: 'data:image/png;base64,aGVsbG8=' };
+  const characters = [
+    { id: 'maria', name: 'MARÍA', voiceId: 'Lupe', image },
+    { id: 'pedro', name: 'PEDRO', voiceId: 'Pedro', image },
+  ];
+  const takes = [{
+    number: 1,
+    dialogues: [
+      { characterId: 'maria', text: 'Hola, Pedro.' },
+      { characterId: 'pedro', text: 'Hola, María.' },
+    ],
+  }];
+  const wavBytes = Buffer.from(wav(1600).split(',')[1], 'base64');
+  const calls = [];
+  try {
+    const tracks = await generateSpanishVoiceTracks(takes, characters, {
+      workDir: directory,
+      runEspeak: async (args) => {
+        calls.push(args);
+        await writeFile(args[9], wavBytes);
+      },
+    });
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0][1], 'es');
+    assert.ok(tracks[0].dataUrl.startsWith('data:audio/wav;base64,'));
+    assert.deepEqual(tracks[0].cues.map((cue) => cue.speaker), ['MARÍA', 'PEDRO']);
+    assert.equal(tracks[0].cues.length, 2);
+    assert.ok(tracks[0].cues[1].startSeconds > tracks[0].cues[0].endSeconds);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
