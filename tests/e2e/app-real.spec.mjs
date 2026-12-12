@@ -245,7 +245,7 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
 
   const frameRows=[];
   for(let shot=0;shot<2;shot++){
-    for(const pct of [0.2,0.5,0.85]){
+    for(const pct of [0.2,0.35,0.5,0.65,0.85]){
       const time=shotDurations.slice(0,shot).reduce((a,b)=>a+b,0)+shotDurations[shot]*pct;
       const name=`toma${shot+1}_${Math.round(pct*100)}.png`;
       const frame=path.join(framesDir,name);
@@ -266,8 +266,8 @@ test('Fase 1c: genera, descarga y analiza el vídeo de la aplicación real',asyn
   }
   const difference=execFileSync('ffmpeg',['-i',file,'-vf',`select='eq(n,30)',scale=96:96,tile=1x1`,'-frames:v','1','-f','md5','-'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
   expect(difference).toBeTruthy();
-  const shotOneMotion=await comparePngs(page,path.join(framesDir,'toma1_20.png'),path.join(framesDir,'toma1_85.png'));
-  const shotTwoMotion=await comparePngs(page,path.join(framesDir,'toma2_20.png'),path.join(framesDir,'toma2_85.png'));
+  const shotOneMotion=await comparePngs(page,path.join(framesDir,'toma1_35.png'),path.join(framesDir,'toma1_65.png'));
+  const shotTwoMotion=await comparePngs(page,path.join(framesDir,'toma2_35.png'),path.join(framesDir,'toma2_65.png'));
   const betweenShots=await comparePngs(page,path.join(framesDir,'toma1_50.png'),path.join(framesDir,'toma2_50.png'));
   expect(shotOneMotion.centralDifference,'gestos visibles durante la toma de diálogo').toBeGreaterThan(.01);
   expect(shotTwoMotion.centralDifference,'movimiento visible dentro de toma 2').toBeGreaterThan(.01);
