@@ -22,7 +22,9 @@ function characterImage(take, characters) {
   if (!/^data:image\/(png|jpeg|jpg);base64,/i.test(person.image.dataUrl)) {
     throw new Error(`La foto de ${person.name} debe ser PNG o JPG para CogVideoX-3.`);
   }
-  if (Buffer.byteLength(person.image.dataUrl, 'utf8') > 5 * 1024 * 1024) {
+  const encoded = person.image.dataUrl.slice(person.image.dataUrl.indexOf(',') + 1);
+  const decodedBytes = Math.floor(encoded.length * 3 / 4) - (encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0);
+  if (decodedBytes > 5 * 1024 * 1024) {
     throw new Error(`La foto de ${person.name} supera el límite de 5 MB de CogVideoX-3.`);
   }
   return person;
@@ -37,11 +39,11 @@ export function buildCogVideoX3Request(take, characters, format, variation = 0) 
   const prompt = [
     'Animación 2D de fruti-novela tropical, caricatura de telenovela latina, conservar el personaje de la imagen de referencia.',
     `Personaje principal: ${person.name}.`,
-    dialogue,
+    `Diálogo de referencia para las expresiones: ${dialogue}.`,
     actions ? `Acciones: ${actions}.` : 'Gestos expresivos y movimiento corporal natural.',
     camera,
     format === '9:16' ? 'Vídeo vertical 9:16.' : 'Vídeo horizontal 16:9.',
-    'Mantener la identidad visual, sin subtítulos ni texto superpuesto.',
+    'El diálogo y la voz se añaden después en español; no dibujar palabras ni subtítulos. Mantener la identidad visual.',
   ].join(' ').slice(0, 512);
   return {
     model: MODEL,
