@@ -1,7 +1,7 @@
 # Progreso — La Pauta VideoShot
 
 ## Dirección fija del proyecto
-La aplicación es exclusivamente una fruti-novela de caricaturas animadas 2D. El motor activo es Canvas 2D y debe seguir siendo ligero para Android de gama baja. No se desarrollará ni se cargará un motor 3D.
+La aplicación es exclusivamente una fruti-novela de caricaturas animadas 2D. El motor activo y futuro es Canvas 2D y debe seguir siendo ligero para Android de gama baja.
 
 ## Estado de la rama
 - Rama de trabajo: `fix/usar-fotos-y-escenarios-por-toma`
