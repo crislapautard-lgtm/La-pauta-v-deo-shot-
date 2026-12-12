@@ -103,7 +103,7 @@ async function setCharacterNames(page, first='RUBEN', second='LUISA') {
 }
 
 async function uploadTwoPhotos(page, invalidFirst = false) {
-  const inputs=page.locator('input[type="file"][accept="image/png,.png"]');
+  const inputs=page.locator('input[type="file"][aria-label^="Imagen PNG del personaje"]');
   await inputs.nth(0).setInputFiles({
     name: invalidFirst ? 'foto-invalida.png' : 'ruben.png',
     mimeType: 'image/png',
