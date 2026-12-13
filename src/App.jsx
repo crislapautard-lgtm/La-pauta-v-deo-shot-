@@ -227,6 +227,7 @@ export default function App() {
   const parsed = useMemo(() => parseScript(script), [script]);
   const shotCount = parsed.shots.length;
   const speakers = useMemo(() => [...new Set(parsed.shots.flat().map((line) => line.voice))], [parsed.shots]);
+  useEffect(() => { setSelectedTakes(Math.max(1, shotCount)); }, [shotCount]);
   const directorPlan = useMemo(() => buildDirectorPlan(parsed.shots), [parsed.shots]);
   const directorSummary = useMemo(() => directorStatus(directorPlan), [directorPlan]);
 
@@ -264,7 +265,7 @@ export default function App() {
     setError(''); setStatus(''); setVideo(''); setVideoDownload('');
     if (parsed.error) { setError(parsed.error); return; }
     if (!parsed.shots[0]?.length) { setError('Completa la TOMA 1 con al menos un diálogo de personaje.'); return; }
-    if (shotCount < 2 || shotCount > 6 || shotCount !== selectedTakes) { setError('Completa las 2 a 6 tomas seleccionadas antes de enviar el guion.'); return; }
+    if (shotCount < 1 || shotCount > 12 || parsed.shots.some((take) => !take.length)) { setError('El guion debe tener entre 1 y 12 tomas y cada toma debe incluir al menos un diálogo válido. Usa TOMA 1, TOMA 2, etc.'); return; }
     const missingCharacter = characters.find((person) => speakers.some((speaker) => normalize(speaker) === normalize(person.name.trim())) && !person.file);
     if (missingCharacter) { setError(`Falta la fotografía de ${missingCharacter.name.trim().toUpperCase()}.`); return; }
     if (!serverStatus.generationReady) { setError('Conecta un servidor propio con un motor generativo disponible antes de producir el vídeo.'); return; }
@@ -352,59 +353,9 @@ export default function App() {
         Generar en mi servidor propio
       </button>
     </section>
-    <section style={{ ...panel, border: '2px solid #ffd45c', background: 'linear-gradient(135deg,rgba(255,212,92,.16),rgba(255,111,156,.10))' }}><b style={{ color: '#ffd45c', fontSize: 17 }}>IMPORTANTE: PERSONAJES 2D TIPO CARICATURA</b><p style={{ marginBottom: 0, lineHeight: 1.6 }}>Todos los personajes deben ser caricaturas 2D. Cada uno habla solo cuando le corresponde según el guion. La aplicación no utiliza narrador ni voz en off. Elige de 2 a 6 tomas. En cada toma aparecen únicamente los personajes que participan en sus diálogos; puedes cambiar de escenario en cada toma.</p></section>
+    <section style={{ ...panel, border: '2px solid #ffd45c', background: 'linear-gradient(135deg,rgba(255,212,92,.16),rgba(255,111,156,.10))' }}><b style={{ color: '#ffd45c', fontSize: 17 }}>IMPORTANTE: PERSONAJES 2D TIPO CARICATURA</b><p style={{ marginBottom: 0, lineHeight: 1.6 }}>Todos los personajes deben ser caricaturas 2D. Cada uno habla solo cuando le corresponde según el guion. La aplicación no utiliza narrador ni voz en off. Escribe toda la historia en un solo cuadro y marca sus divisiones con TOMA 1, TOMA 2, etc. El número de tomas se detecta automáticamente.</p></section>
     <p style={{ color: '#b9b6c4' }}>Sube las fotos, elige o inventa los nombres de tus personajes y escribe sus diálogos. No hay nombres obligatorios ni personajes fijos.</p>
-    <section style={panel}><b>Formato y tomas</b><p style={{ color: '#ffcf82', fontSize: 12, lineHeight: 1.5 }}>Perfil del dispositivo: {runtimeProfile.label}. {runtimeProfile.description} Resolución de salida: {dimensions[0]} × {dimensions[1]} · {runtimeProfile.frameRate} FPS.</p><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>{Object.keys(FORMATS).map((key) => <button key={key} style={{ ...button, background: format === key ? '#ffd45c' : '#33313d', color: format === key ? '#111' : '#fff' }} onClick={() => { setFormat(key); setVideo(''); }}>{key} {key === '9:16' ? 'vertical' : 'horizontal'}</button>)}<label style={{ color: '#fff', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>Número de tomas <select value={selectedTakes} disabled={busy} onChange={(event) => { const count = Number(event.target.value); setSelectedTakes(count); setScript((old) => resizeScriptTakes(old, count)); setVideo(''); setError(''); }} style={{ padding: '8px 10px', borderRadius: 8, color: '#fff', background: '#211f2c', border: '1px solid #71677f' }}>{[2,3,4,5,6].map((count) => <option key={count} value={count}>{count} tomas</option>)}</select></label><span style={{ color: '#d2d0da', fontSize: 13 }}>Tomas del guion: {shotCount}/{selectedTakes}</span></div></section>
-
-    <section style={panel}>
-      <b>🎨 Millones de colores y formas</b>
-      <p style={{color:'#b9b6c4',fontSize:12}}>Selecciona qué elemento quieres colorear. Los cambios de fondo, personajes y subtítulos se incorporan al vídeo exportado.</p>
-      <label style={{display:'block',marginBottom:7}}>Aplicar color a
-        <select value={colorTarget} onChange={e=>setColorTarget(e.target.value)} style={{display:'block',width:'100%',marginTop:5,padding:10,borderRadius:8,background:'#111014',color:'#fff'}}>
-          <option value="background">Escenario</option><option value="character">Personaje</option><option value="text">Texto / subtítulos</option>
-        </select>
-      </label>
-      {colorTarget==='character' && <select value={selectedCharacterColor} onChange={e=>setSelectedCharacterColor(e.target.value)} style={{width:'100%',padding:9,marginBottom:9,background:'#111014',color:'#fff',borderRadius:8}}><option value="">Selecciona personaje</option>{characters.map(p=><option key={p.name} value={normalize(p.name.trim())}>{p.name}</option>)}</select>}
-      {colorTarget==='background' && <select aria-label="Escenario que recibirá el color" value={selectedSceneColor} onChange={e=>setSelectedSceneColor(e.target.value)} style={{width:'100%',padding:9,marginBottom:9,background:'#111014',color:'#fff',borderRadius:8}}><option value="all">Todos los escenarios</option>{Array.from({length:selectedTakes},(_,i)=><option key={i} value={String(i)}>Solo TOMA {i+1}</option>)}</select>}
-      <div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
-        <input aria-label="Selector de color" type="color" value={color.hex} onChange={e=>updateColor({hex:e.target.value})}/>
-        <input aria-label="Código HEX" value={color.hex} onChange={e=>updateColor({hex:e.target.value})} style={{width:115,padding:8,background:'#111014',color:'#fff',border:'1px solid #555',borderRadius:8}}/>
-        <div style={{width:58,height:42,borderRadius:9,background:color.hex,opacity:color.a,border:'1px solid #fff'}}/>
-        <button type="button" style={button} onClick={()=>updateColor({h:Math.floor(Math.random()*361),s:Math.floor(Math.random()*101),l:Math.floor(Math.random()*101)})}>🎲 Aleatorio</button>
-        <button type="button" style={{...button,background:'#393247',color:'#fff'}} onClick={()=>navigator.clipboard?.writeText(color.hex)}>📋 Copiar HEX</button>
-      </div>
-      {[[ 'h','Tono (Hue)',0,360,1],['s','Saturación',0,100,1],['l','Brillo',0,100,1],['a','Opacidad',0,1,.01]].map(([key,label,min,max,step])=><label key={key} style={{display:'block',marginTop:10,fontSize:12}}>{label}: {color[key]}{key==='h'?'°':key==='a'?'':'%'}<input type="range" min={min} max={max} step={step} value={color[key]} onChange={e=>updateColor({[key]:Number(e.target.value)})} style={{display:'block',width:'100%'}}/></label>)}
-      <div style={{display:'flex',gap:6,flexWrap:'wrap',marginTop:12}}>{Object.entries(COLOR_PALETTES).map(([name,swatches])=><div key={name} style={{background:'#252131',padding:7,borderRadius:9}}><button type="button" onClick={()=>applyPalette(name)} style={{...button,padding:'6px 9px',fontSize:11,background:'#393247',color:'#fff'}}>{({romantico:'💕 Romántico',tropical:'🌴 Tropical',neon:'⚡ Neón',pastel:'🍭 Pastel',atardecer:'🌅 Atardecer',noche:'🌙 Noche',dominicano:'🇩🇴 Dominicano'})[name]}</button><div style={{display:'flex',gap:3,marginTop:5}}>{swatches.map(hex=><button key={hex} aria-label={'Color '+hex} onClick={()=>updateColor({hex})} style={{width:18,height:18,borderRadius:20,border:0,background:hex}}/>)}</div></div>)}</div>
-      <div style={{borderTop:'1px solid #494555',marginTop:15,paddingTop:13}}>
-        <b>⭐ Formas para la escena</b>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(125px,1fr))',gap:8,marginTop:9}}>
-          <select value={shapeType} onChange={e=>setShapeType(e.target.value)} style={{padding:9,background:'#111014',color:'#fff',borderRadius:8}}>{Object.keys(SHAPE_PATHS).map(k=><option key={k} value={k}>{({corazon:'❤️ Corazón',estrella:'⭐ Estrella',circulo:'🔵 Círculo',cuadrado:'◼️ Cuadrado',triangulo:'🔺 Triángulo',nube:'☁️ Nube',gota:'💧 Gota',rayo:'⚡ Rayo',luna:'🌙 Luna',flor:'🌸 Flor',hoja:'🍃 Hoja',diamante:'💎 Diamante',flecha:'➡️ Flecha',burbuja:'💬 Burbuja',brillo:'✨ Brillo',marco:'🖼️ Marco',globo:'🎈 Globo'})[k]}</option>)}</select>
-          <label style={{fontSize:11}}>Tamaño {shapeSize}<input type="range" min="20" max="300" value={shapeSize} onChange={e=>setShapeSize(Number(e.target.value))}/></label>
-          <label style={{fontSize:11}}>Rotación {shapeRotation}°<input type="range" min="0" max="360" value={shapeRotation} onChange={e=>setShapeRotation(Number(e.target.value))}/></label>
-          <label style={{fontSize:11,display:'flex',alignItems:'center',gap:7}}><input type="checkbox" checked={shapeFill} onChange={e=>setShapeFill(e.target.checked)}/> Rellenar forma nueva</label>
-          <label style={{fontSize:11}}>Grosor del borde {shapeStroke}<input type="range" min="0" max="16" value={shapeStroke} onChange={e=>setShapeStroke(Number(e.target.value))}/></label><label style={{fontSize:11}}>Color del borde<input type="color" value={shapeStrokeColor} onChange={e=>setShapeStrokeColor(e.target.value)}/></label>
-        </div>
-        <button type="button" onClick={addShape} style={{...button,marginTop:10}}>➕ Agregar forma a la escena</button>
-        {activeShape && shapes.some(x=>x.id===activeShape) && <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:9,marginTop:12,padding:10,background:'#211f2c',borderRadius:10}}>
-          <label style={{fontSize:11}}>Relleno <input type="color" value={shapes.find(x=>x.id===activeShape).fill} onChange={e=>updateActiveShape({fill:e.target.value})}/></label>
-          <label style={{fontSize:11}}>Borde <input type="color" value={shapes.find(x=>x.id===activeShape).stroke} onChange={e=>updateActiveShape({stroke:e.target.value})}/></label>
-          <label style={{fontSize:11}}>Tamaño <input type="range" min="20" max="300" value={shapes.find(x=>x.id===activeShape).size} onChange={e=>updateActiveShape({size:Number(e.target.value)})}/></label>
-          <label style={{fontSize:11}}>Rotación <input type="range" min="0" max="360" value={shapes.find(x=>x.id===activeShape).rotation} onChange={e=>updateActiveShape({rotation:Number(e.target.value)})}/></label>
-          <label style={{fontSize:11}}>Opacidad <input type="range" min="0" max="1" step=".01" value={shapes.find(x=>x.id===activeShape).alpha} onChange={e=>updateActiveShape({alpha:Number(e.target.value)})}/></label>
-          <label style={{fontSize:11}}>Grosor <input type="range" min="0" max="16" value={shapes.find(x=>x.id===activeShape).strokeWidth} onChange={e=>updateActiveShape({strokeWidth:Number(e.target.value)})}/></label>
-        </div>}
-
-        {shapes.length>0 && <div style={{display:'flex',gap:6,flexWrap:'wrap',marginTop:9}}>{shapes.map((shape,i)=><button key={shape.id} onClick={()=>setActiveShape(shape.id)} style={{...button,background:activeShape===shape.id?'#ffd45c':'#393247',color:activeShape===shape.id?'#111':'#fff',padding:'6px 9px',fontSize:11}}>Forma {i+1}</button>)}<button onClick={()=>{setShapes(old=>old.filter(x=>x.id!==activeShape));setActiveShape(null)}} style={{...button,background:'#6b293b',color:'#fff',padding:'6px 9px'}}>Eliminar seleccionada</button></div>}
-      </div>
-      <div style={{marginTop:14}}>
-        <b>Vista previa táctil: arrastra las formas con el dedo</b>
-        <div ref={editorRef} style={{position:'relative',width:'100%',aspectRatio:format==='9:16'?'9 / 16':'16 / 9',maxHeight:420,overflow:'hidden',borderRadius:12,background:'linear-gradient(145deg,#273d67,#f0b17d)',touchAction:'none',border:'1px solid #777'}}>
-          {shapes.map(shape=><svg key={shape.id} viewBox="0 0 100 100" onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);setActiveShape(shape.id)}} onPointerMove={e=>{if(e.buttons===1||e.pointerType==='touch')moveShape(shape.id,e)}} style={{position:'absolute',left:shape.x+'%',top:shape.y+'%',width:shape.size/100*22+'%',height:shape.size/100*22+'%',overflow:'visible',transform:'translate(-50%,-50%) rotate('+shape.rotation+'deg)',touchAction:'none',cursor:'grab'}}><path d={SHAPE_PATHS[shape.type]} fill={shape.type==='marco'?'none':shape.fill} fillOpacity={shape.alpha} stroke={activeShape===shape.id?'#fff':shape.stroke} strokeWidth={shape.strokeWidth} vectorEffect="non-scaling-stroke"/></svg>)}
-        </div>
-        <p style={{fontSize:11,color:'#ffcf82'}}>Las formas se incluyen en el render final. Selecciona una y arrástrala para colocarla donde quieras.</p>
-      </div>
-    </section>
-
+    <section style={panel}><b>Formato del vídeo</b><p style={{ color: '#ffcf82', fontSize: 12 }}>Perfil: {runtimeProfile.label}. Resolución: {dimensions[0]} × {dimensions[1]} · {runtimeProfile.frameRate} FPS.</p>{Object.keys(FORMATS).map((key) => <button key={key} style={{ ...button, background: format === key ? '#ffd45c' : '#33313d', color: format === key ? '#111' : '#fff' }} onClick={() => { setFormat(key); setVideo(''); }}>{key} {key === '9:16' ? 'vertical' : 'horizontal'}</button>)}<p style={{ color: '#d2d0da', fontSize: 12 }}>El número de tomas se detecta automáticamente en el guion.</p></section>
     <section style={panel}><b>Personajes</b><p style={{ color: '#ffcf82', fontSize: 13 }}>Los nombres iniciales se eligen al azar, pero puedes escribir el nombre que prefieras o tocar «Nombre aleatorio». Usa esos mismos nombres delante de cada diálogo en las tomas. Cada personaje tiene una voz seleccionable e independiente.</p><p style={{ color: '#b9b6c4' }}>Sube cada personaje en PNG y elige su fruta. Si la imagen tiene fondo, el recorte superior se integra en la cabeza frutal y el cuerpo vectorial se anima por piezas. Si subes un PNG transparente de cuerpo entero, se conserva la ilustración completa y se anima como una figura, sin separar automáticamente brazos y piernas.</p><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 }}>{characters.map((person, index) => <div key={index} style={{ padding: 12, background: '#211f2c', borderRadius: 14 }}><input aria-label={`Nombre del personaje ${index + 1}`} value={person.name} disabled={busy} onChange={(event) => updateCharacter(index, { name: event.target.value })} placeholder="Escribe el nombre que quieras" style={{ width: '100%', boxSizing: 'border-box', padding: 9, background: '#111014', color: '#fff', border: '1px solid #494555', borderRadius: 8 }} /><button type="button" disabled={busy} onClick={() => updateCharacter(index, { name: randomCharacterName(characters.filter((_, i) => i !== index).map((item) => item.name)) })} style={{ marginTop: 6, padding: '6px 9px', borderRadius: 7, border: '1px solid #71677f', background: '#30283a', color: '#ffdf75', fontSize: 11 }}>🎲 Nombre aleatorio</button><label style={{ display: 'block', marginTop: 8, color: '#d8d1e6', fontSize: 12 }}>Fruta de la cabeza<select aria-label={`Fruta del personaje ${person.name || index + 1}`} value={person.fruitType || 'mango'} disabled={busy} onChange={(event) => updateCharacter(index, { fruitType: event.target.value })} style={{ display: 'block', width: '100%', marginTop: 5, padding: 9, color: '#fff', background: '#111014', border: '1px solid #71677f', borderRadius: 8 }}>{[['mango','Mango'],['strawberry','Fresa'],['orange','Naranja'],['apple','Manzana'],['pineapple','Piña'],['banana','Plátano'],['pear','Pera'],['coconut','Coco']].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label><label style={{ display: 'block', marginTop: 8, color: '#d8d1e6', fontSize: 12 }}>Voz asignada<select value={voiceAssignments[normalize(person.name.trim())] || assignedVoice(normalize(person.name.trim()), characters, voiceAssignments).id} disabled={busy || !person.name.trim()} onChange={(event) => setVoiceAssignments((old) => ({ ...old, [normalize(person.name.trim())]: event.target.value }))} style={{ display: 'block', width: '100%', marginTop: 5, padding: 9, color: '#fff', background: '#111014', border: '1px solid #71677f', borderRadius: 8 }}>{VOICE_PRESETS.map((voice) => <option key={voice.id} value={voice.id}>{voice.label}</option>)}</select></label><button type="button" disabled={busy} onClick={() => setCharacters((old) => old.filter((_, i) => i !== index))} style={{ display: 'block', marginTop: 7, padding: '6px 9px', borderRadius: 7, border: '1px solid #69404a', background: '#2b1d25', color: '#ffb0bd', fontSize: 11 }}>Quitar personaje</button><div style={{ marginTop: 10, padding: 10, background: '#393247', borderRadius: 8 }}>
   <label htmlFor={`character-image-${index}`} style={{ display: 'block', color: '#ffdf75', fontWeight: 800, padding: '10px 12px', background: '#51415f', border: '1px solid #8e789e', borderRadius: 8, textAlign: 'center', cursor: 'pointer' }}>🖼️ SELECCIONAR FOTO DE LA GALERÍA</label>
   <input id={`character-image-${index}`} aria-label={`Imagen PNG del personaje ${person.name || index + 1}`} type="file" accept="image/*" disabled={busy} onChange={async (event) => {
@@ -427,48 +378,20 @@ export default function App() {
 {person.file && <div style={{ color: '#83d67a', fontSize: 12, marginTop: 6 }}>✓ Personaje cargado: {person.file.name}</div>}</div>)}</div><button style={{ ...button, marginTop: 12 }} disabled={busy} onClick={() => setCharacters((old) => [...old, { name: randomCharacterName(old.map((person) => person.name)), file: null, fruitType: ['orange','apple','pineapple','banana','pear','coconut'][old.length % 6] }])}>+ Agregar personaje</button></section>
     <section style={{ ...panel, borderColor: 'rgba(255,207,130,.42)' }}><b>Personajes 2D · cómo obtener el mejor resultado</b><p style={{ color: '#ffcf82', lineHeight: 1.55 }}>Elige la fruta de cada personaje (mango, fresa, naranja, manzana, piña, plátano, pera o coco). Con una foto normal o PNG con fondo, se usa el recorte superior en la cabeza frutal y el cuerpo vectorial tiene animación por piezas. Con un PNG transparente de cuerpo entero, se conserva el diseño original y se mueve como sprite. Una foto humana no se convierte automáticamente en una ilustración frutal profesional.</p></section>
     <section style={panel}>
-      <b>Editor de tomas · {selectedTakes} de 6</b>
-      <p style={{ color: '#b9b6c4' }}>Cada toma tiene su propio diálogo. La página crea automáticamente un escenario 2D según las palabras y acciones del guion; si quieres, puedes subir una imagen de fondo para reemplazar el escenario automático. Los personajes usan sus PNG cargados en la sección Personajes.</p>
-      <div style={{ display: 'grid', gap: 12 }}>
-        {Array.from({ length: selectedTakes }, (_, index) => {
-          const lines = (parsed.shots[index] || []).map((line) => `${line.voice}: ${line.text}${line.action ? ` [ACCIÓN: ${line.action}]` : ''}`).join('\n');
-          const cast = [...new Set((parsed.shots[index] || []).map((line) => line.voice))];
-          return <div key={index} style={{ background: '#17141e', border: '1px solid #494555', borderRadius: 12, padding: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-              <b style={{ color: '#ffdf75' }}>TOMA {index + 1}</b>
-              <span style={{ color: '#b9b6c4', fontSize: 11 }}>{cast.length ? `En escena: ${cast.join(', ')}` : 'Sin diálogos todavía'}</span>
-            </div>
-            <textarea aria-label={`Diálogos de toma ${index + 1}`} value={lines} disabled={busy} placeholder={`${characters[0]?.name || 'PERSONAJE 1'}: Escribe aquí su diálogo.\n${characters[1]?.name || 'PERSONAJE 2'}: Escribe aquí su respuesta.`} onChange={(event) => {
-              const next = event.target.value;
-              setScript((old) => replaceScriptTake(old, index, next, selectedTakes));
-              setVideo('');
-              const found = detectSpeakerNames(next);
-              setCharacters((old) => {
-                const known = new Set(old.map((item) => normalize(item.name.trim())));
-                return [...old, ...found.filter((name) => !known.has(name)).map((name) => ({ name, file: null }))];
-              });
-            }} rows={4} style={{ width: '100%', boxSizing: 'border-box', padding: 12, color: '#fff', background: '#111014', border: '1px solid #33313d', borderRadius: 10, font: '14px system-ui' }} />
-            <label style={{ display: 'block', marginTop: 10, padding: 10, borderRadius: 9, background: '#30283a', color: '#ffdf75' }}>🖼️ FONDO PERSONALIZADO (OPCIONAL) · TOMA {index + 1}
-              <input aria-label={`Escenario de toma ${index + 1}`} type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" disabled={busy} onChange={(event) => { const file = event.target.files?.[0] || null; if (file && !isJpgOrPng(file)) { setError('Los escenarios deben estar en JPG o PNG.'); event.target.value = ''; return; } setError(''); setTakeBackgroundFiles((old) => { const next = [...old]; next[index] = file; return next; }); }} style={{ display: 'block', width: '100%', marginTop: 8, color: '#fff' }} />
-              <span style={{ display: 'block', marginTop: 5, color: takeBackgroundFiles[index] ? '#83d67a' : '#ffb0bd', fontSize: 12 }}>{takeBackgroundFiles[index] ? `Fondo personalizado: ${takeBackgroundFiles[index].name}` : `Escenario automático según el guion`}</span>
-            </label>
-          </div>;
-        })}
-      </div>
-      <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', marginTop: 12 }}>
-        <button type="button" disabled={busy || selectedTakes >= 6} onClick={() => { const count = Math.min(6, selectedTakes + 1); setSelectedTakes(count); setScript((old) => resizeScriptTakes(old, count)); setVideo(''); setError(''); }} style={button}>+ Agregar toma</button>
-        <button type="button" disabled={busy || selectedTakes <= 2} onClick={() => { const count = Math.max(2, selectedTakes - 1); setSelectedTakes(count); setScript((old) => resizeScriptTakes(old, count)); setVideo(''); setError(''); }} style={{ ...button, background: '#393247', color: '#fff' }}>− Quitar última toma</button>
-      </div>
-      <div style={{ color: parsed.error ? '#ff6f9c' : '#83d67a', marginTop: 10 }}>{parsed.error || `${parsed.shots.reduce((sum, shot) => sum + shot.length, 0)} líneas · ${speakers.join(', ')}`}</div>
+      <b>📝 Guion único inteligente</b>
+      <p style={{ color: '#b9b6c4', lineHeight: 1.55 }}>Escribe toda la historia en un solo cuadro. Divide las escenas escribiendo TOMA 1, TOMA 2, TOMA 3… y coloca debajo los diálogos con el formato PERSONAJE: diálogo.</p>
+      <p style={{ color: '#ffdf75' }}>{shotCount} tomas detectadas · {parsed.shots.reduce((sum, shot) => sum + shot.length, 0)} diálogos · {speakers.length} personajes hablantes</p>
+      <textarea aria-label="Guion completo de todas las tomas" value={script} disabled={busy} onChange={(event) => {
+        const next = event.target.value;
+        setScript(next); setVideo(''); setError('');
+        const found = detectSpeakerNames(next);
+        setCharacters((old) => {
+          const known = new Set(old.map((item) => normalize(item.name.trim())));
+          return [...old, ...found.filter((name) => !known.has(name)).map((name) => ({ name, file: null, fruitType: 'mango' }))];
+        });
+      }} rows={16} placeholder={"TOMA 1\nRUBÉN: Luisa, tenemos que hablar.\nLUISA: Te escucho.\n\nTOMA 2\nLUISA: Me voy, Rubén.\nRUBÉN: ¡Espera!"} style={{ width: '100%', minHeight: 280, boxSizing: 'border-box', padding: 14, color: '#fff', background: '#111014', border: '1px solid #71677f', borderRadius: 12, font: '14px/1.65 system-ui' }} />
+      <div style={{ color: parsed.error ? '#ff6f9c' : '#83d67a', marginTop: 10 }}>{parsed.error || ('Guion reconocido: ' + shotCount + ' tomas · ' + speakers.join(', '))}</div>
     </section>
-    <section style={{ ...panel, border: '1px solid rgba(255,212,92,.55)', background: 'linear-gradient(135deg,rgba(255,212,92,.13),rgba(255,111,156,.08))' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><b style={{ color: '#ffdf75', fontSize: 17 }}>🧠 Directora IA · La Pauta</b><span style={{ color: '#b9f4d0', fontSize: 11 }}>ANÁLISIS LOCAL ACTIVO</span></div>
-      <p style={{ color: '#e2dce9', lineHeight: 1.55 }}>Analiza el guion, detecta quién participa y el lugar de cada toma, y prepara escenarios 2D, emociones, acciones y encuadres. El plan se actualiza al editar el guion.</p>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}><span style={{ background: '#30283a', borderRadius: 20, padding: '6px 10px', fontSize: 11 }}>{directorSummary.shots} tomas</span><span style={{ background: '#30283a', borderRadius: 20, padding: '6px 10px', fontSize: 11 }}>{directorSummary.dialogueLines} diálogos</span><span style={{ background: '#30283a', borderRadius: 20, padding: '6px 10px', fontSize: 11 }}>{directorSummary.actors} personajes</span></div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 9 }}>{directorPlan.shots.map((shot) => <div key={shot.number} style={{ background: 'rgba(12,10,18,.55)', border: '1px solid rgba(255,255,255,.08)', borderRadius: 12, padding: 11 }}><b style={{ color: '#ffdf75', fontSize: 12 }}>TOMA {shot.number}</b><div style={{ color: '#fff', fontSize: 12, marginTop: 5 }}>{shot.summary}</div><div style={{ color: '#b9b6c4', fontSize: 11, marginTop: 6 }}>En escena: {shot.cast.join(', ') || '—'}</div>{shot.performances.map((p,j)=><div key={j} style={{ color: '#d7c8f2', fontSize: 10, marginTop: 5 }}>{p.speaker}: {p.emotion} · {p.action} · cámara {p.camera}</div>)}</div>)}</div>
-      <p style={{ color: '#ffcf82', fontSize: 10, lineHeight: 1.5, marginBottom: 0 }}>Transparencia: esta primera versión es un motor propio de dirección por reglas y continuidad; todavía no es un modelo neuronal generativo ni crea imágenes nuevas por sí solo. No usa Runway, Kling ni otro generador externo.</p>
-    </section>
-
     <section style={panel}><b>Motor de vídeo</b><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Cada personaje habla únicamente en su turno, con su propia línea de diálogo y sin narrador. No se agrega voz en off. Los personajes cartoon 2D pueden caminar, correr, sentarse, arrodillarse, caer, levantarse, abrazar, llorar, saludar, señalar y usar el teléfono. El director cambia los gestos, la posición y las reacciones según cada toma. Las fotos PNG sirven como referencia de color para dibujar personajes 2D articulados. Brazos, piernas, cabeza, ojos y boca se animan según la acción y el diálogo; la sincronización de la boca es aproximada, no fonética exacta.</p><p style={{ color: '#ffcf82' }}>Las voces se generan en tu servidor con eSpeak NG, un motor de código abierto que no usa créditos ni API de pago. El servidor incorpora el audio y los subtítulos al MP4. La voz es sintética y su acento/calidad dependen del paquete de voz instalado.</p></section>
     <button onClick={generateOnOwnServer} disabled={busy} style={{ ...button, width: '100%', fontSize: 16, opacity: busy ? .55 : 1 }}>{busy ? 'Generando…' : 'Generar vídeo con voces gratis'}</button>
     {status && <p style={{ color: '#83d67a' }}>{status}</p>}{error && <p style={{ color: '#ff6f9c' }}>{error}</p>}
