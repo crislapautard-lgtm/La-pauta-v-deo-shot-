@@ -87,7 +87,7 @@ export function normalizeProductionShots(shots) {
     if (!Array.isArray(take)) throw new Error(`La Toma ${takeIndex + 1} no contiene una lista de diálogos válida.`);
     return take.map((line, lineIndex) => {
       if (typeof line === 'string') {
-        const match = line.trim().match(/^([\\p{L}][\\p{L}0-9 _-]{0,29})\\s*:\\s*(.+)$/u);
+        const match = line.trim().match(/^([\p{L}][\p{L}0-9 _-]{0,29})\s*:\s*(.+)$/u);
         if (match) return { voice: match[1].trim(), text: match[2].trim(), action: '' };
       }
       if (!line || typeof line !== 'object') {
@@ -96,7 +96,7 @@ export function normalizeProductionShots(shots) {
       let voice = line.voice ?? line.speaker ?? line.characterName ?? line.character ?? line.name ?? '';
       let text = line.text ?? line.dialogue ?? line.dialog ?? '';
       if (!String(voice).trim() && typeof text === 'string') {
-        const match = text.trim().match(/^([\\p{L}][\\p{L}0-9 _-]{0,29})\\s*:\\s*(.+)$/u);
+        const match = text.trim().match(/^([\p{L}][\p{L}0-9 _-]{0,29})\s*:\s*(.+)$/u);
         if (match) { voice = match[1].trim(); text = match[2].trim(); }
       }
       return { ...line, voice: String(voice || '').trim(), text: String(text || '').trim() };
