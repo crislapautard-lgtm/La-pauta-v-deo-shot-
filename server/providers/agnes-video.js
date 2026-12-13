@@ -104,29 +104,54 @@ async function submitClip(payload, apiKey, fetchImpl, sleepImpl = sleep) {
   }
   throw lastError || new Error('No se pudo enviar la toma al proveedor.');
 }
-async function waitForClip(id, apiKey, fetchImpl, reportProgress, label) {
+async function waitForClip(id, apiKey, fetchImpl, reportProgress, label, sleepImpl = sleep) {
   const deadline = Date.now() + 15 * 60 * 1000;
+  const completedStates = new Set(['completed', 'success', 'succeeded']);
+  const failedStates = new Set(['failed', 'error', 'cancelled', 'canceled']);
+  const activeStates = new Set(['queued', 'pending', 'processing', 'submitted', 'running', 'started', 'in_progress', 'waiting', 'generating', 'created']);
   let poll = 0;
+  let transientFailures = 0;
   while (Date.now() < deadline) {
     const query = new URLSearchParams({ video_id: id, model_name: MODEL });
-    const data = await requestJson(`${AGNES_BASE}/agnesapi?${query}`, {
-      headers: { authorization: `Bearer ${apiKey}`, accept: 'application/json' },
-    }, fetchImpl);
-    const status = String(data.status || data.task_status || '').toLowerCase();
+    let data;
+    try {
+      data = await requestJson(AGNES_BASE + '/agnesapi?' + query, {
+        headers: { authorization: 'Bearer ' + apiKey, accept: 'application/json' },
+      }, fetchImpl);
+      transientFailures = 0;
+    } catch (error) {
+      if (![408, 429, 500, 502, 503, 504, 520, 522, 524].includes(error.status) || transientFailures >= 2) {
+        throw new Error('No se pudo consultar el estado de ' + label + ' en Agnes: ' + error.message);
+      }
+      transientFailures += 1;
+      reportProgress({ phase: 'Reconectando con Agnes para ' + label + ' (intento ' + transientFailures + '/3)', progress: 0 });
+      await sleepImpl(5000 * transientFailures);
+      continue;
+    }
+
+    const status = String(data.status || data.task_status || '').trim().toLowerCase();
+    const providerError = typeof data.error === 'string' ? data.error : data.error?.message;
+    if (failedStates.has(status) || (providerError && !completedStates.has(status))) {
+      throw new Error(providerError || data.message || 'Agnes falló al generar ' + label + '.');
+    }
+    if (!status) {
+      throw new Error('Agnes no devolvió el estado de ' + label + '; se detuvo la espera para no dejar el trabajo bloqueado.');
+    }
+    if (completedStates.has(status)) {
+      const videoUrl = readVideoUrl(data);
+      if (!/^https?:\\/\\//i.test(videoUrl)) throw new Error('Agnes terminó la tarea, pero no entregó una URL de vídeo válida.');
+      return videoUrl;
+    }
+    if (!activeStates.has(status)) {
+      throw new Error('Agnes devolvió un estado desconocido ("' + status + '") para ' + label + '; se detuvo la espera.');
+    }
+
     const progress = Math.max(0, Math.min(99, Number(data.progress) || 0));
     reportProgress({ phase: label, progress, providerStatus: status });
-    if (['completed', 'success', 'succeeded'].includes(status)) {
-      const url = readVideoUrl(data);
-      if (!/^https?:\/\//i.test(url)) throw new Error('Agnes terminó la tarea, pero no entregó una URL de vídeo válida.');
-      return url;
-    }
-    if (['failed', 'error', 'cancelled', 'canceled'].includes(status)) {
-      throw new Error(data.error?.message || data.error || data.message || `Agnes falló al generar ${label}.`);
-    }
     poll += 1;
-    await sleep(poll < 3 ? 12000 : 20000);
+    await sleepImpl(poll < 3 ? 12000 : 20000);
   }
-  throw new Error(`La generación de ${label} superó el límite de espera de 15 minutos.`);
+  throw new Error('La generación de ' + label + ' superó el límite de espera de 15 minutos. Agnes no terminó el clip; no se entregará un vídeo vacío.');
 }
 
 async function downloadClip(url, destination, fetchImpl) {
