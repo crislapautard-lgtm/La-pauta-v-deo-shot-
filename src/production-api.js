@@ -1,5 +1,24 @@
-const DEFAULT_POLL_MS = 1800;
-const MAX_POLLS = 180;
+const DEFAULT_POLL_MS = 2500;
+const MAX_POLLS = 720;
+const MAX_TRANSIENT_RETRIES = 8;
+
+async function fetchWithRetry(fetchImpl, url, options, sleep) {
+  let lastError;
+  for (let attempt = 0; attempt <= MAX_TRANSIENT_RETRIES; attempt += 1) {
+    try {
+      const response = await fetchImpl(url, options);
+      if (![429, 502, 503, 504].includes(response.status) || attempt === MAX_TRANSIENT_RETRIES) return response;
+      lastError = new Error(`Render respondió HTTP ${response.status}; se volverá a consultar.`);
+    } catch (error) {
+      lastError = error;
+      if (attempt === MAX_TRANSIENT_RETRIES) {
+        throw new Error('No se pudo consultar Render después de varios intentos: ' + (error?.message || 'error de conexión'));
+      }
+    }
+    await sleep(Math.min(1000 * (2 ** attempt), 8000));
+  }
+  throw lastError || new Error('No se pudo consultar el trabajo.');
+}
 
 function savedServerToken() {
   try { return localStorage.getItem('pauta-videoshot-server-token') || ''; }
@@ -89,13 +108,13 @@ export async function waitForProductionResult(baseUrl, jobId, {
 } = {}) {
   const url = normalizeApiUrl(baseUrl);
   for (let attempt = 0; attempt < maxPolls; attempt += 1) {
-    const response = await fetchImpl(`${url}/api/jobs/${jobId}`, { headers: { accept: 'application/json', ...authHeaders(token) } });
+    const response = await fetchWithRetry(fetchImpl, `${url}/api/jobs/${jobId}`, { headers: { accept: 'application/json', ...authHeaders(token) } }, sleep);
     const state = await response.json();
     if (!response.ok) throw new Error(state.message || `No se pudo consultar el trabajo (HTTP ${response.status}).`);
     onProgress(state);
     if (state.status === 'failed') throw new Error(state.error || 'Falló la generación en el servidor.');
     if (state.status === 'completed') {
-      const resultResponse = await fetchImpl(`${url}/api/jobs/${jobId}/result`, { headers: { accept: 'application/json', ...authHeaders(token) } });
+      const resultResponse = await fetchWithRetry(fetchImpl, `${url}/api/jobs/${jobId}/result`, { headers: { accept: 'application/json', ...authHeaders(token) } }, sleep);
       const result = await resultResponse.json();
       if (!resultResponse.ok) throw new Error(result.message || 'El vídeo todavía no está disponible.');
       if (!result.url || !/^https?:\/\//.test(result.url)) throw new Error('El servidor entregó una dirección de vídeo inválida.');
