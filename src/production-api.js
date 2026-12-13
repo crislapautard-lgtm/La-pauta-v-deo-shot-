@@ -54,31 +54,75 @@ function fileAsDataUrl(file) {
   });
 }
 
+function normalizeCharacterName(value) {
+  return String(value || '').trim().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase();
+}
+
+function splitLongDialogue(value, maxLength = 1800) {
+  const words = String(value || '').trim().split(/\\s+/).filter(Boolean);
+  const chunks = [];
+  let current = '';
+  for (const word of words) {
+    if (word.length > maxLength) {
+      if (current) chunks.push(current);
+      current = '';
+      for (let offset = 0; offset < word.length; offset += maxLength) {
+        chunks.push(word.slice(offset, offset + maxLength));
+      }
+      continue;
+    }
+    const next = current ? current + ' ' + word : word;
+    if (next.length > maxLength) {
+      if (current) chunks.push(current);
+      current = word;
+    } else current = next;
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
 export async function buildProductionPayload({ characters, shots, format, voiceAssignments = {}, voiceTracks = [] }) {
-  const usedNames = new Set(shots.flat().map((line) => line.voice));
-  const selected = characters.filter((person) => usedNames.has(person.normalizedName));
+  const characterByName = new Map();
+  for (const person of characters) {
+    const key = normalizeCharacterName(person.normalizedName || person.name);
+    if (key && !characterByName.has(key)) characterByName.set(key, person);
+  }
+
+  const usedNames = [...new Set(shots.flat().map((line) => normalizeCharacterName(line.voice)))];
+  const selected = usedNames.map((name) => {
+    const person = characterByName.get(name);
+    if (!person) throw new Error(`Hay un personaje sin registrar en el guion: ${name}. Añádelo en Personajes y vuelve a intentarlo.`);
+    return { ...person, normalizedName: name };
+  });
   const prepared = [];
   for (let index = 0; index < selected.length; index += 1) {
     const person = selected[index];
-    if (!person.file) throw new Error(`Falta la fotografía de ${person.name}.`);
+    if (!person.file) throw new Error(`Falta la fotografía de ${person.name}. Sube su imagen antes de generar.`);
     if (person.file.size > 4.5 * 1024 * 1024) throw new Error(`La fotografía de ${person.name} supera 4.5 MB. Reduce su tamaño antes de enviarla.`);
     const dataUrl = await fileAsDataUrl(person.file);
     const mimeType = person.file.type;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(mimeType)) throw new Error('Usa fotografías PNG, JPEG o WebP.');
     prepared.push({ id: `character-${index + 1}`, name: person.name, image: { mimeType, dataUrl }, voiceId: voiceAssignments[person.normalizedName] || null });
   }
-  const ids = new Map(prepared.map((person) => [person.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(), person.id]));
+  const ids = new Map(prepared.map((person) => [normalizeCharacterName(person.name), person.id]));
   return {
     format,
     characters: prepared,
     takes: shots.map((lines, index) => ({
       number: index + 1,
       ...(voiceTracks[index] ? { voiceTrack: voiceTracks[index] } : {}),
-      dialogues: lines.map((line) => ({
-        characterId: ids.get(line.voice),
-        text: line.text,
-        ...(line.action ? { action: line.action } : {}),
-      })),
+      dialogues: lines.flatMap((line) => {
+        const name = normalizeCharacterName(line.voice);
+        const characterId = ids.get(name);
+        if (!characterId) throw new Error(`En la toma ${index + 1}, “${line.voice}” no coincide con ningún personaje registrado. Revisa el nombre escrito antes de los dos puntos.`);
+        const chunks = splitLongDialogue(line.text);
+        if (!chunks.length) throw new Error(`Hay un diálogo vacío de ${line.voice} en la toma ${index + 1}.`);
+        return chunks.map((text, chunkIndex) => ({
+          characterId,
+          text,
+          ...(line.action && chunkIndex === chunks.length - 1 ? { action: line.action } : {}),
+        }));
+      }),
     })),
   };
 }
