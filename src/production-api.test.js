@@ -36,3 +36,22 @@ test('consulta progreso y devuelve solo un resultado terminado', async () => {
   assert.equal(result.mimeType, 'video/mp4');
   assert.equal(calls, 3);
 });
+
+
+test('reintenta una pérdida temporal de conexión sin reenviar el trabajo', async () => {
+  let statusCalls = 0;
+  let totalCalls = 0;
+  const result = await waitForProductionResult('https://video.example', 'job-retry', {
+    pollMs: 0, sleep: async () => {},
+    fetchImpl: async (url) => {
+      totalCalls += 1;
+      if (url.endsWith('/result')) return { ok: true, status: 200, json: async () => ({ url: 'https://cdn.example/recovered.mp4', mimeType: 'video/mp4' }) };
+      statusCalls += 1;
+      if (statusCalls === 1) throw new TypeError('Failed to fetch');
+      return { ok: true, status: 200, json: async () => ({ status: 'completed', phase: 'completed', progress: 100 }) };
+    },
+  });
+  assert.equal(result.url, 'https://cdn.example/recovered.mp4');
+  assert.equal(totalCalls, 3);
+  assert.equal(statusCalls, 2);
+});
