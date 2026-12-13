@@ -11,7 +11,7 @@ const execFileAsync = promisify(execFile);
 const AGNES_BASE = 'https://apihub.agnes-ai.com';
 const MODEL = 'agnes-video-2.5-flash';
 const CLIP_SECONDS = 10;
-const CLIPS_PER_TAKE = 3;
+const CLIPS_PER_TAKE = 1;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 export function buildAgnesPrompt(take, characters, format, variation = 0) {
