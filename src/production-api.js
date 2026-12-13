@@ -168,18 +168,23 @@ export async function submitProductionJob(baseUrl, payload, fetchImpl = fetch, t
   return data.jobId;
 }
 
-async function fetchReadWithRetry(fetchImpl, url, options, attempts = 4) {
+async function fetchReadWithRetry(fetchImpl, url, options, {
+  attempts = 12,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+} = {}) {
   let lastError;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
-      return await fetchImpl(url, options);
+      const response = await fetchImpl(url, options);
+      if (![429, 502, 503, 504].includes(response.status) || attempt === attempts - 1) return response;
+      lastError = new Error(`Render respondió HTTP ${response.status}; se volverá a consultar el mismo trabajo.`);
     } catch (error) {
       lastError = error;
-      if (error?.name !== 'TypeError' || attempt === attempts - 1) break;
-      await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
+      if (attempt === attempts - 1) break;
     }
+    await sleep(Math.min(1500 * (attempt + 1), 8000));
   }
-  throw new Error('Se perdió temporalmente la conexión con Render al consultar el progreso. La tarea no se ha reenviado para evitar generar tomas duplicadas. ' + (lastError?.message || ''));
+  throw new Error('Render perdió la conexión durante la consulta. La página seguirá usando el mismo identificador y no reenviará la generación. ' + (lastError?.message || ''));
 }
 
 export async function waitForProductionResult(baseUrl, jobId, {
@@ -192,13 +197,13 @@ export async function waitForProductionResult(baseUrl, jobId, {
 } = {}) {
   const url = normalizeApiUrl(baseUrl);
   for (let attempt = 0; attempt < maxPolls; attempt += 1) {
-    const response = await fetchReadWithRetry(fetchImpl, `${url}/api/jobs/${jobId}`, { headers: { accept: 'application/json', ...authHeaders(token) } });
+    const response = await fetchReadWithRetry(fetchImpl, `${url}/api/jobs/${jobId}`, { headers: { accept: 'application/json', ...authHeaders(token) } }, { sleep });
     const state = await response.json();
     if (!response.ok) throw new Error(state.message || `No se pudo consultar el trabajo (HTTP ${response.status}).`);
     onProgress(state);
     if (state.status === 'failed') throw new Error(state.error || 'Falló la generación en el servidor.');
     if (state.status === 'completed') {
-      const resultResponse = await fetchReadWithRetry(fetchImpl, `${url}/api/jobs/${jobId}/result`, { headers: { accept: 'application/json', ...authHeaders(token) } });
+      const resultResponse = await fetchReadWithRetry(fetchImpl, `${url}/api/jobs/${jobId}/result`, { headers: { accept: 'application/json', ...authHeaders(token) } }, { sleep });
       const result = await resultResponse.json();
       if (!resultResponse.ok) throw new Error(result.message || 'El vídeo todavía no está disponible.');
       if (!result.url || !/^https?:\/\//.test(result.url)) throw new Error('El servidor entregó una dirección de vídeo inválida.');
