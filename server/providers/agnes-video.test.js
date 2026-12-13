@@ -195,7 +195,7 @@ test('falla rápido y con mensaje claro si la cola de Agnes sigue llena', async 
       pipeline.process(input, { jobId: 'job-queue-full', reportProgress() {} }),
       /cola de vídeos llena/
     );
-    assert.equal(submits, 3, 'limita los intentos de envío a tres');
+    assert.equal(submits, 5, 'limita los intentos de envío a cinco');
     assert.equal(waits, 0, 'no consulta una tarea que Agnes nunca aceptó');
   } finally {
     await rm(outputDir, { recursive: true, force: true });
