@@ -105,7 +105,7 @@ async function submitClip(payload, apiKey, fetchImpl, sleepImpl = sleep) {
   throw lastError || new Error('No se pudo enviar la toma al proveedor.');
 }
 async function waitForClip(id, apiKey, fetchImpl, reportProgress, label) {
-  const deadline = Date.now() + 25 * 60 * 1000;
+  const deadline = Date.now() + 15 * 60 * 1000;
   let poll = 0;
   while (Date.now() < deadline) {
     const query = new URLSearchParams({ video_id: id, model_name: MODEL });
@@ -126,7 +126,7 @@ async function waitForClip(id, apiKey, fetchImpl, reportProgress, label) {
     poll += 1;
     await sleep(poll < 3 ? 12000 : 20000);
   }
-  throw new Error(`La generación de ${label} superó el límite de espera de 25 minutos.`);
+  throw new Error(`La generación de ${label} superó el límite de espera de 15 minutos.`);
 }
 
 async function downloadClip(url, destination, fetchImpl) {
