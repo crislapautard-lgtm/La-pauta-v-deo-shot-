@@ -137,3 +137,36 @@ test('no inicia generación si falta una clave del proveedor', async () => {
     /Falta AGNES_API_KEY/
   );
 });
+
+test('falla rápido y con mensaje claro si la cola de Agnes sigue llena', async () => {
+  const input = payload();
+  input.takes = [input.takes[0]];
+  const outputDir = await mkdtemp(join(tmpdir(), 'pauta-queue-full-test-'));
+  let submits = 0;
+  let waits = 0;
+  const pipeline = createAgnesVideoPipeline({
+    apiKey: 'test-key',
+    publicBaseUrl: 'https://videos.example',
+    outputDir,
+    fetchImpl: async (url) => {
+      if (String(url).endsWith('/v1/videos')) {
+        submits += 1;
+        return new Response(JSON.stringify({ error: 'video queue is full, please retry later' }), { status: 200 });
+      }
+      if (String(url).includes('/agnesapi?')) waits += 1;
+      throw new Error('Unexpected URL: ' + url);
+    },
+    sleepImpl: async () => {},
+    generateVoiceTracks: async () => [],
+  });
+  try {
+    await assert.rejects(
+      pipeline.process(input, { jobId: 'job-queue-full', reportProgress() {} }),
+      /cola de vídeos llena/
+    );
+    assert.equal(submits, 3, 'limita los intentos de envío a tres');
+    assert.equal(waits, 0, 'no consulta una tarea que Agnes nunca aceptó');
+  } finally {
+    await rm(outputDir, { recursive: true, force: true });
+  }
+});
