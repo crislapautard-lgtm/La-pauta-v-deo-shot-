@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getMobileRuntimeProfile } from './mobile-runtime.js';
 import { buildDirectorPlan, directorStatus } from './director-ai.js';
-import { buildProductionPayload, checkProductionServer, createProductionSession, submitProductionTake, waitForProductionResult, assembleProductionSession } from './production-api.js';
+import { buildProductionPayload, checkProductionServer, createProductionSession, submitProductionTake, waitForProductionResult, assembleProductionSession, waitForProductionServer } from './production-api.js';
 
 const FORMATS = { '9:16': [720, 1280], '16:9': [1280, 720] };
 const VOICE_PRESETS = [
@@ -270,7 +270,11 @@ export default function App() {
     if (!serverStatus.generationReady) { setError('Conecta un servidor propio con un motor generativo disponible antes de producir el vídeo.'); return; }
     setBusy(true);
     try {
-      setStatus('Preparando las fotos una sola vez y organizando las tomas…');
+      setStatus('Despertando y comprobando Render antes de enviar el vídeo…');
+      await waitForProductionServer(serverUrl, {
+        onWaiting: (attempt, total) => setStatus(`Esperando que Render despierte… comprobación ${attempt + 1} de ${total}`),
+      });
+      setStatus('Servidor listo. Preparando las fotos una sola vez y organizando las tomas…');
       const remoteCharacters = [];
       for (const person of characters) {
         const file = person.file && person.file.type !== 'image/png' ? await convertCharacterToPng(person.file) : person.file;
