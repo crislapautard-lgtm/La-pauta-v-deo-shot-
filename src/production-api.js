@@ -1,5 +1,5 @@
-const DEFAULT_POLL_MS = 1800;
-const MAX_POLLS = 180;
+const DEFAULT_POLL_MS = 5000;
+const MAX_POLLS = 900;
 
 function savedServerToken() {
   try { return localStorage.getItem('pauta-videoshot-server-token') || ''; }
@@ -18,8 +18,6 @@ export async function checkProductionServer(baseUrl, fetchImpl = fetch) {
   const url = normalizeApiUrl(baseUrl);
   if (!url) return { online: false, generationReady: false, message: 'Escribe la dirección de tu servidor para conectarlo.' };
   try {
-    // La comprobación de salud es pública: no enviamos Authorization aquí.
-    // Así evitamos una solicitud CORS preflight innecesaria desde GitHub Pages.
     const response = await fetchImpl(url + '/api/health', {
       method: 'GET',
       mode: 'cors',
@@ -123,5 +121,5 @@ export async function waitForProductionResult(baseUrl, jobId, {
     }
     await sleep(pollMs);
   }
-  throw new Error('El trabajo sigue en proceso. Vuelve a consultar el servidor más tarde.');
+  throw new Error('La generación sigue trabajando después de 75 minutos. El trabajo no se cancela en el servidor; vuelve a consultar su estado antes de iniciar otra generación.');
 }
