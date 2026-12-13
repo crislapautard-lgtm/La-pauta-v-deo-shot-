@@ -3,7 +3,11 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { resolve } from 'node:path';
+import { resolve, join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { createAgnesVideoPipeline } from './providers/agnes-video.js';
 import { createCogVideoX3Pipeline } from './providers/cogvideox3.js';
 import { createBalancedVideoPipeline } from './providers/multi-provider.js';
@@ -12,6 +16,8 @@ const MAX_BODY_BYTES = 80 * 1024 * 1024;
 const MAX_IMAGE_CHARS = 6 * 1024 * 1024;
 const MAX_AUDIO_CHARS = 5 * 1024 * 1024;
 const jobs = new Map();
+const sessions = new Map();
+const execFileAsync = promisify(execFile);
 
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://crislapautard-lgtm.github.io',
@@ -162,7 +168,31 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
       });
     }
 
-    if (req.method === 'POST' && url.pathname === '/api/jobs') {
+    if (req.method === 'POST' && url.pathname === '/api/sessions') {
+      try {
+        const body = await readJson(req);
+        if (!['9:16', '16:9'].includes(body?.format) || !Array.isArray(body.characters) || body.characters.length < 1 || body.characters.length > 6) {
+          return send(req, res, 400, { error: 'INVALID_SESSION', message: 'La sesión necesita formato válido y entre 1 y 6 personajes.' });
+        }
+        const ids = new Set();
+        for (const person of body.characters) {
+          if (!person || typeof person.id !== 'string' || !person.id.trim() || typeof person.name !== 'string' || !person.name.trim()
+            || ids.has(person.id) || !person.image || !/^image\\/(png|jpeg|webp)$/.test(person.image.mimeType || '')
+            || typeof person.image.dataUrl !== 'string' || person.image.dataUrl.length > MAX_IMAGE_CHARS
+            || !person.image.dataUrl.startsWith(`data:${person.image.mimeType};base64,`)) {
+            return send(req, res, 400, { error: 'INVALID_SESSION', message: 'Hay un personaje con datos o fotografía inválidos.' });
+          }
+          ids.add(person.id);
+        }
+        const id = randomUUID();
+        sessions.set(id, { id, format: body.format, characters: body.characters, jobIds: [], createdAt: new Date().toISOString() });
+        return send(req, res, 201, { sessionId: id });
+      } catch (error) {
+        return send(req, res, error.status || 400, { error: 'BAD_REQUEST', message: error.message });
+      }
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/jobs' || (req.method === 'POST' && sessionRoute && sessionRoute[2] === 'jobs')) {
       if (typeof pipeline?.process !== 'function' || !apiToken) {
         return send(req, res, 503, {
           error: 'PIPELINE_NOT_CONFIGURED',
@@ -175,7 +205,7 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
         if (invalid) return send(req, res, 400, { error: 'INVALID_JOB', message: invalid });
         const id = randomUUID();
         const job = { id, status: 'queued', phase: 'queued', progress: 0, createdAt: new Date().toISOString(), error: null, result: null };
-        jobs.set(id, job);
+        jobs.set(id, job);\n        if (sessionRoute && sessionRoute[2] === 'jobs') sessions.get(sessionRoute[1]).jobIds.push(id);
         Promise.resolve().then(() => pipeline.process(payload, {
           jobId: id,
           reportProgress(update = {}) {
