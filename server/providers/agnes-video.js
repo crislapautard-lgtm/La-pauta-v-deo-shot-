@@ -73,24 +73,37 @@ async function requestJson(url, options, fetchImpl) {
 }
 
 async function submitClip(payload, apiKey, fetchImpl) {
-  for (let attempt = 0; attempt < 5; attempt += 1) {
+  const maxAttempts = 8;
+  let lastError;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
       const data = await requestJson(`${AGNES_BASE}/v1/videos`, {
         method: 'POST',
         headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify(payload),
       }, fetchImpl);
+      const providerError = data?.error?.message || data?.message || '';
+      if (providerError && /queue is full|queue full|too many requests|rate.?limit|capacity|overloaded/i.test(String(providerError))) {
+        const error = new Error(String(providerError)); error.status = 429; throw error;
+      }
       const id = data.video_id || data.id;
       if (!id) throw new Error('Agnes aceptó la solicitud, pero no devolvió un identificador de tarea.');
       return id;
     } catch (error) {
-      if (![408, 429, 500, 502, 503, 504, 520, 522, 524].includes(error.status) || attempt === 4) throw error;
-      await sleep(15000 * (attempt + 1));
+      lastError = error;
+      const message = String(error?.message || '');
+      const queueFull = /queue is full|queue full|too many requests|rate.?limit|capacity|overloaded/i.test(message);
+      const retryable = queueFull || [408, 429, 500, 502, 503, 504, 520, 522, 524].includes(error.status);
+      if (!retryable || attempt === maxAttempts - 1) {
+        if (queueFull) throw new Error('Agnes mantiene la cola de vídeos llena después de varios intentos. La toma no se ha completado; espera unos minutos y vuelve a intentar esa toma.');
+        throw error;
+      }
+      const delays = [30000, 45000, 60000, 90000, 120000, 180000, 240000];
+      await sleep(delays[attempt]);
     }
   }
-  throw new Error('No se pudo enviar la toma al proveedor.');
+  throw lastError || new Error('No se pudo enviar la toma al proveedor.');
 }
-
 async function waitForClip(id, apiKey, fetchImpl, reportProgress, label) {
   const deadline = Date.now() + 25 * 60 * 1000;
   let poll = 0;
