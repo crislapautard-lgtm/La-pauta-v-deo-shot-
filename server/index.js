@@ -1,11 +1,10 @@
 import { createServer as createHttpServer } from 'node:http';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { stat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createAgnesVideoPipeline } from './providers/agnes-video.js';
@@ -160,15 +159,18 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
     const videoPathParts = url.pathname.split('/');
     const isVideoRoute = req.method === 'GET' && videoPathParts.length === 5 && videoPathParts[1] === 'api' && videoPathParts[2] === 'jobs' && /^[0-9a-f-]{36}$/i.test(videoPathParts[3]) && videoPathParts[4] === 'video';
     const isJobRoute = url.pathname.startsWith('/api/jobs/');
-    const isCreateRoute = req.method === 'POST' && url.pathname === '/api/jobs';
-    if ((isCreateRoute || (isJobRoute && !isVideoRoute)) && !secureTokenMatch(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''), apiToken)) {
+    const sessionRoute = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})\/(jobs|assemble)$/i);
+    const isSessionCreate = req.method === 'POST' && url.pathname === '/api/sessions';
+    const isJobCreate = req.method === 'POST' && (url.pathname === '/api/jobs' || Boolean(sessionRoute && sessionRoute[2] === 'jobs'));
+    if ((isSessionCreate || isJobCreate || (sessionRoute && req.method === 'POST') || (isJobRoute && !isVideoRoute)) &&
+      !secureTokenMatch(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''), apiToken)) {
       return send(req, res, apiToken ? 401 : 503, {
         error: apiToken ? 'UNAUTHORIZED' : 'API_TOKEN_NOT_CONFIGURED',
         message: apiToken ? 'Token de acceso del servidor incorrecto.' : 'El servidor debe configurar VIDEO_API_TOKEN antes de aceptar trabajos.',
       });
     }
 
-    if (req.method === 'POST' && url.pathname === '/api/sessions') {
+    if (isSessionCreate) {
       try {
         const body = await readJson(req);
         if (!['9:16', '16:9'].includes(body?.format) || !Array.isArray(body.characters) || body.characters.length < 1 || body.characters.length > 6) {
@@ -177,9 +179,9 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
         const ids = new Set();
         for (const person of body.characters) {
           if (!person || typeof person.id !== 'string' || !person.id.trim() || typeof person.name !== 'string' || !person.name.trim()
-            || ids.has(person.id) || !person.image || !/^image\\/(png|jpeg|webp)$/.test(person.image.mimeType || '')
+            || ids.has(person.id) || !person.image || !/^image\/(png|jpeg|webp)$/.test(person.image.mimeType || '')
             || typeof person.image.dataUrl !== 'string' || person.image.dataUrl.length > MAX_IMAGE_CHARS
-            || !person.image.dataUrl.startsWith(`data:${person.image.mimeType};base64,`)) {
+            || !person.image.dataUrl.startsWith('data:' + person.image.mimeType + ';base64,')) {
             return send(req, res, 400, { error: 'INVALID_SESSION', message: 'Hay un personaje con datos o fotografía inválidos.' });
           }
           ids.add(person.id);
@@ -192,7 +194,7 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
       }
     }
 
-    if (req.method === 'POST' && url.pathname === '/api/jobs' || (req.method === 'POST' && sessionRoute && sessionRoute[2] === 'jobs')) {
+    if (isJobCreate) {
       if (typeof pipeline?.process !== 'function' || !apiToken) {
         return send(req, res, 503, {
           error: 'PIPELINE_NOT_CONFIGURED',
@@ -200,12 +202,19 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
         });
       }
       try {
-        const payload = await readJson(req);
+        let payload = await readJson(req);
+        let session = null;
+        if (sessionRoute && sessionRoute[2] === 'jobs') {
+          session = sessions.get(sessionRoute[1]);
+          if (!session) return send(req, res, 404, { error: 'SESSION_NOT_FOUND', message: 'La sesión no existe o expiró.' });
+          payload = { format: session.format, characters: session.characters, takes: payload.takes };
+        }
         const invalid = validateJobPayload(payload);
         if (invalid) return send(req, res, 400, { error: 'INVALID_JOB', message: invalid });
         const id = randomUUID();
         const job = { id, status: 'queued', phase: 'queued', progress: 0, createdAt: new Date().toISOString(), error: null, result: null };
-        jobs.set(id, job);\n        if (sessionRoute && sessionRoute[2] === 'jobs') sessions.get(sessionRoute[1]).jobIds.push(id);
+        jobs.set(id, job);
+        if (session) session.jobIds.push(id);
         Promise.resolve().then(() => pipeline.process(payload, {
           jobId: id,
           reportProgress(update = {}) {
@@ -232,9 +241,50 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
           current.error = String(error?.message || 'Falló el motor de producción.');
         });
         job.status = 'processing';
-        return send(req, res, 202, { jobId: id, status: job.status, statusUrl: `/api/jobs/${id}` });
+        return send(req, res, 202, { jobId: id, status: job.status, statusUrl: '/api/jobs/' + id });
       } catch (error) {
         return send(req, res, error.status || 400, { error: 'BAD_REQUEST', message: error.message });
+      }
+    }
+
+    if (req.method === 'POST' && sessionRoute && sessionRoute[2] === 'assemble') {
+      const session = sessions.get(sessionRoute[1]);
+      if (!session) return send(req, res, 404, { error: 'SESSION_NOT_FOUND', message: 'La sesión no existe o expiró.' });
+      let body;
+      try { body = await readJson(req); }
+      catch (error) { return send(req, res, error.status || 400, { error: 'BAD_REQUEST', message: error.message }); }
+      const ids = body?.jobIds;
+      if (!Array.isArray(ids) || ids.length < 1 || ids.length > 6 || ids.some((id) => !session.jobIds.includes(id))) {
+        return send(req, res, 400, { error: 'INVALID_ASSEMBLY', message: 'La lista de clips de esta sesión no es válida.' });
+      }
+      const clips = ids.map((id) => jobs.get(id));
+      if (clips.some((job) => !job || job.status !== 'completed' || !job.result?.filePath)) {
+        return send(req, res, 409, { error: 'CLIPS_NOT_READY', message: 'Todavía hay tomas que no han terminado.' });
+      }
+      const workDir = await mkdtemp(join(tmpdir(), 'pauta-assembly-'));
+      try {
+        const listPath = join(workDir, 'clips.txt');
+        await writeFile(listPath, clips.map((job) => "file '" + job.result.filePath.replace(/'/g, "'\\''") + "'").join('\n'), 'utf8');
+        const outputDir = process.env.VIDEO_OUTPUT_DIR || resolve('video-output');
+        await mkdir(outputDir, { recursive: true });
+        const id = randomUUID();
+        const outputPath = join(outputDir, id + '.mp4');
+        const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
+        try {
+          await execFileAsync(ffmpeg, ['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c', 'copy', outputPath], { timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 });
+        } catch {
+          await execFileAsync(ffmpeg, ['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', outputPath], { timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 });
+        }
+        const base = String(process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
+        const durationSeconds = clips.reduce((sum, job) => sum + (Number(job.result.durationSeconds) || 10), 0);
+        const job = { id, status: 'completed', phase: 'completed', progress: 100, createdAt: new Date().toISOString(), error: null,
+          result: { url: base + '/api/jobs/' + id + '/video', mimeType: 'video/mp4', durationSeconds, filePath: outputPath } };
+        jobs.set(id, job);
+        return send(req, res, 200, { jobId: id, url: job.result.url, downloadUrl: job.result.url + '?download=1', mimeType: 'video/mp4', durationSeconds });
+      } catch (error) {
+        return send(req, res, 500, { error: 'ASSEMBLY_FAILED', message: 'No se pudieron unir las tomas: ' + String(error?.message || error) });
+      } finally {
+        await rm(workDir, { recursive: true, force: true });
       }
     }
 
