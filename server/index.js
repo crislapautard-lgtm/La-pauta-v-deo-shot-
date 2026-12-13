@@ -135,11 +135,7 @@ function secureTokenMatch(actual, expected) {
 export function createVideoShotServer({ pipeline = null, apiToken = process.env.VIDEO_API_TOKEN } = {}) {
   return createHttpServer(async (req, res) => {
     if (req.method === 'OPTIONS') {
-      res.writeHead(204, {
-        'access-control-allow-origin': process.env.CORS_ORIGIN || 'http://localhost:5173',
-        'access-control-allow-methods': 'GET, POST, OPTIONS',
-        'access-control-allow-headers': 'content-type, authorization',
-      });
+      res.writeHead(204, corsHeaders(req));
       res.end();
       return;
     }
