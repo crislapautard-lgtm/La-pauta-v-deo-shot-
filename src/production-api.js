@@ -105,7 +105,8 @@ export function normalizeProductionShots(shots) {
 }
 
 export async function buildProductionPayload({ characters, shots, format, voiceAssignments = {}, voiceTracks = [] }) {
-  shots = normalizeProductionShots(shots);\n  const characterByName = new Map();
+  shots = normalizeProductionShots(shots);
+  const characterByName = new Map();
   for (const person of characters) {
     const key = normalizeCharacterName(person.normalizedName || person.name);
     if (key && !characterByName.has(key)) characterByName.set(key, person);
