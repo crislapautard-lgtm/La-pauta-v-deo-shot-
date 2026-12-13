@@ -79,8 +79,8 @@ export function validateJobPayload(payload) {
   if (!Array.isArray(payload.characters) || payload.characters.length < 1 || payload.characters.length > 6) {
     return 'Agrega entre 1 y 6 personajes.';
   }
-  if (!Array.isArray(payload.takes) || payload.takes.length < 2 || payload.takes.length > 6) {
-    return 'El guion debe contener entre 2 y 6 tomas.';
+  if (!Array.isArray(payload.takes) || payload.takes.length < 1 || payload.takes.length > 6) {
+    return 'El trabajo debe contener entre 1 y 6 tomas.';
   }
   if (!['9:16', '16:9'].includes(payload.format)) return 'El formato debe ser 9:16 o 16:9.';
 
