@@ -139,7 +139,9 @@ async function waitForClip(id, apiKey, fetchImpl, reportProgress, label, sleepIm
     }
     if (completedStates.has(status)) {
       const videoUrl = readVideoUrl(data);
-      if (!/^https?:\\/\\//i.test(videoUrl)) throw new Error('Agnes terminó la tarea, pero no entregó una URL de vídeo válida.');
+      let parsedVideoUrl;
+      try { parsedVideoUrl = new URL(videoUrl); } catch { throw new Error('Agnes terminó la tarea, pero no entregó una URL de vídeo válida.'); }
+      if (!['http:', 'https:'].includes(parsedVideoUrl.protocol)) throw new Error('Agnes terminó la tarea, pero no entregó una URL de vídeo válida.');
       return videoUrl;
     }
     if (!activeStates.has(status)) {
