@@ -203,8 +203,7 @@ test('Producción remota: muestra un aviso claro cuando no hay servidor configur
   await page.goto('./');
   await setCharacterNames(page);
   await uploadTwoPhotos(page);
-  await page.getByLabel('Diálogos de toma 1').fill('RUBEN: Hola.');
-  await page.getByLabel('Diálogos de toma 2').fill('LUISA: Adiós.');
+  await page.getByLabel('Guion completo de todas las tomas').fill('TOMA 1\\nRUBEN: Hola.\\n\\nTOMA 2\\nLUISA: Adiós.');
   await page.getByRole('button',{name:'Generar vídeo con voces gratis'}).click();
   await expect(page.getByText('Conecta un servidor propio con un motor generativo disponible antes de producir el vídeo.')).toBeVisible();
   await expect(page.locator('video')).toHaveCount(0);
@@ -224,8 +223,7 @@ test('Producción remota: mantiene el aviso de servidor en móvil Android ligero
   await expect(page.getByText(/Android ligero/)).toBeVisible();
   await setCharacterNames(page);
   await uploadTwoPhotos(page);
-  await page.getByLabel('Diálogos de toma 1').fill('RUBEN: Hola.');
-  await page.getByLabel('Diálogos de toma 2').fill('RUBEN: Seguimos.');
+  await page.getByLabel('Guion completo de todas las tomas').fill('TOMA 1\\nRUBEN: Hola.\\n\\nTOMA 2\\nRUBEN: Seguimos.');
   await page.getByRole('button',{name:'Generar vídeo con voces gratis'}).click();
   await expect(page.getByText('Conecta un servidor propio con un motor generativo disponible antes de producir el vídeo.')).toBeVisible();
   await expect(page.locator('video')).toHaveCount(0);
@@ -233,8 +231,7 @@ test('Producción remota: mantiene el aviso de servidor en móvil Android ligero
 
 test('Fase 1c: guion vacío muestra error claro y no se bloquea',async({page})=>{
   await page.goto('/');
-  await page.getByLabel('Diálogos de toma 1').fill('');
-  await page.getByLabel('Diálogos de toma 2').fill('');
+  await page.getByLabel('Guion completo de todas las tomas').fill('');
   const button=page.getByRole('button',{name:'Generar vídeo con voces gratis'}); await button.click();
   await expect(page.getByText('Completa la TOMA 1 con al menos un diálogo de personaje.')).toBeVisible();
   await expect(button).toBeEnabled(); await expect(button).toContainText('Generar vídeo con voces gratis');
@@ -243,8 +240,7 @@ test('Fase 1c: guion vacío muestra error claro y no se bloquea',async({page})=>
 test('Fase 1c: personaje sin foto muestra error claro y no se bloquea',async({page})=>{
   await page.goto('/');
   await setCharacterNames(page);
-  await page.getByLabel('Diálogos de toma 1').fill('RUBEN: Hola.');
-  await page.getByLabel('Diálogos de toma 2').fill('LUISA: Adiós.');
+  await page.getByLabel('Guion completo de todas las tomas').fill('TOMA 1\\nRUBEN: Hola.\\n\\nTOMA 2\\nLUISA: Adiós.');
   const button=page.getByRole('button',{name:'Generar vídeo con voces gratis'}); await button.click();
   await expect(page.getByText(/Falta la fotografía de RUBEN/)).toBeVisible();
   await expect(button).toBeEnabled();
