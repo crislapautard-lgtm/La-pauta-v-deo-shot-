@@ -193,7 +193,7 @@ export function createAgnesVideoPipeline({
           const taskId = await submitClip(request, apiKey, fetchImpl, sleepImpl);
           const videoUrl = await waitForClip(taskId, apiKey, fetchImpl, (state) => {
             reportProgress({ phase: `Generando ${label} · ${state.providerStatus || 'en cola'}`, progress: Math.min(89, Math.round(((completed + state.progress / 100) / totalClips) * 90)) });
-          }, label);
+          }, label, sleepImpl);
           const clipPath = join(workDir, `clip-${String(clips.length + 1).padStart(3, '0')}.mp4`);
           await downloadClip(videoUrl, clipPath, fetchImpl);
           clips.push(clipPath);
