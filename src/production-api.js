@@ -88,7 +88,10 @@ export async function buildProductionPayload({ characters, shots, format, voiceA
     if (key && !characterByName.has(key)) characterByName.set(key, person);
   }
 
-  const usedNames = [...new Set(shots.flat().map((line) => normalizeCharacterName(line.voice)))];
+  const allLines = shots.flatMap((lines, takeIndex) => lines.map((line) => ({ ...line, takeNumber: takeIndex + 1 })));
+  const missingSpeaker = allLines.find((line) => !normalizeCharacterName(line.voice));
+  if (missingSpeaker) throw new Error(`Hay un diálogo sin nombre de personaje en la toma ${missingSpeaker.takeNumber}. Escribe el nombre antes de los dos puntos, por ejemplo: MARIA: Hola.`);
+  const usedNames = [...new Set(allLines.map((line) => normalizeCharacterName(line.voice)))];
   const selected = usedNames.map((name) => {
     const person = characterByName.get(name);
     if (!person) throw new Error(`Hay un personaje sin registrar en el guion: ${name}. Añádelo en Personajes y vuelve a intentarlo.`);
