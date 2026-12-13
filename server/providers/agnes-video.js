@@ -73,7 +73,7 @@ async function requestJson(url, options, fetchImpl) {
 }
 
 async function submitClip(payload, apiKey, fetchImpl, sleepImpl = sleep) {
-  const maxAttempts = 8;
+  const maxAttempts = 3;
   let lastError;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
@@ -98,7 +98,7 @@ async function submitClip(payload, apiKey, fetchImpl, sleepImpl = sleep) {
         if (queueFull) throw new Error('Agnes mantiene la cola de vídeos llena después de varios intentos. La toma no se ha completado; espera unos minutos y vuelve a intentar esa toma.');
         throw error;
       }
-      const delays = [30000, 45000, 60000, 90000, 120000, 180000, 240000];
+      const delays = [15000, 30000];
       await sleepImpl(delays[attempt]);
     }
   }
