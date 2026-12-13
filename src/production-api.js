@@ -55,11 +55,11 @@ function fileAsDataUrl(file) {
 }
 
 function normalizeCharacterName(value) {
-  return String(value || '').trim().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase();
+  return String(value || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
 }
 
 function splitLongDialogue(value, maxLength = 1800) {
-  const words = String(value || '').trim().split(/\\s+/).filter(Boolean);
+  const words = String(value || '').trim().split(/\s+/).filter(Boolean);
   const chunks = [];
   let current = '';
   for (const word of words) {
@@ -81,8 +81,31 @@ function splitLongDialogue(value, maxLength = 1800) {
   return chunks;
 }
 
+export function normalizeProductionShots(shots) {
+  if (!Array.isArray(shots)) throw new Error('El guion no llegó en un formato de tomas válido.');
+  return shots.map((take, takeIndex) => {
+    if (!Array.isArray(take)) throw new Error(`La Toma ${takeIndex + 1} no contiene una lista de diálogos válida.`);
+    return take.map((line, lineIndex) => {
+      if (typeof line === 'string') {
+        const match = line.trim().match(/^([\\p{L}][\\p{L}0-9 _-]{0,29})\\s*:\\s*(.+)$/u);
+        if (match) return { voice: match[1].trim(), text: match[2].trim(), action: '' };
+      }
+      if (!line || typeof line !== 'object') {
+        throw new Error(`El diálogo ${lineIndex + 1} de la Toma ${takeIndex + 1} no tiene un personaje válido.`);
+      }
+      let voice = line.voice ?? line.speaker ?? line.characterName ?? line.character ?? line.name ?? '';
+      let text = line.text ?? line.dialogue ?? line.dialog ?? '';
+      if (!String(voice).trim() && typeof text === 'string') {
+        const match = text.trim().match(/^([\\p{L}][\\p{L}0-9 _-]{0,29})\\s*:\\s*(.+)$/u);
+        if (match) { voice = match[1].trim(); text = match[2].trim(); }
+      }
+      return { ...line, voice: String(voice || '').trim(), text: String(text || '').trim() };
+    });
+  });
+}
+
 export async function buildProductionPayload({ characters, shots, format, voiceAssignments = {}, voiceTracks = [] }) {
-  const characterByName = new Map();
+  shots = normalizeProductionShots(shots);\n  const characterByName = new Map();
   for (const person of characters) {
     const key = normalizeCharacterName(person.normalizedName || person.name);
     if (key && !characterByName.has(key)) characterByName.set(key, person);
