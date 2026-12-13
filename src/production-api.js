@@ -124,6 +124,47 @@ export async function waitForProductionResult(baseUrl, jobId, {
   throw new Error('La generación sigue trabajando después de 75 minutos. El trabajo no se cancela en el servidor; vuelve a consultar su estado antes de iniciar otra generación.');
 }
 
+export async function waitForProductionServer(baseUrl, {
+  fetchImpl = fetch,
+  onWaiting = () => {},
+  attempts = 30,
+  intervalMs = 3000,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+} = {}) {
+  const url = normalizeApiUrl(baseUrl);
+  if (!url) throw new Error('Configura primero la dirección del servidor.');
+  let lastError = '';
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      const response = await fetchImpl(url + '/api/health', {
+        method: 'GET',
+        mode: 'cors',
+        cache: 'no-store',
+        credentials: 'omit',
+        headers: { accept: 'application/json' },
+      });
+      const raw = await response.text();
+      let data;
+      try { data = JSON.parse(raw); }
+      catch { throw new Error('Render respondió con un formato inesperado.'); }
+      if (response.ok && data.status === 'online' && data.generationReady === true) return data;
+      if (response.status >= 400 && response.status !== 503) {
+        throw new Error(data.message || `Render respondió HTTP ${response.status}.`);
+      }
+      lastError = data.message || 'El servidor todavía está despertando.';
+    } catch (error) {
+      lastError = error?.name === 'TypeError'
+        ? 'Render todavía no responde desde la página; puede estar despertando o existir un problema de CORS.'
+        : (error?.message || 'No se pudo comprobar el servidor.');
+    }
+    if (attempt < attempts - 1) {
+      onWaiting(attempt + 1, attempts, lastError);
+      await sleep(intervalMs);
+    }
+  }
+  throw new Error(`No se pudo preparar el servidor después de ${Math.round(attempts * intervalMs / 1000)} segundos. ${lastError} Comprueba que CORS_ORIGIN permita https://crislapautard-lgtm.github.io.`);
+}
+
 export async function createProductionSession(baseUrl, payload, fetchImpl = fetch, token = savedServerToken()) {
   const url = normalizeApiUrl(baseUrl);
   if (!url) throw new Error('Configura primero la dirección del servidor.');
