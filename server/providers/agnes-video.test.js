@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildAgnesPrompt, buildAgnesRequest, createAgnesVideoPipeline } from './agnes-video.js';
@@ -21,7 +21,7 @@ function payload() {
   };
 }
 
-test('crea prompts en español y solo incluye las fotos de quienes hablan', () => {
+test('crea prompts cinematográficos en español y solo incluye las fotos de quienes hablan', () => {
   const input = payload();
   const request = buildAgnesRequest(input.takes[0], input.characters, input.format);
   assert.equal(request.model, 'agnes-video-2.5-flash');
@@ -31,17 +31,24 @@ test('crea prompts en español y solo incluye las fotos de quienes hablan', () =
   assert.equal(request.images.length, 2);
   assert.match(request.prompt, /Carlos: «Te quiero/);
   assert.match(request.prompt, /Rocío: «Tenemos que hablar/);
+  assert.match(request.prompt, /sincronía labial visual/);
+  assert.match(request.prompt, /personajes completos/);
   assert.doesNotMatch(request.prompt, /Extra/);
-  assert.match(buildAgnesPrompt(input.takes[0], input.characters, input.format), /fruti-novela/);
+  assert.match(buildAgnesPrompt(input.takes[0], input.characters, input.format), /fruti-novela/i);
+  assert.notEqual(
+    buildAgnesPrompt(input.takes[0], input.characters, input.format, 0),
+    buildAgnesPrompt(input.takes[0], input.characters, input.format, 1),
+    'cada toma debe poder recibir una dirección de cámara distinta'
+  );
 });
 
-test('pipeline genera tres clips por toma, los concatena y devuelve una URL propia', async () => {
+test('pipeline genera un clip por toma, los concatena y devuelve una URL propia', async () => {
   const input = payload();
   const outputDir = await mkdtemp(join(tmpdir(), 'pauta-output-test-'));
   let submitted = 0;
   let downloaded = 0;
   let ffmpegCalls = 0;
-  const fetchImpl = async (url, options = {}) => {
+  const fetchImpl = async (url) => {
     if (String(url).endsWith('/v1/videos')) {
       submitted += 1;
       return new Response(JSON.stringify({ video_id: 'task-' + submitted }), { status: 200 });
@@ -70,12 +77,12 @@ test('pipeline genera tres clips por toma, los concatena y devuelve una URL prop
   });
   try {
     const result = await pipeline.process(input, { jobId: 'job-123', reportProgress() {} });
-    assert.equal(submitted, 6);
-    assert.equal(downloaded, 6);
+    assert.equal(submitted, 2);
+    assert.equal(downloaded, 2);
     assert.equal(ffmpegCalls, 1);
     assert.equal(result.url, 'https://videos.example/api/jobs/job-123/video');
     assert.equal(result.mimeType, 'video/mp4');
-    assert.equal(result.durationSeconds, 60);
+    assert.equal(result.durationSeconds, 20);
     assert.equal((await readFile(result.filePath)).toString(), 'final-mp4');
   } finally {
     await rm(outputDir, { recursive: true, force: true });
