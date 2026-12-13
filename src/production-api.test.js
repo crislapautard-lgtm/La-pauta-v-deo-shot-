@@ -69,3 +69,26 @@ test('no comienza producción si Render no despierta', async () => {
     /Comprueba que CORS_ORIGIN permita/
   );
 });
+
+
+test('recupera cortes de red y respuestas 503 sin reenviar la toma', async () => {
+  let statusCalls = 0;
+  let totalCalls = 0;
+  const result = await waitForProductionResult('https://video.example', 'job-recovery', {
+    pollMs: 0,
+    sleep: async () => {},
+    fetchImpl: async (url) => {
+      totalCalls += 1;
+      if (url.endsWith('/result')) {
+        return { ok: true, status: 200, json: async () => ({ url: 'https://cdn.example/recovered.mp4', mimeType: 'video/mp4' }) };
+      }
+      statusCalls += 1;
+      if (statusCalls === 1) throw new TypeError('Failed to fetch');
+      if (statusCalls === 2) return { ok: false, status: 503, json: async () => ({ message: 'Render despertando' }) };
+      return { ok: true, status: 200, json: async () => ({ status: 'completed', phase: 'completed', progress: 100 }) };
+    },
+  });
+  assert.equal(result.url, 'https://cdn.example/recovered.mp4');
+  assert.equal(statusCalls, 3);
+  assert.equal(totalCalls, 4);
+});
