@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getMobileRuntimeProfile } from './mobile-runtime.js';
 import { buildDirectorPlan, directorStatus } from './director-ai.js';
-import { buildProductionPayload, checkProductionServer, submitProductionJob, waitForProductionResult } from './production-api.js';
+import { buildProductionPayload, checkProductionServer, createProductionSession, submitProductionTake, waitForProductionResult, assembleProductionSession } from './production-api.js';
 
 const FORMATS = { '9:16': [720, 1280], '16:9': [1280, 720] };
 const VOICE_PRESETS = [
@@ -270,28 +270,32 @@ export default function App() {
     if (!serverStatus.generationReady) { setError('Conecta un servidor propio con un motor generativo disponible antes de producir el vídeo.'); return; }
     setBusy(true);
     try {
-      setStatus('Preparando fotos, diálogos y voces gratuitas en el servidor…');
+      setStatus('Preparando las fotos una sola vez y organizando las tomas…');
       const remoteCharacters = [];
       for (const person of characters) {
         const file = person.file && person.file.type !== 'image/png' ? await convertCharacterToPng(person.file) : person.file;
         remoteCharacters.push({ ...person, file, normalizedName: normalize(person.name.trim()) });
       }
-      const payload = await buildProductionPayload({
-        characters: remoteCharacters,
-        shots: parsed.shots,
-        format,
-        voiceAssignments,
-      });
-      const jobId = await submitProductionJob(serverUrl, payload, fetch, serverToken);
-      setStatus('Trabajo enviado al servidor. Esperando la producción…');
-      const result = await waitForProductionResult(serverUrl, jobId, {
-        token: serverToken,
-        onProgress: (job) => setStatus(`Producción propia: ${job.phase || job.status} · ${Math.round(job.progress || 0)}%`),
-      });
+      const payload = await buildProductionPayload({ characters: remoteCharacters, shots: parsed.shots, format, voiceAssignments });
+      const sessionId = await createProductionSession(serverUrl, payload, fetch, serverToken);
+      const completedJobs = [];
+      for (let index = 0; index < payload.takes.length; index += 1) {
+        const take = payload.takes[index];
+        setStatus(`Enviando Toma ${take.number} de ${payload.takes.length} a Render…`);
+        const jobId = await submitProductionTake(serverUrl, sessionId, take, fetch, serverToken);
+        await waitForProductionResult(serverUrl, jobId, {
+          token: serverToken,
+          onProgress: (job) => setStatus(`Toma ${take.number} de ${payload.takes.length}: ${job.phase || job.status} · ${Math.round(job.progress || 0)}%`),
+        });
+        completedJobs.push(jobId);
+        setStatus(`Toma ${take.number} terminada. ${index + 1} de ${payload.takes.length} listas.`);
+      }
+      setStatus('Todas las tomas terminaron. Render está uniéndolas en un MP4 con audio…');
+      const result = await assembleProductionSession(serverUrl, sessionId, completedJobs, fetch, serverToken);
       setVideo(result.url);
       setVideoDownload(result.downloadUrl || result.url);
       setExtension((result.mimeType || '').includes('mp4') ? 'mp4' : 'webm');
-      setStatus('Vídeo terminado por el servidor propio.');
+      setStatus('Vídeo terminado: todas las tomas se generaron por separado y se unieron correctamente.');
     } catch (caught) {
       setError(caught?.message || 'No se pudo completar la generación en el servidor.');
       setStatus('');
