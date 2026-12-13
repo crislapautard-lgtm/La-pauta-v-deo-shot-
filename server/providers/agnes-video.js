@@ -72,7 +72,7 @@ async function requestJson(url, options, fetchImpl) {
   return data;
 }
 
-async function submitClip(payload, apiKey, fetchImpl) {
+async function submitClip(payload, apiKey, fetchImpl, sleepImpl = sleep) {
   const maxAttempts = 8;
   let lastError;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
@@ -82,7 +82,7 @@ async function submitClip(payload, apiKey, fetchImpl) {
         headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify(payload),
       }, fetchImpl);
-      const providerError = data?.error?.message || data?.message || '';
+      const providerError = typeof data?.error === 'string' ? data.error : (data?.error?.message || data?.message || data?.msg || data?.detail || '');
       if (providerError && /queue is full|queue full|too many requests|rate.?limit|capacity|overloaded/i.test(String(providerError))) {
         const error = new Error(String(providerError)); error.status = 429; throw error;
       }
@@ -99,7 +99,7 @@ async function submitClip(payload, apiKey, fetchImpl) {
         throw error;
       }
       const delays = [30000, 45000, 60000, 90000, 120000, 180000, 240000];
-      await sleep(delays[attempt]);
+      await sleepImpl(delays[attempt]);
     }
   }
   throw lastError || new Error('No se pudo enviar la toma al proveedor.');
@@ -164,7 +164,7 @@ export function createAgnesVideoPipeline({
           const label = `Toma ${take.number}`;
           reportProgress({ phase: `Enviando ${label} a Agnes Flash`, progress: Math.round((completed / totalClips) * 90) });
           const request = buildAgnesRequest(take, payload.characters, payload.format, (Number(take.number) - 1) % 3);
-          const taskId = await submitClip(request, apiKey, fetchImpl);
+          const taskId = await submitClip(request, apiKey, fetchImpl, sleepImpl);
           const videoUrl = await waitForClip(taskId, apiKey, fetchImpl, (state) => {
             reportProgress({ phase: `Generando ${label} · ${state.providerStatus || 'en cola'}`, progress: Math.min(89, Math.round(((completed + state.progress / 100) / totalClips) * 90)) });
           }, label);
