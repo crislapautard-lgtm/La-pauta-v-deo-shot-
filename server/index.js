@@ -211,6 +211,18 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
         }
         const invalid = validateJobPayload(payload);
         if (invalid) return send(req, res, 400, { error: 'INVALID_JOB', message: invalid });
+
+        // Evita que varios clics o reintentos del navegador saturen la cola externa.
+        // Este servidor procesa una generación a la vez; las demás deben esperar.
+        const activeJob = [...jobs.values()].find((item) => item.status === 'processing');
+        if (activeJob) {
+          return send(req, res, 429, {
+            error: 'GENERATION_BUSY',
+            message: 'Ya hay una generación en curso. Espera a que termine antes de enviar otra toma.',
+            activeJobId: activeJob.id,
+          });
+        }
+
         const id = randomUUID();
         const job = { id, status: 'queued', phase: 'queued', progress: 0, createdAt: new Date().toISOString(), error: null, result: null };
         jobs.set(id, job);
