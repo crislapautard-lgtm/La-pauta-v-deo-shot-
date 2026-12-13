@@ -296,7 +296,7 @@ export default function App() {
       const jobId = await submitProductionJob(serverUrl, payload, fetch, serverToken);
       const result = await waitForProductionResult(serverUrl, jobId, {
         token: serverToken,
-        maxPolls: 420,
+        maxPolls: payload.takes.length * 180 + 60,
         onProgress: (job) => setStatus(`Producción en Render: ${job.phase || job.status} · ${Math.round(job.progress || 0)}%`),
       });
       setVideo(result.url);
