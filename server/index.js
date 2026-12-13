@@ -13,15 +13,37 @@ const MAX_IMAGE_CHARS = 6 * 1024 * 1024;
 const MAX_AUDIO_CHARS = 5 * 1024 * 1024;
 const jobs = new Map();
 
-function send(res, status, data) {
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://crislapautard-lgtm.github.io',
+  'http://localhost:5173',
+];
+
+function corsHeaders(req) {
+  const configured = String(process.env.CORS_ORIGIN || '')
+    .split(',')
+    .map((value) => value.trim().replace(/\/$/, ''))
+    .filter(Boolean);
+  const allowed = new Set([...DEFAULT_ALLOWED_ORIGINS, ...configured]);
+  const requestOrigin = String(req.headers.origin || '').replace(/\/$/, '');
+  const allowedOrigin = requestOrigin
+    ? (allowed.has(requestOrigin) ? requestOrigin : '')
+    : (configured[0] || DEFAULT_ALLOWED_ORIGINS[0]);
+  return {
+    ...(allowedOrigin ? { 'access-control-allow-origin': allowedOrigin } : {}),
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-headers': 'content-type, authorization',
+    'access-control-max-age': '600',
+    vary: 'Origin',
+  };
+}
+
+function send(req, res, status, data) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
     'content-length': Buffer.byteLength(body),
     'cache-control': 'no-store',
-    'access-control-allow-origin': process.env.CORS_ORIGIN || 'http://localhost:5173',
-    'access-control-allow-methods': 'GET, POST, OPTIONS',
-    'access-control-allow-headers': 'content-type, authorization',
+    ...corsHeaders(req),
   });
   res.end(body);
 }
@@ -124,7 +146,7 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
 
     const url = new URL(req.url || '/', 'http://localhost');
     if (req.method === 'GET' && url.pathname === '/api/health') {
-      return send(res, 200, {
+      return send(req, res, 200, {
         service: 'la-pauta-videoshot',
         status: 'online',
         generationReady: Boolean(pipeline?.process && apiToken),
@@ -138,7 +160,7 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
     const isJobRoute = url.pathname.startsWith('/api/jobs/');
     const isCreateRoute = req.method === 'POST' && url.pathname === '/api/jobs';
     if ((isCreateRoute || (isJobRoute && !isVideoRoute)) && !secureTokenMatch(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''), apiToken)) {
-      return send(res, apiToken ? 401 : 503, {
+      return send(req, res, apiToken ? 401 : 503, {
         error: apiToken ? 'UNAUTHORIZED' : 'API_TOKEN_NOT_CONFIGURED',
         message: apiToken ? 'Token de acceso del servidor incorrecto.' : 'El servidor debe configurar VIDEO_API_TOKEN antes de aceptar trabajos.',
       });
@@ -146,7 +168,7 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
 
     if (req.method === 'POST' && url.pathname === '/api/jobs') {
       if (typeof pipeline?.process !== 'function' || !apiToken) {
-        return send(res, 503, {
+        return send(req, res, 503, {
           error: 'PIPELINE_NOT_CONFIGURED',
           message: !apiToken ? 'El servidor no tiene VIDEO_API_TOKEN configurado.' : 'El servidor no tiene un proveedor de vídeo configurado. No se ha generado ningún vídeo.',
         });
@@ -154,7 +176,7 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
       try {
         const payload = await readJson(req);
         const invalid = validateJobPayload(payload);
-        if (invalid) return send(res, 400, { error: 'INVALID_JOB', message: invalid });
+        if (invalid) return send(req, res, 400, { error: 'INVALID_JOB', message: invalid });
         const id = randomUUID();
         const job = { id, status: 'queued', phase: 'queued', progress: 0, createdAt: new Date().toISOString(), error: null, result: null };
         jobs.set(id, job);
@@ -184,9 +206,9 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
           current.error = String(error?.message || 'Falló el motor de producción.');
         });
         job.status = 'processing';
-        return send(res, 202, { jobId: id, status: job.status, statusUrl: `/api/jobs/${id}` });
+        return send(req, res, 202, { jobId: id, status: job.status, statusUrl: `/api/jobs/${id}` });
       } catch (error) {
-        return send(res, error.status || 400, { error: 'BAD_REQUEST', message: error.message });
+        return send(req, res, error.status || 400, { error: 'BAD_REQUEST', message: error.message });
       }
     }
 
@@ -194,7 +216,7 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
     if (req.method === 'GET' && videoMatch) {
       const job = jobs.get(videoMatch[1]);
       if (!job || job.status !== 'completed' || !job.result?.filePath) {
-        return send(res, 404, { error: 'VIDEO_NOT_FOUND', message: 'El vídeo final no está disponible.' });
+        return send(req, res, 404, { error: 'VIDEO_NOT_FOUND', message: 'El vídeo final no está disponible.' });
       }
       try {
         const info = await stat(job.result.filePath);
@@ -212,24 +234,24 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
         res.writeHead(200, { ...baseHeaders, 'content-length': info.size });
         return createReadStream(job.result.filePath).pipe(res);
       } catch {
-        return send(res, 404, { error: 'VIDEO_NOT_FOUND', message: 'No se encontró el archivo de vídeo.' });
+        return send(req, res, 404, { error: 'VIDEO_NOT_FOUND', message: 'No se encontró el archivo de vídeo.' });
       }
     }
     const match = url.pathname.match(/^\/api\/jobs\/([0-9a-f-]{36})(\/result)?$/i);
     if (req.method === 'GET' && match) {
       const job = jobs.get(match[1]);
-      if (!job) return send(res, 404, { error: 'JOB_NOT_FOUND', message: 'No existe ese trabajo.' });
+      if (!job) return send(req, res, 404, { error: 'JOB_NOT_FOUND', message: 'No existe ese trabajo.' });
       if (match[2]) {
-        if (job.status !== 'completed') return send(res, 409, { error: 'RESULT_NOT_READY', status: job.status, message: 'El vídeo todavía no está listo.' });
-        return send(res, 200, { url: job.result.url, downloadUrl: job.result.filePath ? job.result.url + '?download=1' : job.result.url, mimeType: job.result.mimeType, durationSeconds: job.result.durationSeconds });
+        if (job.status !== 'completed') return send(req, res, 409, { error: 'RESULT_NOT_READY', status: job.status, message: 'El vídeo todavía no está listo.' });
+        return send(req, res, 200, { url: job.result.url, downloadUrl: job.result.filePath ? job.result.url + '?download=1' : job.result.url, mimeType: job.result.mimeType, durationSeconds: job.result.durationSeconds });
       }
-      return send(res, 200, {
+      return send(req, res, 200, {
         jobId: job.id, status: job.status, phase: job.phase, progress: job.progress,
         error: job.error, createdAt: job.createdAt,
       });
     }
 
-    return send(res, 404, { error: 'NOT_FOUND', message: 'Ruta no encontrada.' });
+    return send(req, res, 404, { error: 'NOT_FOUND', message: 'Ruta no encontrada.' });
   });
 }
 
