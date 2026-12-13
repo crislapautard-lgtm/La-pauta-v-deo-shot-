@@ -213,7 +213,8 @@ export default function App() {
   const [videoDownload, setVideoDownload] = useState('');
   const [extension, setExtension] = useState('webm');
   const [serverUrl, setServerUrl] = useState(() => {
-    try { return localStorage.getItem('pauta-videoshot-server') || ''; } catch { return ''; }
+    try { return localStorage.getItem('pauta-videoshot-server') || 'https://la-pauta-videoshot-api.onrender.com'; }
+    catch { return 'https://la-pauta-videoshot-api.onrender.com'; }
   });
   const [serverToken, setServerToken] = useState(() => { try { return localStorage.getItem('pauta-videoshot-server-token') || ''; } catch { return ''; } });
   const [serverStatus, setServerStatus] = useState({ online: false, generationReady: false, message: 'Conecta tu servidor propio para habilitar la generación remota.' });
@@ -242,16 +243,21 @@ export default function App() {
   }, [serverUrl, serverToken]);
 
   async function verifyProductionServer() {
+    if (serverChecking || busy) return;
     setServerChecking(true);
-    const status = await checkProductionServer(serverUrl, fetch, serverToken);
-    setServerStatus(status);
-    setServerChecking(false);
+    setServerStatus({ online: false, generationReady: false, message: 'Comprobando conexión con Render…' });
     try {
-      if (serverUrl.trim()) localStorage.setItem('pauta-videoshot-server', serverUrl.trim());
-      else localStorage.removeItem('pauta-videoshot-server');
-      if (serverToken.trim()) localStorage.setItem('pauta-videoshot-server-token', serverToken.trim());
-      else localStorage.removeItem('pauta-videoshot-server-token');
-    } catch { /* El almacenamiento del navegador puede estar deshabilitado. */ }
+      const checked = await checkProductionServer(serverUrl, fetch);
+      setServerStatus(checked);
+      try {
+        if (serverUrl.trim()) localStorage.setItem('pauta-videoshot-server', serverUrl.trim());
+        else localStorage.removeItem('pauta-videoshot-server');
+        if (serverToken.trim()) localStorage.setItem('pauta-videoshot-server-token', serverToken.trim());
+        else localStorage.removeItem('pauta-videoshot-server-token');
+      } catch { /* El almacenamiento del navegador puede estar deshabilitado. */ }
+    } finally {
+      setServerChecking(false);
+    }
   }
 
   async function generateOnOwnServer() {
