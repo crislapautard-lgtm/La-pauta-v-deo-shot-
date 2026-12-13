@@ -218,6 +218,12 @@ export default function App() {
   const [serverToken, setServerToken] = useState(() => { try { return localStorage.getItem('pauta-videoshot-server-token') || ''; } catch { return ''; } });
   const [serverStatus, setServerStatus] = useState({ online: false, generationReady: false, message: 'Conecta tu servidor propio para habilitar la generación remota.' });
   const [serverChecking, setServerChecking] = useState(false);
+  const [pendingJob, setPendingJob] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('pauta-videoshot-pending-job') || 'null');
+      return saved && typeof saved.jobId === 'string' && typeof saved.serverUrl === 'string' ? saved : null;
+    } catch { return null; }
+  });
   const canvasRef = useRef(null);
   const runtimeProfile = useMemo(() => getMobileRuntimeProfile(), []);
   const dimensions = runtimeProfile.isConstrainedMobile
@@ -254,6 +260,34 @@ export default function App() {
     } catch { /* El almacenamiento del navegador puede estar deshabilitado. */ }
   }
 
+  async function resumePendingJob() {
+    if (!pendingJob?.jobId) return;
+    setBusy(true); setError('');
+    setStatus('Recuperando el trabajo anterior sin volver a enviarlo…');
+    try {
+      const result = await waitForProductionResult(pendingJob.serverUrl || serverUrl, pendingJob.jobId, {
+        token: serverToken,
+        onProgress: (job) => setStatus(`Trabajo recuperado: ${job.phase || job.status} · ${Math.round(job.progress || 0)}%`),
+      });
+      setVideo(result.url);
+      setVideoDownload(result.downloadUrl || result.url);
+      setExtension((result.mimeType || '').includes('mp4') ? 'mp4' : 'webm');
+      localStorage.removeItem('pauta-videoshot-pending-job');
+      setPendingJob(null);
+      setStatus('Vídeo terminado. Se recuperó el trabajo anterior.');
+    } catch (caught) {
+      const message = caught?.message || 'No se pudo recuperar el trabajo.';
+      if (/no existe ese trabajo|job_not_found|trabajo no existe/i.test(message)) {
+        localStorage.removeItem('pauta-videoshot-pending-job');
+        setPendingJob(null);
+        setError('Render ya no conserva ese trabajo; el servidor pudo reiniciarse. No se ha enviado otra generación.');
+      } else {
+        setError(message);
+      }
+      setStatus('');
+    } finally { setBusy(false); }
+  }
+
   async function generateOnOwnServer() {
     setError(''); setStatus(''); setVideo(''); setVideoDownload('');
     if (parsed.error) { setError(parsed.error); return; }
@@ -277,6 +311,9 @@ export default function App() {
         voiceAssignments,
       });
       const jobId = await submitProductionJob(serverUrl, payload, fetch, serverToken);
+      const savedJob = { jobId, serverUrl: serverUrl.trim(), createdAt: new Date().toISOString() };
+      localStorage.setItem('pauta-videoshot-pending-job', JSON.stringify(savedJob));
+      setPendingJob(savedJob);
       setStatus('Trabajo enviado al servidor. Esperando la producción…');
       const result = await waitForProductionResult(serverUrl, jobId, {
         token: serverToken,
@@ -285,9 +322,16 @@ export default function App() {
       setVideo(result.url);
       setVideoDownload(result.downloadUrl || result.url);
       setExtension((result.mimeType || '').includes('mp4') ? 'mp4' : 'webm');
+      localStorage.removeItem('pauta-videoshot-pending-job');
+      setPendingJob(null);
       setStatus('Vídeo terminado por el servidor propio.');
     } catch (caught) {
-      setError(caught?.message || 'No se pudo completar la generación en el servidor.');
+      const message = caught?.message || 'No se pudo completar la generación en el servidor.';
+      if (/no existe ese trabajo|job_not_found|trabajo no existe/i.test(message)) {
+        localStorage.removeItem('pauta-videoshot-pending-job');
+        setPendingJob(null);
+      }
+      setError(message);
       setStatus('');
     } finally {
       setBusy(false);
