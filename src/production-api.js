@@ -123,3 +123,43 @@ export async function waitForProductionResult(baseUrl, jobId, {
   }
   throw new Error('La generación sigue trabajando después de 75 minutos. El trabajo no se cancela en el servidor; vuelve a consultar su estado antes de iniciar otra generación.');
 }
+
+export async function createProductionSession(baseUrl, payload, fetchImpl = fetch, token = savedServerToken()) {
+  const url = normalizeApiUrl(baseUrl);
+  if (!url) throw new Error('Configura primero la dirección del servidor.');
+  const response = await fetchImpl(url + '/api/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json', ...authHeaders(token) },
+    body: JSON.stringify({ format: payload.format, characters: payload.characters }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || data.error || `No se pudo iniciar la sesión (HTTP ${response.status}).`);
+  if (!data.sessionId) throw new Error('Render no devolvió el identificador de la sesión.');
+  return data.sessionId;
+}
+
+export async function submitProductionTake(baseUrl, sessionId, take, fetchImpl = fetch, token = savedServerToken()) {
+  const url = normalizeApiUrl(baseUrl);
+  const response = await fetchImpl(`${url}/api/sessions/${sessionId}/jobs`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json', ...authHeaders(token) },
+    body: JSON.stringify({ takes: [take] }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || data.error || `No se pudo enviar la toma ${take.number} (HTTP ${response.status}).`);
+  if (!data.jobId) throw new Error(`Render no devolvió el trabajo de la toma ${take.number}.`);
+  return data.jobId;
+}
+
+export async function assembleProductionSession(baseUrl, sessionId, jobIds, fetchImpl = fetch, token = savedServerToken()) {
+  const url = normalizeApiUrl(baseUrl);
+  const response = await fetchImpl(`${url}/api/sessions/${sessionId}/assemble`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json', ...authHeaders(token) },
+    body: JSON.stringify({ jobIds }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || data.error || 'No se pudieron unir las tomas.');
+  if (!data.url) throw new Error('Render no entregó el vídeo final.');
+  return data;
+}
