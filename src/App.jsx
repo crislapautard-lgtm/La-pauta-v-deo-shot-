@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getMobileRuntimeProfile } from './mobile-runtime.js';
 import { buildDirectorPlan, directorStatus } from './director-ai.js';
-import { buildProductionPayload, checkProductionServer, createProductionSession, submitProductionTake, waitForProductionResult, assembleProductionSession, waitForProductionServer } from './production-api.js';
+import { buildProductionPayload, checkProductionServer, submitProductionJob, waitForProductionResult, waitForProductionServer } from './production-api.js';
 
 const FORMATS = { '9:16': [720, 1280], '16:9': [1280, 720] };
 const VOICE_PRESETS = [
@@ -273,7 +273,7 @@ export default function App() {
     setError(''); setStatus(''); setVideo(''); setVideoDownload('');
     if (parsed.error) { setError(parsed.error); return; }
     if (!parsed.shots[0]?.length) { setError('Completa la TOMA 1 con al menos un diálogo de personaje.'); return; }
-    if (shotCount < 1 || shotCount > 12 || parsed.shots.some((take) => !take.length)) { setError('El guion debe tener entre 1 y 12 tomas y cada toma debe incluir al menos un diálogo válido. Usa TOMA 1, TOMA 2, etc.'); return; }
+    if (shotCount < 2 || shotCount > 6 || parsed.shots.some((take) => !take.length)) { setError('El guion debe tener entre 2 y 6 tomas y cada toma debe incluir al menos un diálogo válido. Usa TOMA 1, TOMA 2, etc.'); return; }
     if (!serverStatus.generationReady) { setError('Conecta un servidor propio con un motor generativo disponible antes de producir el vídeo.'); return; }
     setBusy(true);
     try {
@@ -292,21 +292,13 @@ export default function App() {
       }
       const generatedVoices = Object.fromEntries(remoteCharacters.map((person) => [person.normalizedName, person.voiceId]));
       const payload = await buildProductionPayload({ characters: remoteCharacters, shots: parsed.shots, format, voiceAssignments: generatedVoices });
-      const sessionId = await createProductionSession(serverUrl, payload, fetch, serverToken);
-      const completedJobs = [];
-      for (let index = 0; index < payload.takes.length; index += 1) {
-        const take = payload.takes[index];
-        setStatus(`Enviando Toma ${take.number} de ${payload.takes.length} a Render…`);
-        const jobId = await submitProductionTake(serverUrl, sessionId, take, fetch, serverToken);
-        await waitForProductionResult(serverUrl, jobId, {
-          token: serverToken,
-          onProgress: (job) => setStatus(`Toma ${take.number} de ${payload.takes.length}: ${job.phase || job.status} · ${Math.round(job.progress || 0)}%`),
-        });
-        completedJobs.push(jobId);
-        setStatus(`Toma ${take.number} terminada. ${index + 1} de ${payload.takes.length} listas.`);
-      }
-      setStatus('Todas las tomas terminaron. Render está uniéndolas en un MP4 con audio…');
-      const result = await assembleProductionSession(serverUrl, sessionId, completedJobs, fetch, serverToken);
+      setStatus(`Enviando el guion completo (${payload.takes.length} tomas) a Render en un solo trabajo…`);
+      const jobId = await submitProductionJob(serverUrl, payload, fetch, serverToken);
+      const result = await waitForProductionResult(serverUrl, jobId, {
+        token: serverToken,
+        maxPolls: 420,
+        onProgress: (job) => setStatus(`Producción en Render: ${job.phase || job.status} · ${Math.round(job.progress || 0)}%`),
+      });
       setVideo(result.url);
       setVideoDownload(result.downloadUrl || result.url);
       setExtension((result.mimeType || '').includes('mp4') ? 'mp4' : 'webm');
