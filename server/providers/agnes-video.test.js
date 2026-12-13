@@ -130,6 +130,37 @@ test('reintenta cuando Agnes devuelve HTTP 200 con error de cola llena', async (
   }
 });
 
+test('falla inmediatamente si Agnes devuelve un estado vacío o desconocido', async () => {
+  const input = payload();
+  input.takes = [input.takes[0]];
+  const outputDir = await mkdtemp(join(tmpdir(), 'pauta-invalid-state-test-'));
+  let polls = 0;
+  const pipeline = createAgnesVideoPipeline({
+    apiKey: 'test-key',
+    publicBaseUrl: 'https://videos.example',
+    outputDir,
+    fetchImpl: async (url) => {
+      if (String(url).endsWith('/v1/videos')) return new Response(JSON.stringify({ video_id: 'task-invalid-state' }), { status: 200 });
+      if (String(url).includes('/agnesapi?')) {
+        polls += 1;
+        return new Response(JSON.stringify({ status: 'waiting_for_magic' }), { status: 200 });
+      }
+      throw new Error('Unexpected URL: ' + url);
+    },
+    sleepImpl: async () => {},
+    generateVoiceTracks: async () => [],
+  });
+  try {
+    await assert.rejects(
+      pipeline.process(input, { jobId: 'job-invalid-state', reportProgress() {} }),
+      /estado desconocido/
+    );
+    assert.equal(polls, 1, 'no debe esperar 15 minutos ante un estado no reconocido');
+  } finally {
+    await rm(outputDir, { recursive: true, force: true });
+  }
+});
+
 test('no inicia generación si falta una clave del proveedor', async () => {
   const pipeline = createAgnesVideoPipeline({ apiKey: '', publicBaseUrl: 'https://videos.example' });
   await assert.rejects(
