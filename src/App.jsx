@@ -1,23 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { makeEnvelope, shotComposition } from './acting-engine.js';
-import { sampleDialogueSync } from './animation/dialogue-sync.js';
-import { createPuppetStage } from './puppet-2d.js';
-import { directScene } from './scene-director.js';
 import { getMobileRuntimeProfile } from './mobile-runtime.js';
-import { drawFrutiBackdrop } from './fruti-backdrop.js';
 import { buildDirectorPlan, directorStatus } from './director-ai.js';
 import { buildProductionPayload, checkProductionServer, submitProductionJob, waitForProductionResult } from './production-api.js';
-import { createWebCodecsMp4Capture } from './mp4-export.js';
 
 const FORMATS = { '9:16': [720, 1280], '16:9': [1280, 720] };
 const VOICE_PRESETS = [
-  { id: 'Pedro', voice: 'Pedro', engine: 'neural', language: 'es-US', label: 'Pedro · Español latino' },
-  { id: 'Lupe', voice: 'Lupe', engine: 'neural', language: 'es-US', label: 'Lupe · Español latino' },
-  { id: 'Sergio', voice: 'Sergio', engine: 'neural', language: 'es-ES', label: 'Sergio · Español España' },
-  { id: 'Andres', voice: 'Andres', engine: 'neural', language: 'es-MX', label: 'Andrés · Español México' },
-  { id: 'Penelope', voice: 'Penelope', engine: 'standard', language: 'es-US', label: 'Penélope · Español latino' },
-  { id: 'Miguel', voice: 'Miguel', engine: 'standard', language: 'es-US', label: 'Miguel · Español latino' },
-  { id: 'Enrique', voice: 'Enrique', engine: 'standard', language: 'es-ES', label: 'Enrique · Español España' },
+  { id: 'Pedro', label: 'Pedro · Masculina' },
+  { id: 'Lupe', label: 'Lupe · Femenina' },
+  { id: 'Sergio', label: 'Sergio · Masculina grave' },
+  { id: 'Andres', label: 'Andrés · Masculina' },
+  { id: 'Penelope', label: 'Penélope · Femenina' },
+  { id: 'Miguel', label: 'Miguel · Masculina grave' },
+  { id: 'Enrique', label: 'Enrique · Masculina' },
 ];
 const DEFAULT_VOICES = ['Pedro', 'Lupe', 'Sergio', 'Penelope', 'Andres', 'Miguel'];
 function assignedVoice(name, characters, assignments) {
@@ -146,53 +140,6 @@ function resizeScriptTakes(source, count) {
   }).join('\n\n');
 }
 
-let puterPromise;
-async function getPuter() {
-  if (window.puter) return window.puter;
-  if (!puterPromise) puterPromise = new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = 'https://js.puter.com/v2/';
-    script.onload = () => window.puter ? resolve(window.puter) : reject(new Error('Puter.js no está disponible.'));
-    script.onerror = () => { puterPromise = null; reject(new Error('No se pudo cargar el servicio de voz. Comprueba tu conexión.')); };
-    document.head.appendChild(script);
-  });
-  return puterPromise;
-}
-
-async function getVoice(puter, context, voice, text) {
-  let audio;
-  try {
-    audio = await puter.ai.txt2speech(text, voice);
-  } catch (error) {
-    throw new Error(`No se pudo generar la voz asignada (${voice.label || voice.voice}): ${error?.message || 'error de conexión'}.`);
-  }
-  const source = audio?.src || audio?.currentSrc;
-  if (!source) throw new Error(`La voz ${voice.label || voice.voice} no devolvió un audio válido.`);
-  let response;
-  try {
-    response = await fetch(source);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  } catch (browserError) {
-    if (/^https?:\/\//i.test(source) && typeof puter.net?.fetch === 'function') {
-      try {
-        response = await puter.net.fetch(source);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      } catch (puterError) {
-        throw new Error(`La voz ${voice.label || voice.voice} se generó, pero no se pudo descargar (navegador: ${browserError?.message || 'fallo de red'}; Puter: ${puterError?.message || 'fallo de red'}).`);
-      }
-    } else {
-      throw new Error(`La voz ${voice.label || voice.voice} se generó, pero el navegador no pudo leer el audio (${browserError?.message || 'fallo de red'}).`);
-    }
-  }
-  const data = await response.arrayBuffer();
-  if (!data.byteLength) throw new Error(`El audio de ${voice.label || voice.voice} llegó vacío.`);
-  try {
-    return await context.decodeAudioData(data);
-  } catch (error) {
-    throw new Error(`El audio de ${voice.label || voice.voice} no se pudo decodificar: ${error?.message || 'formato no válido'}.`);
-  }
-}
-
 function imageFromFile(file) {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -263,10 +210,12 @@ export default function App() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [video, setVideo] = useState('');
+  const [videoDownload, setVideoDownload] = useState('');
   const [extension, setExtension] = useState('webm');
   const [serverUrl, setServerUrl] = useState(() => {
     try { return localStorage.getItem('pauta-videoshot-server') || ''; } catch { return ''; }
   });
+  const [serverToken, setServerToken] = useState(() => { try { return localStorage.getItem('pauta-videoshot-server-token') || ''; } catch { return ''; } });
   const [serverStatus, setServerStatus] = useState({ online: false, generationReady: false, message: 'Conecta tu servidor propio para habilitar la generación remota.' });
   const [serverChecking, setServerChecking] = useState(false);
   const canvasRef = useRef(null);
@@ -288,41 +237,53 @@ export default function App() {
       setServerStatus({ online: false, generationReady: false, message: 'Aún no hay un servidor propio conectado.' });
       return () => { active = false; };
     }
-    checkProductionServer(serverUrl).then((status) => { if (active) setServerStatus(status); });
+    checkProductionServer(serverUrl, fetch, serverToken).then((status) => { if (active) setServerStatus(status); });
     return () => { active = false; };
-  }, [serverUrl]);
+  }, [serverUrl, serverToken]);
 
   async function verifyProductionServer() {
     setServerChecking(true);
-    const status = await checkProductionServer(serverUrl);
+    const status = await checkProductionServer(serverUrl, fetch, serverToken);
     setServerStatus(status);
     setServerChecking(false);
     try {
       if (serverUrl.trim()) localStorage.setItem('pauta-videoshot-server', serverUrl.trim());
       else localStorage.removeItem('pauta-videoshot-server');
+      if (serverToken.trim()) localStorage.setItem('pauta-videoshot-server-token', serverToken.trim());
+      else localStorage.removeItem('pauta-videoshot-server-token');
     } catch { /* El almacenamiento del navegador puede estar deshabilitado. */ }
   }
 
   async function generateOnOwnServer() {
-    setError(''); setStatus(''); setVideo('');
+    setError(''); setStatus(''); setVideo(''); setVideoDownload('');
     if (parsed.error) { setError(parsed.error); return; }
+    if (!parsed.shots[0]?.length) { setError('Completa la TOMA 1 con al menos un diálogo de personaje.'); return; }
     if (shotCount < 2 || shotCount > 6 || shotCount !== selectedTakes) { setError('Completa las 2 a 6 tomas seleccionadas antes de enviar el guion.'); return; }
-    if (!serverStatus.generationReady) { setError('El servidor está conectado o configurado, pero todavía no tiene un motor generativo real disponible.'); return; }
+    const missingCharacter = characters.find((person) => speakers.some((speaker) => normalize(speaker) === normalize(person.name.trim())) && !person.file);
+    if (missingCharacter) { setError(`Falta la fotografía de ${missingCharacter.name.trim().toUpperCase()}.`); return; }
+    if (!serverStatus.generationReady) { setError('Conecta un servidor propio con un motor generativo disponible antes de producir el vídeo.'); return; }
     setBusy(true);
     try {
-      setStatus('Preparando fotos y diálogos para el servidor propio…');
+      setStatus('Preparando fotos, diálogos y voces gratuitas en el servidor…');
+      const remoteCharacters = [];
+      for (const person of characters) {
+        const file = person.file && person.file.type !== 'image/png' ? await convertCharacterToPng(person.file) : person.file;
+        remoteCharacters.push({ ...person, file, normalizedName: normalize(person.name.trim()) });
+      }
       const payload = await buildProductionPayload({
-        characters: characters.map((person) => ({ ...person, normalizedName: normalize(person.name.trim()) })),
+        characters: remoteCharacters,
         shots: parsed.shots,
         format,
         voiceAssignments,
       });
-      const jobId = await submitProductionJob(serverUrl, payload);
+      const jobId = await submitProductionJob(serverUrl, payload, fetch, serverToken);
       setStatus('Trabajo enviado al servidor. Esperando la producción…');
       const result = await waitForProductionResult(serverUrl, jobId, {
+        token: serverToken,
         onProgress: (job) => setStatus(`Producción propia: ${job.phase || job.status} · ${Math.round(job.progress || 0)}%`),
       });
       setVideo(result.url);
+      setVideoDownload(result.downloadUrl || result.url);
       setExtension((result.mimeType || '').includes('mp4') ? 'mp4' : 'webm');
       setStatus('Vídeo terminado por el servidor propio.');
     } catch (caught) {
@@ -358,415 +319,25 @@ export default function App() {
     setVideo('');
   }
 
-  async function generate() {
-    setError(''); setStatus(''); setVideo('');
-    if (parsed.error) { setError(parsed.error); return; }
-    if (shotCount !== selectedTakes) { setError(`Has elegido ${selectedTakes} tomas, pero el guion contiene ${shotCount}. Revisa los encabezados TOMA 1 a TOMA ${selectedTakes}.`); return; }
-    const emptyTake = parsed.shots.findIndex((shot) => !shot.length);
-    if (emptyTake !== -1) { setError(`Completa la TOMA ${emptyTake + 1} con al menos un diálogo de personaje.`); return; }
-    const names = characters.map((person) => normalize(person.name.trim()));
-    const missingName = speakers.find((name) => !names.includes(name));
-    if (missingName) { setError(`Agrega el personaje ${missingName} en la lista.`); return; }
-    const missingPhoto = speakers.find((name) => !characters.find((person) => normalize(person.name.trim()) === name)?.file);
-    if (missingPhoto) { setError(`Falta la fotografía de ${missingPhoto}. Sube las fotos de todos los personajes que hablan.`); return; }
-    const nonPngPhoto = speakers.find((name) => !isPngImage(characters.find((person) => normalize(person.name.trim()) === name)?.file));
-    if (nonPngPhoto) { setError(`La imagen de ${nonPngPhoto} debe estar en formato PNG. Exporta la foto como PNG y vuelve a subirla.`); return; }
-    if (!canvasRef.current?.captureStream || typeof MediaStream === 'undefined') { setError('Este navegador no permite capturar el escenario. Prueba Chrome, Edge o Safari actualizado.'); return; }
-
-    setBusy(true);
-    let audioContext;
-    let riggedStage;
-    let stream;
-    let renderTimer;
-    let originalCanvasStyle = null;
-    let recorder;
-    let canvasStream;
-    let destination;
-    let mp4Capture;
-    let mime = '';
-    let ext = '';
-    let chunks = [];
-    let done;
-    let exportMode = '';
-    try {
-      audioContext = new (window.AudioContext || window.webkitAudioContext)();
-      await audioContext.resume();
-      setStatus('Generando voces…');
-      const puter = await getPuter();
-      setStatus('Preparando el escenario 2D…');
-      riggedStage = createPuppetStage({ width: dimensions[0], height: dimensions[1] });
-      for (const person of characters) {
-        const name = normalize(person.name.trim());
-        if (!name || !speakers.includes(name)) continue;
-        await riggedStage.addPhotoCharacter(name, person.file, (message) => setStatus(name + ': ' + message), person.fruitType || 'mango');
-      }
-      const itemsByShot = [];
-      for (let index = 0; index < shotCount; index += 1) {
-        let cursor = 0.25;
-        const items = [];
-        for (const [dialogueIndex, line] of parsed.shots[index].entries()) {
-          for (const text of splitText(line.text)) {
-            setStatus(`Generando voz de ${line.voice} (${assignedVoice(line.voice, characters, voiceAssignments).label})…`);
-            const voiceConfig = assignedVoice(line.voice, characters, voiceAssignments);
-            const buffer = await getVoice(puter, audioContext, voiceConfig, text);
-            const rate = 1;
-            const item = { ...line, text, directorLineIndex: dialogueIndex, buffer, rate, env: makeEnvelope(buffer), start: cursor, end: cursor + buffer.duration / rate };
-            items.push(item);
-            cursor = item.end + 0.32;
-          }
-        }
-        itemsByShot.push({ items, duration: Math.max(30, cursor + 0.25) });
-      }
-      let elapsed = 0;
-      itemsByShot.forEach((shot) => { shot.start = elapsed; elapsed += shot.duration; });
-      const total = elapsed;
-
-      const canvas = canvasRef.current;
-      const [width, height] = dimensions;
-      const ctx = canvas.getContext('2d');
-      const offscreen = document.createElement('canvas');
-      offscreen.width = width; offscreen.height = height;
-      const stage = offscreen.getContext('2d');
-      // Los fondos no cambian dentro de una toma. Se dibujan una sola vez
-      // para que el render de cada fotograma se concentre en los personajes.
-      const backdropCanvases = await Promise.all(Array.from({ length: shotCount }, async (_, shotIndex) => {
-        const backdrop = document.createElement('canvas');
-        backdrop.width = width; backdrop.height = height;
-        const backdropContext = backdrop.getContext('2d');
-        const uploadedBackground = takeBackgroundFiles[shotIndex];
-        if (uploadedBackground) {
-          const image = await imageFromFile(uploadedBackground);
-          backdropContext.drawImage(image, 0, 0, width, height);
-          URL.revokeObjectURL(image.src);
-        } else {
-          const sceneText = parsed.shots[shotIndex].map((line) => [line.text, line.action].filter(Boolean).join(' ')).join(' ');
-          drawFrutiBackdrop(backdropContext, width, height, shotIndex, null, sceneText);
-        }
-        if (colorApplied && colorTarget === 'background' && (selectedSceneColor === 'all' || Number(selectedSceneColor) === shotIndex)) {
-          backdropContext.save();
-          backdropContext.globalCompositeOperation = 'source-atop';
-          backdropContext.globalAlpha = color.a;
-          backdropContext.fillStyle = color.hex;
-          backdropContext.fillRect(0, 0, width, height);
-          backdropContext.restore();
-        }
-        return backdrop;
-      }));
-      const drawShot = (index, time) => {
-        const plan = itemsByShot[index];
-        const local = Math.max(0, time - plan.start);
-        const current = plan.items.find((item) => local >= item.start && local < item.end);
-        const previous = [...plan.items].reverse().find((item) => item.end <= local);
-        const activeName = current?.voice;
-        stage.clearRect(0, 0, width, height);
-        // Cámara 2D cinematográfica: cada toma tiene un encuadre y un movimiento
-        // suave distintos, sin recortar bruscamente a los personajes.
-        const shotProgress = Math.max(0, Math.min(1, local / Math.max(0.1, plan.duration)));
-        const cameraStyles = [
-          { zoom: 1.035, driftX: -0.012, driftY: 0.004 },
-          { zoom: 1.085, driftX: 0.014, driftY: -0.006 },
-          { zoom: 1.055, driftX: -0.009, driftY: -0.004 },
-          { zoom: 1.095, driftX: 0.01, driftY: 0.005 },
-          { zoom: 1.025, driftX: 0.006, driftY: -0.003 },
-          { zoom: 1.07, driftX: -0.013, driftY: 0.002 },
-        ];
-        const camera = cameraStyles[index % cameraStyles.length];
-        const zoom = 1 + (camera.zoom - 1) * (0.5 - 0.5 * Math.cos(shotProgress * Math.PI));
-        const driftX = Math.sin(shotProgress * Math.PI) * camera.driftX * width;
-        const driftY = Math.sin(shotProgress * Math.PI) * camera.driftY * height;
-        stage.save();
-        stage.translate(width * 0.5 + driftX, height * 0.5 + driftY);
-        stage.scale(zoom, zoom);
-        stage.translate(-width * 0.5, -height * 0.5);
-        stage.drawImage(backdropCanvases[index], 0, 0, width, height);
-        const shotPeople = [...new Set(plan.items.map((item) => item.voice).filter(Boolean))];
-        const people = activeName && !shotPeople.includes(activeName) ? [activeName, ...shotPeople] : shotPeople;
-        if (riggedStage) {
-          const modelStates = {};
-          const composition = shotComposition(index, people.length, width / height);
-          people.forEach((name, personIndex) => {
-            const isSpeaking = name === activeName;
-            const item = isSpeaking ? current : previous;
-            const elapsedLine = item ? Math.max(0, local - item.start) : 0;
-            const actorX = composition.positions[personIndex] ?? 0;
-            const partnerX = composition.positions.length > 1 ? composition.positions[personIndex === 0 ? 1 : 0] : 0;
-            const activeItem = current || item;
-            const activeItemIndex = activeItem ? plan.items.indexOf(activeItem) : -1;
-            const contextBefore = activeItemIndex > 0
-              ? plan.items.slice(Math.max(0, activeItemIndex - 3), activeItemIndex).map((entry) => entry.text).join(' ')
-              : '';
-            const contextAfter = activeItemIndex >= 0
-              ? plan.items.slice(activeItemIndex + 1, activeItemIndex + 3).map((entry) => entry.text).join(' ')
-              : '';
-            const direction = directScene({
-              text: current?.text || item?.text || '',
-              explicitAction: current?.action || item?.action || '',
-              isSpeaking,
-              listenerText: current?.text || '',
-              contextBefore,
-              contextAfter,
-            });
-            const directorLineIndex = activeItem?.directorLineIndex;
-            const plannedPerformance = Number.isInteger(directorLineIndex) ? directorPlan.shots[index]?.performances[directorLineIndex] : null;
-            if (plannedPerformance && isSpeaking) {
-              const actionMap = { walk: 'walk', run: 'run', jump: 'jump', 'walk-away': 'exit', exit: 'exit', point: 'point', hug: 'embrace', embrace: 'embrace', wave: 'wave', greet: 'greet', farewell: 'farewell', 'sad-reaction': 'cry', cry: 'cry', 'soft-gesture': 'reassure', reassure: 'reassure', gesture: 'talk', 'look-partner': 'turn', turn: 'turn', nod: 'nod', 'hand-on-chest': 'hand-on-chest', fall: 'fall', getup: 'getup', kneel: 'kneel', sit: 'sit', stand: 'stand', phone: 'phone', recoil: 'recoil', angry: 'angry', laugh: 'laugh', happy: 'happy' };
-              const emotionMap = { enamorado: 'happy', enamorada: 'happy', alegre: 'happy', feliz: 'happy', enojado: 'angry', enojada: 'angry', triste: 'sad', sorprendido: 'surprise', sorprendida: 'surprise', asustado: 'afraid', asustada: 'afraid', serio: 'neutral', confiado: 'happy', pensativo: 'neutral' };
-              direction.action = actionMap[plannedPerformance.action] || 'talk';
-              direction.emotion = emotionMap[plannedPerformance.emotion] || 'neutral';
-              direction.intensity = plannedPerformance.intensity;
-            }
-            const mouth = sampleDialogueSync({ text: item?.text || '', seconds: elapsedLine, duration: item ? item.buffer.duration / item.rate : 0, envelope: item?.env, rate: item?.rate || 1, isSpeaking });
-            modelStates[name] = {
-              shotIndex: index,
-              characterIndex: personIndex,
-              characterName: name,
-              x: actorX,
-              z: composition.depths[personIndex] ?? 0,
-              lookAtX: partnerX,
-              action: direction.action,
-              actionTime: elapsedLine,
-              time: local + index * 0.73,
-              isSpeaking,
-              speechLevel: mouth.speechLevel,
-              viseme: mouth.viseme,
-              emotion: direction.emotion,
-              intensity: direction.intensity,
-              cameraAngle: composition.cameraAngle,
-              cameraHeight: composition.cameraHeight,
-              cameraDistance: composition.cameraDistance,
-              cameraTargetY: composition.cameraTargetY,
-            };
-          });
-          if(colorApplied && colorTarget==='character' && selectedCharacterColor) riggedStage.setCharacterColor?.(selectedCharacterColor,color.hex,color.a);
-          riggedStage.render(modelStates);
-          stage.drawImage(riggedStage.canvas, 0, 0, width, height);
-        }
-        stage.restore();
-
-      };
-      // El escenario ahora es Canvas 2D articulado: es mucho más ligero que
-      // WebGL y puede actualizarse a la misma cadencia que la captura móvil.
-      let renderCalls = 0;
-      const renderDurationsMs = [];
-      let maxRenderMs = 0;
-      let maxMainThreadBlockMs = 0;
-      let longTaskCount = 0;
-      let longTaskObserver = null;
-      try {
-        if ('PerformanceObserver' in window) {
-          longTaskObserver = new PerformanceObserver((list) => {
-            for (const entry of list.getEntries()) {
-              longTaskCount += 1;
-              maxMainThreadBlockMs = Math.max(maxMainThreadBlockMs, Number(entry.duration) || 0);
-            }
-          });
-          longTaskObserver.observe({ entryTypes: ['longtask'] });
-        }
-      } catch { longTaskObserver = null; }
-      const render = (time) => {
-        const renderStartedAt = performance.now();
-        renderCalls += 1;
-        window.__PAUTA_CAPTURE_DEBUG__ = {
-          renderCalls, lastTime: time,
-          canvasDisplay: getComputedStyle(canvas).display,
-          canvasRect: (() => { const rect = canvas.getBoundingClientRect(); return { width: rect.width, height: rect.height, top: rect.top, bottom: rect.bottom }; })()
-        };
-        const index = Math.min(shotCount - 1, Math.max(0, itemsByShot.findIndex((shot) => time < shot.start + shot.duration)));
-        // El fondo ya está cacheado; redibujar los personajes en cada tick
-        // mantiene vivos parpadeos, gestos y caminatas a la cadencia de salida.
-        drawShot(index, time);
-        ctx.clearRect(0, 0, width, height);
-        ctx.drawImage(offscreen, 0, 0);
-        const item = itemsByShot[index].items.find((candidate) => time - itemsByShot[index].start >= candidate.start && time - itemsByShot[index].start < candidate.end);
-        if (item) {
-          ctx.fillStyle = 'rgba(12,10,14,.82)';
-          const font = Math.round(width * 0.047);
-          ctx.font = `800 ${font}px system-ui, sans-serif`;
-          ctx.textAlign = 'left';
-          const words = item.text.trim().split(/\s+/).filter(Boolean);
-          const elapsed = Math.max(0, time - itemsByShot[index].start - item.start);
-          const progress = Math.min(0.999, elapsed / Math.max(0.08, item.end - item.start));
-          const activeWord = Math.min(words.length - 1, Math.floor(progress * words.length));
-          const maxLineWidth = width * 0.82;
-          const lines = [[]];
-          let lineText = '';
-          words.forEach((word, wordIndex) => {
-            const candidate = lineText ? lineText + ' ' + word : word;
-            if (lineText && ctx.measureText(candidate).width > maxLineWidth) {
-              lines.push([{ word, wordIndex }]);
-              lineText = word;
-            } else {
-              lines[lines.length - 1].push({ word, wordIndex });
-              lineText = candidate;
-            }
-          });
-          const boxHeight = (lines.length + 1) * font * 1.35 + 22;
-          const boxTop = height - boxHeight - height * 0.055;
-          ctx.fillRect(width * 0.045, boxTop, width * 0.91, boxHeight);
-          ctx.fillStyle = colorApplied && colorTarget==='text' ? color.hex : COLORS[names.indexOf(item.voice) % COLORS.length];
-          ctx.fillText(item.voice, width * 0.075, boxTop + font * 1.15);
-          lines.slice(0, 4).forEach((line, row) => {
-            let x = width * 0.075;
-            const y = boxTop + font * (2.35 + row * 1.3);
-            line.forEach(({ word, wordIndex }) => {
-              ctx.fillStyle = colorApplied && colorTarget==='text' ? color.hex : (wordIndex === activeWord ? '#ffd84d' : '#ffffff');
-              ctx.globalAlpha = colorApplied && colorTarget==='text' ? color.a : 1;
-              ctx.fillText(word, x, y);
-              ctx.globalAlpha = 1;
-              x += ctx.measureText(word + ' ').width;
-            });
-          });
-        }
-        shapes.forEach(shape=>{
-          const path=new Path2D(SHAPE_PATHS[shape.type]||SHAPE_PATHS.corazon);
-          const size=shape.size/100*Math.min(width,height)*.22;
-          ctx.save();ctx.translate(width*shape.x/100,height*shape.y/100);ctx.rotate(shape.rotation*Math.PI/180);ctx.scale(size/100,size/100);
-          ctx.globalAlpha=shape.alpha??1;ctx.lineWidth=shape.strokeWidth||3;ctx.strokeStyle=shape.stroke||'#fff';ctx.fillStyle=shape.fill||'#ff2d55';
-          if(shape.type==='marco'){ctx.stroke(path);}else{if(shape.fill!== 'none')ctx.fill(path);ctx.stroke(path);}ctx.restore();
-        });
-        // Algunos navegadores omiten cuadros de canvas idénticos. Este píxel
-        // alterna dos tonos casi negros para mantener viva la pista de vídeo
-        // durante pausas de diálogo sin alterar visualmente la escena.
-        const capturePulse = Math.floor(time * runtimeProfile.frameRate) % 2 ? 2 : 3;
-        ctx.fillStyle = `rgb(${capturePulse},${capturePulse},${capturePulse})`;
-        ctx.fillRect(width - 1, height - 1, 1, 1);
-        const renderDurationMs = performance.now() - renderStartedAt;
-        renderDurationsMs.push(renderDurationMs);
-        maxRenderMs = Math.max(maxRenderMs, renderDurationMs);
-        window.__PAUTA_CAPTURE_DEBUG__ = {
-          ...(window.__PAUTA_CAPTURE_DEBUG__ || {}),
-          renderCalls,
-          lastTime: time,
-          lastRenderMs: renderDurationMs,
-          maxRenderMs,
-          averageRenderMs: renderDurationsMs.reduce((sum, value) => sum + value, 0) / renderDurationsMs.length,
-          renderSamplesMs: [...renderDurationsMs],
-          maxMainThreadBlockMs,
-          longTaskCount,
-          canvasDisplay: getComputedStyle(canvas).display,
-          canvasRect: (() => { const rect = canvas.getBoundingClientRect(); return { width: rect.width, height: rect.height, top: rect.top, bottom: rect.bottom }; })()
-        };
-      };
-
-      setStatus('Preparando grabación…');
-      // El escenario 2D es ligero: usamos la captura nativa continua del
-      // navegador. Evita que requestFrame manual deje la pista de vídeo corta
-      // mientras el audio continúa hasta el final del guion.
-      // Durante la grabación fijamos la previsualización dentro del viewport.
-      // Algunos móviles suspenden la captura de canvas cuando queda fuera de
-      // pantalla, aunque la pestaña siga activa.
-      originalCanvasStyle = canvas.getAttribute('style');
-      canvas.style.cssText += ';position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100vw,380px);height:auto;max-width:100vw;max-height:100vh;z-index:9999;background:#000;';
-      canvasStream = canvas.captureStream(runtimeProfile.frameRate);
-      destination = audioContext.createMediaStreamDestination();
-      stream = new MediaStream([...canvasStream.getVideoTracks(), ...destination.stream.getAudioTracks()]);
-      mp4Capture = await createWebCodecsMp4Capture({
-        videoStream: canvasStream,
-        audioStream: destination.stream,
-        width,
-        height,
-        frameRate: runtimeProfile.frameRate,
-        sampleRate: audioContext.sampleRate,
-        videoBitrate: runtimeProfile.videoBitsPerSecond,
-        audioBitrate: 128000,
-      });
-      if (mp4Capture) {
-        mime = 'video/mp4';
-        ext = 'mp4';
-        exportMode = 'webcodecs-mp4';
-      } else {
-        const webmOptions = [
-          ['video/webm;codecs=vp9,opus', 'webm'], ['video/webm;codecs=vp8,opus', 'webm'], ['video/webm', 'webm'],
-        ];
-        const fallback = window.MediaRecorder && typeof MediaRecorder.isTypeSupported === 'function'
-          ? webmOptions.find(([type]) => MediaRecorder.isTypeSupported(type))
-          : null;
-        if (!fallback) throw new Error('Este navegador no ofrece codificación H.264/AAC ni una grabación WebM compatible.');
-        [mime, ext] = fallback;
-        exportMode = 'mediarecorder-webm';
-      }
-      setExtension(ext);
-      if (!mp4Capture) {
-        if (!window.MediaRecorder) throw new Error('Este navegador no dispone de MediaRecorder para la alternativa WebM.');
-        recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: runtimeProfile.videoBitsPerSecond });
-        recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
-        done = new Promise((resolve, reject) => { recorder.onstop = resolve; recorder.onerror = () => reject(new Error('Falló la grabación.')); });
-        recorder.start(250);
-      }
-      const audioStart = audioContext.currentTime + 0.15;
-      // Mantiene viva la pista de audio durante toda la duración visual,
-      // incluso cuando hay pausas largas entre diálogos o al final de una toma.
-      // Sin este tono silencioso, MediaRecorder corta la pista en el último
-      // paquete de voz y el vídeo queda con decenas de segundos sin audio.
-      const silence = audioContext.createGain();
-      silence.gain.value = 0;
-      const keepAudioTrackAlive = audioContext.createOscillator();
-      keepAudioTrackAlive.frequency.value = 20;
-      keepAudioTrackAlive.connect(silence);
-      silence.connect(destination);
-      keepAudioTrackAlive.start(audioStart);
-      keepAudioTrackAlive.stop(audioStart + total + 0.3);
-      itemsByShot.forEach((shot) => shot.items.forEach((item) => {
-        const source = audioContext.createBufferSource(); source.buffer = item.buffer; source.playbackRate.value = item.rate;
-        source.connect(destination); source.start(audioStart + shot.start + item.start);
-      }));
-      setStatus(ext === 'mp4' ? 'Generando MP4 H.264/AAC… Mantén esta pestaña abierta.' : 'Grabando vídeo WebM con audio… Mantén esta pestaña abierta.');
-      const recordingStartedAt = performance.now();
-      await new Promise((resolve) => {
-        const tick = () => {
-          // Un temporizador a la cadencia de salida evita que requestAnimationFrame
-          // baje a 1–3 FPS cuando el navegador limita la pestaña o el móvil.
-          const time = (performance.now() - recordingStartedAt) / 1000;
-          render(Math.min(total - 0.001, Math.max(0, time)));
-          if (time >= total) {
-            if (renderTimer) window.clearInterval(renderTimer);
-            renderTimer = null;
-            resolve();
-          }
-        };
-        tick();
-        renderTimer = window.setInterval(tick, 1000 / runtimeProfile.frameRate);
-      });
-      let finalBlob;
-      if (mp4Capture) {
-        finalBlob = await mp4Capture.finish();
-      } else {
-        if (recorder?.state === 'recording') recorder.stop();
-        await done;
-        finalBlob = new Blob(chunks, { type: mime });
-      }
-      stream.getTracks().forEach((track) => track.stop());
-      await audioContext.close();
-      if (originalCanvasStyle === null) canvas.removeAttribute('style'); else canvas.setAttribute('style', originalCanvasStyle);
-      for (const entry of longTaskObserver?.takeRecords() || []) {
-        longTaskCount += 1;
-        maxMainThreadBlockMs = Math.max(maxMainThreadBlockMs, Number(entry.duration) || 0);
-      }
-      longTaskObserver?.disconnect();
-      window.__PAUTA_CAPTURE_DEBUG__ = {
-        ...(window.__PAUTA_CAPTURE_DEBUG__ || {}),
-        renderCalls, finished: true, exportMode, extension: ext,
-        videoTrackState: canvasStream.getVideoTracks()[0]?.readyState,
-        maxRenderMs, maxMainThreadBlockMs, longTaskCount,
-        renderSamplesMs: [...renderDurationsMs]
-      };
-      setVideo(URL.createObjectURL(finalBlob));
-      setStatus(`Video listo · ${shotCount} tomas · ${Math.round(total)} s · ${ext.toUpperCase()}.`);
-    } catch (caught) {
-      console.error(caught);
-      if (renderTimer) window.clearInterval(renderTimer);
-      if (recorder?.state === 'recording') recorder.stop();
-      if (mp4Capture) { try { await mp4Capture.cancel(); } catch { /* Se conserva el error original de exportación. */ } }
-      stream?.getTracks().forEach((track) => track.stop());
-      if (audioContext && audioContext.state !== 'closed') await audioContext.close();
-      setError(caught?.message || 'No se pudo crear el video.'); setStatus('');
-    } finally { riggedStage?.dispose(); setBusy(false); }
-  }
-
   const panel = { background: 'linear-gradient(145deg,rgba(30,27,43,.96),rgba(18,17,27,.98))', border: '1px solid rgba(255,255,255,.1)', borderRadius: 22, padding: 20, marginBottom: 18 };
   const button = { background: 'linear-gradient(135deg,#ffdf75,#ff9b69)', color: '#21131a', border: 0, borderRadius: 999, padding: '12px 18px', fontWeight: 800, cursor: 'pointer' };
   return <main style={{ maxWidth: 820, margin: '0 auto', padding: 22, color: '#fff', minHeight: '100vh', background: 'radial-gradient(ellipse at 12% 0%,rgba(130,62,125,.28),transparent 38%),#111018', fontFamily: 'system-ui,sans-serif' }}>
     <h1>La Pauta VideoShot</h1>
+    <section style={{ ...panel, border: '2px solid #ffcf62', background: 'linear-gradient(135deg,rgba(255,207,98,.16),rgba(255,111,156,.10))' }}>
+      <b style={{ display: 'block', fontSize: 18, color: '#ffdf75' }}>🔐 CONECTAR SERVIDOR Y TOKEN</b>
+      <p style={{ color: '#fff', lineHeight: 1.5 }}>Primero pega aquí la misma clave secreta que guardaste en Render en VIDEO_API_TOKEN. No es la clave AGNES_API_KEY.</p>
+      <label style={{ display: 'block', color: '#ffdf75', fontWeight: 700, marginBottom: 6 }}>Dirección del servidor</label>
+      <input aria-label="Dirección del servidor propio" value={serverUrl} disabled={busy} onChange={(event) => setServerUrl(event.target.value)} placeholder="https://la-pauta-videoshot-api.onrender.com" style={{ width: '100%', boxSizing: 'border-box', padding: 12, borderRadius: 9, background: '#111014', color: '#fff', border: '1px solid #494555' }} />
+      <label style={{ display: 'block', color: '#ffdf75', fontWeight: 700, margin: '12px 0 6px' }}>VIDEO_API_TOKEN · Token de acceso</label>
+      <input aria-label="Token de acceso del servidor" type="password" autoComplete="off" value={serverToken} disabled={busy} onChange={(event) => setServerToken(event.target.value)} placeholder="Pega aquí la misma clave configurada en Render" style={{ width: '100%', boxSizing: 'border-box', padding: 12, borderRadius: 9, background: '#111014', color: '#fff', border: '1px solid #ffcf62' }} />
+      <button type="button" disabled={busy || serverChecking} onClick={verifyProductionServer} style={{ ...button, marginTop: 12, background: '#393247', color: '#fff', width: '100%' }}>{serverChecking ? 'Comprobando…' : 'Guardar token y comprobar servidor'}</button>
+      <p role="status" style={{ color: serverStatus.generationReady ? '#83d67a' : '#ffcf82', fontSize: 12, lineHeight: 1.5, marginBottom: 0 }}>
+        {serverStatus.online ? 'Servidor conectado. ' : ''}{serverStatus.message}
+      </p>
+      <button type="button" disabled={busy} onClick={generateOnOwnServer} style={{ ...button, width: '100%', marginTop: 12, opacity: busy ? .55 : 1 }}>
+        Generar en mi servidor propio
+      </button>
+    </section>
     <section style={{ ...panel, border: '2px solid #ffd45c', background: 'linear-gradient(135deg,rgba(255,212,92,.16),rgba(255,111,156,.10))' }}><b style={{ color: '#ffd45c', fontSize: 17 }}>IMPORTANTE: PERSONAJES 2D TIPO CARICATURA</b><p style={{ marginBottom: 0, lineHeight: 1.6 }}>Todos los personajes deben ser caricaturas 2D. Cada uno habla solo cuando le corresponde según el guion. La aplicación no utiliza narrador ni voz en off. Elige de 2 a 6 tomas. En cada toma aparecen únicamente los personajes que participan en sus diálogos; puedes cambiar de escenario en cada toma.</p></section>
     <p style={{ color: '#b9b6c4' }}>Sube las fotos, elige o inventa los nombres de tus personajes y escribe sus diálogos. No hay nombres obligatorios ni personajes fijos.</p>
     <section style={panel}><b>Formato y tomas</b><p style={{ color: '#ffcf82', fontSize: 12, lineHeight: 1.5 }}>Perfil del dispositivo: {runtimeProfile.label}. {runtimeProfile.description} Resolución de salida: {dimensions[0]} × {dimensions[1]} · {runtimeProfile.frameRate} FPS.</p><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>{Object.keys(FORMATS).map((key) => <button key={key} style={{ ...button, background: format === key ? '#ffd45c' : '#33313d', color: format === key ? '#111' : '#fff' }} onClick={() => { setFormat(key); setVideo(''); }}>{key} {key === '9:16' ? 'vertical' : 'horizontal'}</button>)}<label style={{ color: '#fff', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>Número de tomas <select value={selectedTakes} disabled={busy} onChange={(event) => { const count = Number(event.target.value); setSelectedTakes(count); setScript((old) => resizeScriptTakes(old, count)); setVideo(''); setError(''); }} style={{ padding: '8px 10px', borderRadius: 8, color: '#fff', background: '#211f2c', border: '1px solid #71677f' }}>{[2,3,4,5,6].map((count) => <option key={count} value={count}>{count} tomas</option>)}</select></label><span style={{ color: '#d2d0da', fontSize: 13 }}>Tomas del guion: {shotCount}/{selectedTakes}</span></div></section>
@@ -883,22 +454,11 @@ export default function App() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 9 }}>{directorPlan.shots.map((shot) => <div key={shot.number} style={{ background: 'rgba(12,10,18,.55)', border: '1px solid rgba(255,255,255,.08)', borderRadius: 12, padding: 11 }}><b style={{ color: '#ffdf75', fontSize: 12 }}>TOMA {shot.number}</b><div style={{ color: '#fff', fontSize: 12, marginTop: 5 }}>{shot.summary}</div><div style={{ color: '#b9b6c4', fontSize: 11, marginTop: 6 }}>En escena: {shot.cast.join(', ') || '—'}</div>{shot.performances.map((p,j)=><div key={j} style={{ color: '#d7c8f2', fontSize: 10, marginTop: 5 }}>{p.speaker}: {p.emotion} · {p.action} · cámara {p.camera}</div>)}</div>)}</div>
       <p style={{ color: '#ffcf82', fontSize: 10, lineHeight: 1.5, marginBottom: 0 }}>Transparencia: esta primera versión es un motor propio de dirección por reglas y continuidad; todavía no es un modelo neuronal generativo ni crea imágenes nuevas por sí solo. No usa Runway, Kling ni otro generador externo.</p>
     </section>
-    <section style={{ ...panel, border: '1px solid rgba(255,212,92,.5)' }}>
-      <b>Servidor propio de producción</b>
-      <p style={{ color: '#d2d0da', lineHeight: 1.5 }}>La página puede enviar las fotos y el guion a tu propio servidor. La dirección se guarda solo en este navegador. No escribas aquí contraseñas ni claves privadas.</p>
-      <input aria-label="Dirección del servidor propio" value={serverUrl} disabled={busy} onChange={(event) => setServerUrl(event.target.value)} placeholder="https://tu-servidor.com" style={{ width: '100%', boxSizing: 'border-box', padding: 11, borderRadius: 9, background: '#111014', color: '#fff', border: '1px solid #494555' }} />
-      <button type="button" disabled={busy || serverChecking} onClick={verifyProductionServer} style={{ ...button, marginTop: 10, background: '#393247', color: '#fff' }}>{serverChecking ? 'Comprobando…' : 'Comprobar servidor'}</button>
-      <p role="status" style={{ color: serverStatus.generationReady ? '#83d67a' : '#ffcf82', fontSize: 12, lineHeight: 1.5, marginBottom: 0 }}>
-        {serverStatus.online ? 'Servidor conectado. ' : ''}{serverStatus.message}
-      </p>
-      <button type="button" disabled={busy || !serverStatus.generationReady} onClick={generateOnOwnServer} style={{ ...button, width: '100%', marginTop: 12, opacity: serverStatus.generationReady ? 1 : .55 }}>
-        Generar en mi servidor propio
-      </button>
-    </section>
-    <section style={panel}><b>Motor de vídeo</b><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Cada personaje habla únicamente en su turno, con su propia línea de diálogo y sin narrador. No se agrega voz en off. Los personajes cartoon 2D pueden caminar, correr, sentarse, arrodillarse, caer, levantarse, abrazar, llorar, saludar, señalar y usar el teléfono. El director cambia los gestos, la posición y las reacciones según cada toma. Las fotos PNG sirven como referencia de color para dibujar personajes 2D articulados. Brazos, piernas, cabeza, ojos y boca se animan según la acción y el diálogo; la sincronización de la boca es aproximada, no fonética exacta.</p><p style={{ color: '#ffcf82' }}>Aviso: la síntesis de voz actual sigue usando Puter.js y requiere conexión a internet. La ilustración y la animación 2D se ejecutan localmente en el navegador.</p></section>
-    <button onClick={generate} disabled={busy} style={{ ...button, width: '100%', fontSize: 16, opacity: busy ? .65 : 1 }}>{busy ? 'Generando…' : 'Generar video'}</button>
+
+    <section style={panel}><b>Motor de vídeo</b><p style={{ color: '#d2d0da', lineHeight: 1.55 }}>Cada personaje habla únicamente en su turno, con su propia línea de diálogo y sin narrador. No se agrega voz en off. Los personajes cartoon 2D pueden caminar, correr, sentarse, arrodillarse, caer, levantarse, abrazar, llorar, saludar, señalar y usar el teléfono. El director cambia los gestos, la posición y las reacciones según cada toma. Las fotos PNG sirven como referencia de color para dibujar personajes 2D articulados. Brazos, piernas, cabeza, ojos y boca se animan según la acción y el diálogo; la sincronización de la boca es aproximada, no fonética exacta.</p><p style={{ color: '#ffcf82' }}>Las voces se generan en tu servidor con eSpeak NG, un motor de código abierto que no usa créditos ni API de pago. El servidor incorpora el audio y los subtítulos al MP4. La voz es sintética y su acento/calidad dependen del paquete de voz instalado.</p></section>
+    <button onClick={generateOnOwnServer} disabled={busy} style={{ ...button, width: '100%', fontSize: 16, opacity: busy ? .55 : 1 }}>{busy ? 'Generando…' : 'Generar vídeo con voces gratis'}</button>
     {status && <p style={{ color: '#83d67a' }}>{status}</p>}{error && <p style={{ color: '#ff6f9c' }}>{error}</p>}
     <canvas ref={canvasRef} width={dimensions[0]} height={dimensions[1]} style={{ width: '100%', maxWidth: format === '9:16' ? 380 : '100%', aspectRatio: `${dimensions[0]}/${dimensions[1]}`, display: busy ? 'block' : 'none', margin: '16px auto', background: '#000' }} />
-    {video && <section style={panel}><video src={video} controls playsInline style={{ width: '100%', maxWidth: format === '9:16' ? 380 : '100%', display: 'block', margin: 'auto' }} /><a href={video} download={`la-pauta-videoshot-${format.replace(':', 'x')}.${extension}`} style={{ ...button, display: 'inline-block', marginTop: 12, textDecoration: 'none' }}>Descargar {extension.toUpperCase()}</a>{extension !== 'mp4' && <p style={{ color: '#ffcf82' }}>Este navegador no pudo codificar MP4; se generó WebM, un formato compatible alternativo.</p>}</section>}
+    {video && <section style={panel}><video src={video} controls playsInline style={{ width: '100%', maxWidth: format === '9:16' ? 380 : '100%', display: 'block', margin: 'auto' }} /><a href={videoDownload || video} download={`la-pauta-videoshot-${format.replace(':', 'x')}.${extension}`} style={{ ...button, display: 'inline-block', marginTop: 12, textDecoration: 'none' }}>Descargar {extension.toUpperCase()}</a>{extension !== 'mp4' && <p style={{ color: '#ffcf82' }}>Este navegador no pudo codificar MP4; se generó WebM, un formato compatible alternativo.</p>}</section>}
   </main>;
 }

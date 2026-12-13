@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: la-pauta-videoshot-api
+    runtime: docker
+    plan: free
+    branch: feat/multi-provider-video-pipeline
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CORS_ORIGIN
+        value: https://crislapautard-lgtm.github.io
+      - key: VIDEO_PROVIDER
+        value: agnes
+      - key: VIDEO_OUTPUT_DIR
+        value: /app/video-output
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: VIDEO_API_TOKEN
+        generateValue: true
+      - key: AGNES_API_KEY
+        sync: false
+      - key: ZHIPU_API_KEY
+        sync: false

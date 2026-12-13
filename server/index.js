@@ -1,10 +1,16 @@
 import { createServer as createHttpServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import { createAgnesVideoPipeline } from './providers/agnes-video.js';
+import { createCogVideoX3Pipeline } from './providers/cogvideox3.js';
+import { createBalancedVideoPipeline } from './providers/multi-provider.js';
 
-const MAX_BODY_BYTES = 28 * 1024 * 1024;
+const MAX_BODY_BYTES = 80 * 1024 * 1024;
 const MAX_IMAGE_CHARS = 6 * 1024 * 1024;
+const MAX_AUDIO_CHARS = 5 * 1024 * 1024;
 const jobs = new Map();
 
 function send(res, status, data) {
@@ -26,7 +32,7 @@ async function readJson(req) {
   for await (const chunk of req) {
     size += chunk.length;
     if (size > MAX_BODY_BYTES) {
-      const error = new Error('La solicitud supera el límite de 28 MB.');
+      const error = new Error('La solicitud supera el límite de 80 MB.');
       error.status = 413;
       throw error;
     }
@@ -72,6 +78,22 @@ export function validateJobPayload(payload) {
     if (take?.number !== i + 1 || !Array.isArray(take.dialogues) || take.dialogues.length === 0) {
       return `La toma ${i + 1} debe tener su número correcto y al menos un diálogo.`;
     }
+    if (take.voiceTrack) {
+      const track = take.voiceTrack;
+      if (track.mimeType !== 'audio/wav' || typeof track.dataUrl !== 'string'
+        || !track.dataUrl.startsWith('data:audio/wav;base64,')
+        || track.dataUrl.length > MAX_AUDIO_CHARS
+        || !Array.isArray(track.cues) || track.cues.length > 100) {
+        return `La pista de voz de la toma ${i + 1} no es un WAV válido o supera el límite de tamaño.`;
+      }
+      for (const cue of track.cues) {
+        if (typeof cue?.text !== 'string' || !cue.text.trim()
+          || !Number.isFinite(cue.startSeconds) || !Number.isFinite(cue.endSeconds)
+          || cue.startSeconds < 0 || cue.endSeconds <= cue.startSeconds) {
+          return `Hay un subtítulo inválido en la toma ${i + 1}.`;
+        }
+      }
+    }
     for (const line of take.dialogues) {
       if (!ids.has(line?.characterId) || typeof line?.text !== 'string' || !line.text.trim() || line.text.length > 2000) {
         return `Hay un diálogo vacío, demasiado largo o asignado a un personaje inexistente en la toma ${i + 1}.`;
@@ -81,7 +103,14 @@ export function validateJobPayload(payload) {
   return '';
 }
 
-export function createVideoShotServer({ pipeline = null } = {}) {
+function secureTokenMatch(actual, expected) {
+  if (!expected || !actual) return false;
+  const left = Buffer.from(actual);
+  const right = Buffer.from(expected);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+export function createVideoShotServer({ pipeline = null, apiToken = process.env.VIDEO_API_TOKEN } = {}) {
   return createHttpServer(async (req, res) => {
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
@@ -98,19 +127,28 @@ export function createVideoShotServer({ pipeline = null } = {}) {
       return send(res, 200, {
         service: 'la-pauta-videoshot',
         status: 'online',
-        generationReady: Boolean(pipeline?.process),
+        generationReady: Boolean(pipeline?.process && apiToken),
         pipeline: pipeline?.name || 'not-configured',
-        message: pipeline?.process
-          ? 'El adaptador de producción está conectado.'
-          : 'La API está activa, pero todavía falta conectar los modelos propios de imagen, voz y render. No se aceptan trabajos falsos.',
+        message: !apiToken ? 'Falta configurar VIDEO_API_TOKEN para proteger la API.' : pipeline?.process ? 'El adaptador de producción está conectado.' : 'La API está activa, pero falta configurar un proveedor de vídeo.',
+      });
+    }
+
+    const videoPathParts = url.pathname.split('/');
+    const isVideoRoute = req.method === 'GET' && videoPathParts.length === 5 && videoPathParts[1] === 'api' && videoPathParts[2] === 'jobs' && /^[0-9a-f-]{36}$/i.test(videoPathParts[3]) && videoPathParts[4] === 'video';
+    const isJobRoute = url.pathname.startsWith('/api/jobs/');
+    const isCreateRoute = req.method === 'POST' && url.pathname === '/api/jobs';
+    if ((isCreateRoute || (isJobRoute && !isVideoRoute)) && !secureTokenMatch(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''), apiToken)) {
+      return send(res, apiToken ? 401 : 503, {
+        error: apiToken ? 'UNAUTHORIZED' : 'API_TOKEN_NOT_CONFIGURED',
+        message: apiToken ? 'Token de acceso del servidor incorrecto.' : 'El servidor debe configurar VIDEO_API_TOKEN antes de aceptar trabajos.',
       });
     }
 
     if (req.method === 'POST' && url.pathname === '/api/jobs') {
-      if (typeof pipeline?.process !== 'function') {
+      if (typeof pipeline?.process !== 'function' || !apiToken) {
         return send(res, 503, {
           error: 'PIPELINE_NOT_CONFIGURED',
-          message: 'El servidor todavía no tiene conectados los modelos propios de caricatura, voz y render. No se ha generado ningún vídeo.',
+          message: !apiToken ? 'El servidor no tiene VIDEO_API_TOKEN configurado.' : 'El servidor no tiene un proveedor de vídeo configurado. No se ha generado ningún vídeo.',
         });
       }
       try {
@@ -137,7 +175,7 @@ export function createVideoShotServer({ pipeline = null } = {}) {
           current.status = 'completed';
           current.phase = 'completed';
           current.progress = 100;
-          current.result = { url: result.url, mimeType: result.mimeType || 'video/mp4', durationSeconds: Number(result.durationSeconds) || null };
+          current.result = { url: result.url, mimeType: result.mimeType || 'video/mp4', durationSeconds: Number(result.durationSeconds) || null, filePath: result.filePath || null };
         }).catch((error) => {
           const current = jobs.get(id);
           if (!current) return;
@@ -152,13 +190,38 @@ export function createVideoShotServer({ pipeline = null } = {}) {
       }
     }
 
+    const videoMatch = url.pathname.match(/^\/api\/jobs\/([0-9a-f-]{36})\/video$/i);
+    if (req.method === 'GET' && videoMatch) {
+      const job = jobs.get(videoMatch[1]);
+      if (!job || job.status !== 'completed' || !job.result?.filePath) {
+        return send(res, 404, { error: 'VIDEO_NOT_FOUND', message: 'El vídeo final no está disponible.' });
+      }
+      try {
+        const info = await stat(job.result.filePath);
+        const range = req.headers.range;
+        const baseHeaders = { 'content-type': job.result.mimeType || 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600', ...(url.searchParams.get('download') === '1' ? { 'content-disposition': 'attachment; filename="la-pauta-videoshot.mp4"' } : {}) };
+        if (range) {
+          const parts = range.match(/^bytes=(\d*)-(\d*)$/);
+          if (!parts) { res.writeHead(416, { ...baseHeaders, 'content-range': 'bytes */' + info.size }); return res.end(); }
+          const start = parts[1] ? Number(parts[1]) : 0;
+          const end = parts[2] ? Math.min(Number(parts[2]), info.size - 1) : info.size - 1;
+          if (start > end || start >= info.size) { res.writeHead(416, { ...baseHeaders, 'content-range': 'bytes */' + info.size }); return res.end(); }
+          res.writeHead(206, { ...baseHeaders, 'content-length': end - start + 1, 'content-range': 'bytes ' + start + '-' + end + '/' + info.size });
+          return createReadStream(job.result.filePath, { start, end }).pipe(res);
+        }
+        res.writeHead(200, { ...baseHeaders, 'content-length': info.size });
+        return createReadStream(job.result.filePath).pipe(res);
+      } catch {
+        return send(res, 404, { error: 'VIDEO_NOT_FOUND', message: 'No se encontró el archivo de vídeo.' });
+      }
+    }
     const match = url.pathname.match(/^\/api\/jobs\/([0-9a-f-]{36})(\/result)?$/i);
     if (req.method === 'GET' && match) {
       const job = jobs.get(match[1]);
       if (!job) return send(res, 404, { error: 'JOB_NOT_FOUND', message: 'No existe ese trabajo.' });
       if (match[2]) {
         if (job.status !== 'completed') return send(res, 409, { error: 'RESULT_NOT_READY', status: job.status, message: 'El vídeo todavía no está listo.' });
-        return send(res, 200, job.result);
+        return send(res, 200, { url: job.result.url, downloadUrl: job.result.filePath ? job.result.url + '?download=1' : job.result.url, mimeType: job.result.mimeType, durationSeconds: job.result.durationSeconds });
       }
       return send(res, 200, {
         jobId: job.id, status: job.status, phase: job.phase, progress: job.progress,
@@ -172,8 +235,53 @@ export function createVideoShotServer({ pipeline = null } = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const port = Number(process.env.PORT || 8787);
-  const server = createVideoShotServer();
+
+  // Normalizar variables sin mostrar secretos en los logs.
+  const selectedProvider = String(process.env.VIDEO_PROVIDER || 'auto')
+    .trim()
+    .toLowerCase();
+
+  process.env.AGNES_API_KEY = String(process.env.AGNES_API_KEY || '').trim();
+  process.env.ZHIPU_API_KEY = String(process.env.ZHIPU_API_KEY || '').trim();
+  process.env.PUBLIC_BASE_URL = String(process.env.PUBLIC_BASE_URL || '').trim();
+  process.env.VIDEO_API_TOKEN = String(process.env.VIDEO_API_TOKEN || '').trim();
+
+  const hasAgnes = Boolean(
+    process.env.AGNES_API_KEY && process.env.PUBLIC_BASE_URL
+  );
+
+  const hasZhipu = Boolean(
+    process.env.ZHIPU_API_KEY && process.env.PUBLIC_BASE_URL
+  );
+
+  // Diagnóstico seguro: informa presencia, nunca imprime el contenido de las claves.
+  console.log('VIDEO_PROVIDER:', selectedProvider);
+  console.log('AGNES_API_KEY presente:', Boolean(process.env.AGNES_API_KEY));
+  console.log('ZHIPU_API_KEY presente:', Boolean(process.env.ZHIPU_API_KEY));
+  console.log('PUBLIC_BASE_URL presente:', Boolean(process.env.PUBLIC_BASE_URL));
+  console.log('VIDEO_API_TOKEN presente:', Boolean(process.env.VIDEO_API_TOKEN));
+
+  const providers = [];
+  if (hasAgnes) providers.push(createAgnesVideoPipeline());
+  if (hasZhipu) providers.push(createCogVideoX3Pipeline());
+
+  const pipeline = selectedProvider === 'agnes'
+    ? (hasAgnes ? providers.find((item) => item.name === 'agnes-video-2.5-flash') : null)
+    : selectedProvider === 'zhipu'
+      ? (hasZhipu ? providers.find((item) => item.name === 'zhipu-cogvideox-3') : null)
+      : selectedProvider === 'balanced'
+        ? (providers.length === 2 ? createBalancedVideoPipeline({ providers }) : null)
+        : providers.find((item) => item.name === 'agnes-video-2.5-flash') || providers[0] || null;
+
+  const server = createVideoShotServer({
+    pipeline,
+    apiToken: process.env.VIDEO_API_TOKEN
+  });
+
   server.listen(port, '0.0.0.0', () => {
-    console.log(`La Pauta VideoShot API escuchando en el puerto ${port}. Modelos: no configurados.`);
+    console.log(
+      `La Pauta VideoShot API escuchando en el puerto ${port}. ` +
+      `Motor: ${pipeline?.name || 'no configurado'}.`
+    );
   });
 }

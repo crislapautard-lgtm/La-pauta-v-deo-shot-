@@ -1,61 +1,116 @@
-# API del servidor propio
+# API de producción de LA PAUTA VIDEOSHOT
 
-Esta primera base agrega una API Node.js sin dependencias externas. No instala modelos, no consume servicios de vídeo comerciales y no ejecuta inferencia en el teléfono.
+GitHub Pages solo sirve la interfaz. La generación remota necesita un servidor Node.js con FFmpeg, almacenamiento persistente y claves de proveedores guardadas como secretos del servidor.
 
-## Conectar la página
+## Dos proveedores disponibles
 
-En la sección **Servidor propio de producción** de la página, escribe la URL pública de la API y pulsa **Comprobar servidor**. Si el motor está configurado, se habilitará **Generar en mi servidor propio**. La URL queda guardada en el almacenamiento local del navegador; no guardes contraseñas ni claves ahí.
+### Agnes Video 2.5 Flash
 
-El servidor público debe configurar `CORS_ORIGIN` con el origen exacto de GitHub Pages, por ejemplo `https://crislapautard-lgtm.github.io`. Debe servirse por HTTPS. El navegador enviará las fotos (PNG/JPEG/WebP, máximo 4.5 MB por personaje), voces elegidas y diálogos estructurados.
+- API: `POST https://apihub.agnes-ai.com/v1/videos`.
+- Modelo: `agnes-video-2.5-flash`.
+- Recibe hasta cinco imágenes de referencia por toma, usando el modo `reference`.
+- Clips de 10 segundos, 720P.
+- El catálogo de integración publicado indica una promoción de $0/segundo por tiempo limitado; puede cambiar y debe confirmarse en la cuenta antes de generar.
 
-## Ejecutar localmente
+### Zhipu CogVideoX-3
 
-Requiere Node.js 20 o superior:
+- API: `POST https://open.bigmodel.cn/api/paas/v4/videos/generations`.
+- Consulta: `GET /api/paas/v4/async-result/:id`.
+- Usa una imagen del primer personaje hablante como primer fotograma. No ofrece el mismo número de referencias de personajes que Agnes.
+- Clips de 10 segundos, calidad rápida, 720×1280 o 1280×720.
+- La API permite activar audio generado, pero ese audio no equivale a las líneas habladas del guion. La pista hablada española se añade por separado. No se presume que CogVideoX-3 sea gratuito: revisa la tarifa y el saldo de tu cuenta antes de usarlo.
+
+## Reparto entre proveedores
+
+Configura `VIDEO_PROVIDER`:
+
+| Valor | Comportamiento |
+|---|---|
+| `auto` | Prefiere Agnes si está configurado; si no, usa CogVideoX-3. No reparte ni activa un proveedor adicional sin que lo selecciones. |
+| `balanced` | Exige ambas claves y reparte TOMA 1, TOMA 2, etc. entre los proveedores. Puede consumir saldo de Zhipu; actívalo solo si aceptas ese coste. |
+| `agnes` | Usa solo Agnes. |
+| `zhipu` | Usa solo CogVideoX-3. |
+
+Cada toma se genera con tres clips de 10 segundos y se une a 30 segundos. Los tres clips de una misma toma se mantienen en el mismo proveedor. En modo equilibrado, tomas distintas pueden tener una apariencia algo diferente porque los modelos no son idénticos; no se mezclan proveedores dentro de una misma toma.
+
+## Voz y subtítulos
+
+La interfaz genera cada diálogo en español con el servicio de voz Puter.js que ya usa la aplicación. Envía una pista WAV por toma al servidor. El servidor une las pistas en el orden del guion, reemplaza el audio generado por el modelo con las voces habladas, rellena el resto de la duración con silencio y agrega subtítulos SRT como pista seleccionable dentro del MP4.
+
+Los subtítulos actuales son por frase/personaje, no karaoke palabra por palabra. La voz depende de la disponibilidad y condiciones del servicio Puter.js y requiere internet en el navegador.
+
+## Configuración segura del servidor
+
+Variables de entorno:
+
+| Variable | Obligatoria | Uso |
+|---|---|---|
+| `VIDEO_API_TOKEN` | Sí | Token privado de acceso entre tu navegador y tu servidor. No es la clave de Agnes ni de Zhipu. |
+| `PUBLIC_BASE_URL` | Sí | URL HTTPS pública de la API. |
+| `CORS_ORIGIN` | Sí en producción | Origen exacto autorizado, por ejemplo `https://crislapautard-lgtm.github.io`. |
+| `VIDEO_PROVIDER` | No | `auto`, `balanced`, `agnes` o `zhipu`. |
+| `AGNES_API_KEY` | Si usas Agnes | Clave de Agnes Platform. |
+| `ZHIPU_API_KEY` | Si usas Zhipu | Clave de BigModel/Zhipu. |
+| `VIDEO_OUTPUT_DIR` | No | Carpeta persistente de MP4; por defecto `video-output`. |
+| `FFMPEG_PATH` | No | Ruta a FFmpeg; por defecto `ffmpeg`. |
+
+Copia `.env.example` a `.env` en el servidor y completa los valores. El archivo `.env` real debe permanecer fuera de Git. Ejemplo (configura solo las claves de los proveedores que tengas):
 
 ```bash
+VIDEO_API_TOKEN="un-token-largo-y-aleatorio"
+PUBLIC_BASE_URL="https://tu-api.example.com"
+CORS_ORIGIN="https://crislapautard-lgtm.github.io"
+VIDEO_PROVIDER="auto"
+AGNES_API_KEY="tu-clave-agnes"
+ZHIPU_API_KEY="tu-clave-zhipu"
 npm run server
 ```
 
-La API escucha en `http://localhost:8787`.
+No pongas claves de proveedores en GitHub, en el código de la página ni en el campo de token del navegador. En la página se introduce únicamente `VIDEO_API_TOKEN`.
 
-- `GET /api/health`: informa si existe un adaptador de producción conectado.
-- `POST /api/jobs`: valida un trabajo y lo entrega al adaptador de producción.
-- `GET /api/jobs/:id`: consulta fase, estado y progreso.
-- `GET /api/jobs/:id/result`: devuelve el vídeo solo cuando el adaptador ha terminado.
+La API exige el token para crear trabajos y consultar su estado. La URL final de vídeo usa un identificador aleatorio largo y permite reproducir/descargar el MP4 desde el navegador sin añadir cabeceras especiales al elemento de vídeo.
 
-## Contrato de entrada
+## Docker
 
-`POST /api/jobs` recibe JSON con:
-
-- `format`: `9:16` o `16:9`.
-- `characters`: de 1 a 6 elementos con `id`, `name` e `image` (`mimeType` PNG/JPEG/WebP y `dataUrl` base64).
-- `takes`: de 2 a 6 tomas numeradas, cada una con `dialogues`; cada diálogo contiene `characterId`, `text` y opcionalmente `action`.
-
-El servidor limita el cuerpo a 28 MB y cada imagen a 6 MB codificados. Valida que todos los diálogos correspondan a personajes registrados.
-
-## Adaptador de producción
-
-`createVideoShotServer({ pipeline })` permite conectar un motor que implemente:
-
-```js
-{
-  name: 'motor-propio',
-  async process(payload, { jobId, reportProgress }) {
-    reportProgress({ phase: 'character-design', progress: 15 });
-    // Generar caricaturas, voces, alineación de fonemas y render final.
-    return { url: 'https://servidor-propio/video.mp4', mimeType: 'video/mp4', durationSeconds: 20 };
-  }
-}
+```bash
+docker build -t la-pauta-videoshot-api .
+docker run --rm -p 8787:8787 \
+  -e VIDEO_API_TOKEN="$VIDEO_API_TOKEN" \
+  -e PUBLIC_BASE_URL="https://tu-api.example.com" \
+  -e CORS_ORIGIN="https://crislapautard-lgtm.github.io" \
+  -e VIDEO_PROVIDER="auto" \
+  -e AGNES_API_KEY="$AGNES_API_KEY" \
+  -e ZHIPU_API_KEY="$ZHIPU_API_KEY" \
+  -v pauta-videoshot-output:/app/video-output \
+  la-pauta-videoshot-api
 ```
 
-El adaptador es intencionalmente una interfaz, no un modelo simulado. Si no se conecta, `POST /api/jobs` responde `503 PIPELINE_NOT_CONFIGURED` y no afirma que se creó un vídeo.
+El estado de los trabajos sigue en memoria; reiniciar el contenedor borra el estado de trabajos en curso. Antes de abrir el servicio al público hace falta añadir cola persistente, cuotas por usuario, limpieza automática de archivos y monitorización de costes.
 
-## Pendiente antes de producción pública
+## Rutas
 
-- Implementar adaptadores reales de generación de caricatura, TTS español autoalojado, alineación fonética y render FFmpeg.
-- Sustituir el almacenamiento en memoria por cola persistente y almacenamiento de archivos.
-- Añadir autenticación, límites por usuario, eliminación automática de fotos y vídeos, y protección frente a abuso.
-- Desplegar la API en un servidor controlado por el proyecto. GitHub Pages solo aloja el cliente estático y no puede ejecutar esta API.
-- Conectar el formulario web al contrato y probarlo con un servidor real y un dispositivo Android de gama baja.
+- `GET /api/health`: informa del proveedor configurado y si está listo.
+- `POST /api/jobs`: valida el guion, fotos y pista de voz.
+- `GET /api/jobs/:id`: consulta fase y progreso (token requerido).
+- `GET /api/jobs/:id/result`: devuelve URL, formato y duración (token requerido).
+- `GET /api/jobs/:id/video`: transmite el MP4 con soporte Range; el ID aleatorio permite usar el reproductor nativo.
 
-El servidor no está desplegado públicamente todavía. La base se valida con pruebas automáticas locales.
+## Pruebas y límites
+
+```bash
+npm run test:server
+npm test
+npm run build
+```
+
+Las pruebas simulan las respuestas de los proveedores y FFmpeg; **no prueban una generación real**. Para probar de verdad se necesitan claves válidas, cuentas autorizadas, saldo/cuota suficiente y un servidor público HTTPS con FFmpeg. El sistema no crea cuentas, no rota claves para evitar límites y no automatiza páginas manuales ni CAPTCHA.
+
+La estabilidad de identidad de personajes depende de las funciones de referencia de cada modelo. Agnes recibe hasta cinco referencias; CogVideoX-3 usa una sola imagen inicial. La consistencia entre tomas generadas por distintos proveedores no está garantizada.
+
+## Pendiente antes de publicar
+
+1. Configurar y desplegar el servidor con almacenamiento persistente y FFmpeg.
+2. Introducir el token de acceso en la página.
+3. Probar una toma real con fotos propias y verificar vídeo, voz y subtítulos en Android.
+4. Ajustar encuadre/identidad y tiempos de voz según la primera prueba.
+5. Añadir cola persistente, límites de uso y eliminación automática de archivos.
