@@ -97,6 +97,20 @@ export async function submitProductionJob(baseUrl, payload, fetchImpl = fetch, t
   return data.jobId;
 }
 
+async function fetchReadWithRetry(fetchImpl, url, options, attempts = 4) {
+  let lastError;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await fetchImpl(url, options);
+    } catch (error) {
+      lastError = error;
+      if (error?.name !== 'TypeError' || attempt === attempts - 1) break;
+      await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
+    }
+  }
+  throw new Error('Se perdió temporalmente la conexión con Render al consultar el progreso. La tarea no se ha reenviado para evitar generar tomas duplicadas. ' + (lastError?.message || ''));
+}
+
 export async function waitForProductionResult(baseUrl, jobId, {
   fetchImpl = fetch,
   onProgress = () => {},
@@ -107,13 +121,13 @@ export async function waitForProductionResult(baseUrl, jobId, {
 } = {}) {
   const url = normalizeApiUrl(baseUrl);
   for (let attempt = 0; attempt < maxPolls; attempt += 1) {
-    const response = await fetchImpl(`${url}/api/jobs/${jobId}`, { headers: { accept: 'application/json', ...authHeaders(token) } });
+    const response = await fetchReadWithRetry(fetchImpl, `${url}/api/jobs/${jobId}`, { headers: { accept: 'application/json', ...authHeaders(token) } });
     const state = await response.json();
     if (!response.ok) throw new Error(state.message || `No se pudo consultar el trabajo (HTTP ${response.status}).`);
     onProgress(state);
     if (state.status === 'failed') throw new Error(state.error || 'Falló la generación en el servidor.');
     if (state.status === 'completed') {
-      const resultResponse = await fetchImpl(`${url}/api/jobs/${jobId}/result`, { headers: { accept: 'application/json', ...authHeaders(token) } });
+      const resultResponse = await fetchReadWithRetry(fetchImpl, `${url}/api/jobs/${jobId}/result`, { headers: { accept: 'application/json', ...authHeaders(token) } });
       const result = await resultResponse.json();
       if (!resultResponse.ok) throw new Error(result.message || 'El vídeo todavía no está disponible.');
       if (!result.url || !/^https?:\/\//.test(result.url)) throw new Error('El servidor entregó una dirección de vídeo inválida.');
