@@ -7,7 +7,7 @@ test('normaliza la dirección del servidor', () => {
 });
 
 test('distingue servidor conectado de motor generativo listo', async () => {
-  const ready = await checkProductionServer('https://video.example', async () => ({ ok: true, json: async () => ({ status: 'online', generationReady: true, pipeline: 'own-model' }) }));
+  const ready = await checkProductionServer('https://video.example', async () => ({ ok: true, text: async () => JSON.stringify({ status: 'online', generationReady: true, pipeline: 'own-model' }) }));
   assert.equal(ready.online, true);
   assert.equal(ready.generationReady, true);
   const missing = await checkProductionServer('', async () => { throw new Error('no debe llamar'); });
