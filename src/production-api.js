@@ -14,16 +14,36 @@ export function normalizeApiUrl(value) {
   return String(value || '').trim().replace(/\/+$/, '');
 }
 
-export async function checkProductionServer(baseUrl, fetchImpl = fetch, token = savedServerToken()) {
+export async function checkProductionServer(baseUrl, fetchImpl = fetch) {
   const url = normalizeApiUrl(baseUrl);
   if (!url) return { online: false, generationReady: false, message: 'Escribe la dirección de tu servidor para conectarlo.' };
   try {
-    const response = await fetchImpl(url + '/api/health', { headers: { accept: 'application/json', ...authHeaders(token) } });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.message || `HTTP ${response.status}`);
-    return { online: data.status === 'online', generationReady: data.generationReady === true, pipeline: data.pipeline || 'not-configured', message: data.message || 'Servidor conectado.' };
+    // La comprobación de salud es pública: no enviamos Authorization aquí.
+    // Así evitamos una solicitud CORS preflight innecesaria desde GitHub Pages.
+    const response = await fetchImpl(url + '/api/health', {
+      method: 'GET',
+      mode: 'cors',
+      cache: 'no-store',
+      credentials: 'omit',
+      headers: { accept: 'application/json' },
+    });
+    const raw = await response.text();
+    let data;
+    try { data = JSON.parse(raw); }
+    catch { throw new Error(`El servidor respondió algo que no es JSON (HTTP ${response.status}).`); }
+    if (!response.ok) throw new Error(data.message || `El servidor respondió HTTP ${response.status}.`);
+    if (data.status !== 'online') throw new Error(data.message || 'El servidor respondió, pero no aparece online.');
+    return {
+      online: true,
+      generationReady: data.generationReady === true,
+      pipeline: data.pipeline || 'not-configured',
+      message: data.message || 'Servidor conectado correctamente.',
+    };
   } catch (error) {
-    return { online: false, generationReady: false, message: error?.message || 'No se pudo conectar con el servidor.' };
+    const message = error?.name === 'TypeError'
+      ? 'No se pudo alcanzar la API desde la página. Revisa CORS, conexión o que Render siga activo.'
+      : (error?.message || 'No se pudo conectar con el servidor.');
+    return { online: false, generationReady: false, message };
   }
 }
 
