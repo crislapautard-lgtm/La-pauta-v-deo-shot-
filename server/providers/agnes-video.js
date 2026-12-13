@@ -11,22 +11,30 @@ const execFileAsync = promisify(execFile);
 const AGNES_BASE = 'https://apihub.agnes-ai.com';
 const MODEL = 'agnes-video-2.5-flash';
 const CLIP_SECONDS = 10;
-const CLIPS_PER_TAKE = 3;
+const CLIPS_PER_TAKE = 1;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 export function buildAgnesPrompt(take, characters, format, variation = 0) {
   const names = new Map(characters.map((person) => [person.id, person.name]));
   const dialogue = take.dialogues.map((line) => `${names.get(line.characterId)}: «${line.text}»`).join('. ');
   const action = take.dialogues.map((line) => line.action).filter(Boolean).join(', ');
-  const camera = ['plano medio cinematográfico con movimiento suave', 'plano más cercano a los rostros y gestos', 'plano abierto que muestra la acción y el escenario'][variation % 3];
-  const framing = format === '9:16' ? 'composición vertical 9:16, personajes completos dentro del encuadre' : 'composición horizontal 16:9';
+  const cameras = [
+    'plano medio cinematográfico, cámara estable con acercamiento suave durante la emoción principal',
+    'plano cercano de rostros, ojos y gestos, con pequeño desplazamiento lateral de cámara',
+    'plano abierto que muestra claramente cuerpos, movimiento y escenario, con cámara acompañando la acción',
+  ];
+  const camera = cameras[Math.abs(Number(variation) || 0) % cameras.length];
+  const framing = format === '9:16' ? 'composición vertical 9:16, personajes completos dentro del encuadre y sin cortar cabezas, manos ni pies' : 'composición horizontal 16:9 con personajes completos y espacio para la acción';
+  const cast = [...new Set(take.dialogues.map((line) => names.get(line.characterId)).filter(Boolean))];
   return [
-    'Escena de una fruti-novela animada 2D, caricatura tropical colorida, personajes-fruta expresivos, estética de telenovela latina.',
-    `Personajes de referencia: ${take.dialogues.map((line) => names.get(line.characterId)).filter(Boolean).join(', ')}. Mantener sus rasgos, colores, vestuario y diseño de las imágenes de referencia.`,
-    `Diálogo de referencia para las expresiones y reacciones: ${dialogue}. La voz exacta se añade después en español.`,
-    action ? `Acciones y emociones: ${action}.` : 'Actuación natural, gestos faciales claros y movimiento corporal fluido.',
-    camera, framing,
-    'Continuidad de la misma escena, sin cambiar la identidad de los personajes, sin texto escrito ni subtítulos, sin marcas de agua.',
+    'Dirige una escena de FRUTI-NOVELA 3D cinematográfica, colorida y expresiva, con acabado de animación de película y estética de telenovela latina.',
+    `PERSONAJES EN ESTA TOMA: ${cast.join(', ')}. Usa las imágenes de referencia para conservar la identidad visual, tipo de fruta, colores, rostro y vestuario de cada personaje.`,
+    `DIÁLOGO Y ACTUACIÓN: ${dialogue}. Representa la intención emocional de cada frase con sincronía labial visual, miradas, cejas y reacciones naturales. No muestres texto escrito ni subtítulos.`,
+    action ? `DIRECCIÓN DE ACCIÓN: ${action}. Convierte esas indicaciones en movimientos corporales visibles y claros.` : 'DIRECCIÓN DE ACCIÓN: asigna a cada personaje una actuación coherente con su diálogo; usa gestos de manos, cambios de mirada, inclinación de cabeza y reacción del cuerpo, sin movimientos exagerados.',
+    'ANIMACIÓN CONTINUA: movimiento natural durante todo el clip, parpadeo, respiración sutil, pequeños movimientos de cabeza y manos; los personajes escuchan y reaccionan cuando habla otra persona. Evita poses congeladas, movimientos robóticos, personajes duplicados o extremidades deformes.',
+    `CÁMARA: ${camera}. ${framing}.`,
+    'CONTINUIDAD: una sola escena coherente de principio a fin; conserva el mismo escenario y diseño de los personajes durante el clip. Iluminación cálida, colores tropicales vivos, profundidad cinematográfica y fondo ligeramente desenfocado.',
+    'No agregues personajes nuevos, no cambies la ropa ni la fruta, no hagas collage, no dividas la pantalla, no incluyas marcas de agua.',
   ].join(' ');
 }
 
@@ -84,7 +92,7 @@ async function submitClip(payload, apiKey, fetchImpl) {
 }
 
 async function waitForClip(id, apiKey, fetchImpl, reportProgress, label) {
-  const deadline = Date.now() + 15 * 60 * 1000;
+  const deadline = Date.now() + 25 * 60 * 1000;
   let poll = 0;
   while (Date.now() < deadline) {
     const query = new URLSearchParams({ video_id: id, model_name: MODEL });
@@ -105,7 +113,7 @@ async function waitForClip(id, apiKey, fetchImpl, reportProgress, label) {
     poll += 1;
     await sleep(poll < 3 ? 12000 : 20000);
   }
-  throw new Error(`La generación de ${label} superó el límite de espera de 15 minutos.`);
+  throw new Error(`La generación de ${label} superó el límite de espera de 25 minutos.`);
 }
 
 async function downloadClip(url, destination, fetchImpl) {
@@ -133,29 +141,27 @@ export function createAgnesVideoPipeline({
       const workDir = await mkdtemp(join(tmpdir(), 'pauta-videoshot-'));
       const clips = [];
       try {
-        const totalClips = payload.takes.length * CLIPS_PER_TAKE;
+        const totalClips = payload.takes.length;
         let completed = 0;
         reportProgress({ phase: 'Preparando voces españolas gratuitas en el servidor', progress: 1 });
         const generatedVoiceTracks = payload.takes.every((take) => take.voiceTrack?.dataUrl)
           ? []
           : await generateVoiceTracks(payload.takes, payload.characters, { workDir });
         for (const take of payload.takes) {
-          for (let variation = 0; variation < CLIPS_PER_TAKE; variation += 1) {
-            const label = `Toma ${take.number} · clip ${variation + 1}/${CLIPS_PER_TAKE}`;
-            reportProgress({ phase: `Enviando ${label}`, progress: Math.round((completed / totalClips) * 90) });
-            const request = buildAgnesRequest(take, payload.characters, payload.format, variation);
-            const taskId = await submitClip(request, apiKey, fetchImpl);
-            const videoUrl = await waitForClip(taskId, apiKey, fetchImpl, (state) => {
-              reportProgress({ phase: `Generando ${label}`, progress: Math.min(89, Math.round(((completed + state.progress / 100) / totalClips) * 90)) });
-            }, label);
-            const clipPath = join(workDir, `clip-${String(clips.length + 1).padStart(3, '0')}.mp4`);
-            await downloadClip(videoUrl, clipPath, fetchImpl);
-            clips.push(clipPath);
-            completed += 1;
-          }
+          const label = `Toma ${take.number}`;
+          reportProgress({ phase: `Enviando ${label} a Agnes Flash`, progress: Math.round((completed / totalClips) * 90) });
+          const request = buildAgnesRequest(take, payload.characters, payload.format, (Number(take.number) - 1) % 3);
+          const taskId = await submitClip(request, apiKey, fetchImpl);
+          const videoUrl = await waitForClip(taskId, apiKey, fetchImpl, (state) => {
+            reportProgress({ phase: `Generando ${label} · ${state.providerStatus || 'en cola'}`, progress: Math.min(89, Math.round(((completed + state.progress / 100) / totalClips) * 90)) });
+          }, label);
+          const clipPath = join(workDir, `clip-${String(clips.length + 1).padStart(3, '0')}.mp4`);
+          await downloadClip(videoUrl, clipPath, fetchImpl);
+          clips.push(clipPath);
+          completed += 1;
         }
 
-        reportProgress({ phase: 'Uniendo todos los clips en un solo vídeo', progress: 93 });
+        reportProgress({ phase: 'Uniendo las tomas en un solo vídeo', progress: 93 });
         const listPath = join(workDir, 'clips.txt');
         const list = clips.map((file) => `file '${file.replace(/'/g, "'\\''")}'`).join('\n');
         await writeFile(listPath, list, 'utf8');
@@ -174,7 +180,7 @@ export function createAgnesVideoPipeline({
             videoPath: assembledPath,
             workDir,
             outputPath,
-            durationSeconds: payload.takes.length * CLIPS_PER_TAKE * CLIP_SECONDS,
+            durationSeconds: payload.takes.length * CLIP_SECONDS,
             runFfmpeg,
           });
         } else {
@@ -186,7 +192,7 @@ export function createAgnesVideoPipeline({
           url: `${base}/api/jobs/${jobId}/video`,
           filePath: outputPath,
           mimeType: 'video/mp4',
-          durationSeconds: payload.takes.length * CLIPS_PER_TAKE * CLIP_SECONDS,
+          durationSeconds: payload.takes.length * CLIP_SECONDS,
         };
       } finally {
         await rm(workDir, { recursive: true, force: true });
