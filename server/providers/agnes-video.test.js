@@ -89,6 +89,47 @@ test('pipeline genera un clip por toma, los concatena y devuelve una URL propia'
   }
 });
 
+test('reintenta cuando Agnes devuelve HTTP 200 con error de cola llena', async () => {
+  const input = payload();
+  input.takes = [input.takes[0]];
+  const outputDir = await mkdtemp(join(tmpdir(), 'pauta-queue-test-'));
+  let submits = 0;
+  let waits = 0;
+  const fetchImpl = async (url) => {
+    if (String(url).endsWith('/v1/videos')) {
+      submits += 1;
+      if (submits === 1) return new Response(JSON.stringify({ error: 'video queue is full, please retry later (request id: test-123)' }), { status: 200 });
+      return new Response(JSON.stringify({ video_id: 'task-retry-ok' }), { status: 200 });
+    }
+    if (String(url).includes('/agnesapi?')) {
+      waits += 1;
+      return new Response(JSON.stringify({ status: 'completed', video_url: 'https://cdn.example/retried.mp4' }), { status: 200 });
+    }
+    if (String(url).startsWith('https://cdn.example/')) return new Response(Buffer.from('clip'), { status: 200 });
+    throw new Error('Unexpected URL: ' + url);
+  };
+  const pipeline = createAgnesVideoPipeline({
+    apiKey: 'test-key',
+    publicBaseUrl: 'https://videos.example',
+    outputDir,
+    fetchImpl,
+    sleepImpl: async () => {},
+    generateVoiceTracks: async () => [],
+    runFfmpeg: async (args) => {
+      const { writeFile } = await import('node:fs/promises');
+      await writeFile(args[args.length - 1], Buffer.from('final-mp4'));
+    },
+  });
+  try {
+    const result = await pipeline.process(input, { jobId: 'job-queue-retry', reportProgress() {} });
+    assert.equal(submits, 2, 'debe volver a enviar solo después de detectar la cola llena');
+    assert.equal(waits, 1);
+    assert.equal(result.mimeType, 'video/mp4');
+  } finally {
+    await rm(outputDir, { recursive: true, force: true });
+  }
+});
+
 test('no inicia generación si falta una clave del proveedor', async () => {
   const pipeline = createAgnesVideoPipeline({ apiKey: '', publicBaseUrl: 'https://videos.example' });
   await assert.rejects(
