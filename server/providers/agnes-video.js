@@ -143,6 +143,7 @@ export function createAgnesVideoPipeline({
   fetchImpl = fetch,
   generateVoiceTracks = generateSpanishVoiceTracks,
   runFfmpeg = (args) => execFileAsync(ffmpegPath, args, { timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }),
+  sleepImpl = sleep,
 } = {}) {
   return {
     name: 'agnes-video-2.5-flash',
