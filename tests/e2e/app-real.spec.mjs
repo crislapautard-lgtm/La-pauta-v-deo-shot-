@@ -201,8 +201,6 @@ function probePacketDuration(file, selector, fallbackRate = 0) {
 
 test('Producción remota: muestra un aviso claro cuando no hay servidor configurado',async({page})=>{
   await page.goto('./');
-  await setCharacterNames(page);
-  await uploadTwoPhotos(page);
   await page.getByLabel('Guion completo de todas las tomas').fill('TOMA 1\nRUBEN: Hola.\n\nTOMA 2\nLUISA: Adiós.');
   await page.getByRole('button',{name:'Generar vídeo con voces gratis'}).click();
   await expect(page.getByText('Conecta un servidor propio con un motor generativo disponible antes de producir el vídeo.')).toBeVisible();
@@ -221,8 +219,6 @@ test('Producción remota: mantiene el aviso de servidor en móvil Android ligero
   });
   await page.goto('./');
   await expect(page.getByText(/Android ligero/)).toBeVisible();
-  await setCharacterNames(page);
-  await uploadTwoPhotos(page);
   await page.getByLabel('Guion completo de todas las tomas').fill('TOMA 1\nRUBEN: Hola.\n\nTOMA 2\nRUBEN: Seguimos.');
   await page.getByRole('button',{name:'Generar vídeo con voces gratis'}).click();
   await expect(page.getByText('Conecta un servidor propio con un motor generativo disponible antes de producir el vídeo.')).toBeVisible();
@@ -237,19 +233,17 @@ test('Fase 1c: guion vacío muestra error claro y no se bloquea',async({page})=>
   await expect(button).toBeEnabled(); await expect(button).toContainText('Generar vídeo con voces gratis');
 });
 
-test('Fase 1c: personaje sin foto muestra error claro y no se bloquea',async({page})=>{
+test('Guion sin fotografías: crea personajes automáticamente y llega a la validación del servidor',async({page})=>{
   await page.goto('/');
-  await setCharacterNames(page);
   await page.getByLabel('Guion completo de todas las tomas').fill('TOMA 1\nRUBEN: Hola.\n\nTOMA 2\nLUISA: Adiós.');
   const button=page.getByRole('button',{name:'Generar vídeo con voces gratis'}); await button.click();
-  await expect(page.getByText(/Falta la fotografía de RUBEN/)).toBeVisible();
+  await expect(page.getByText('Conecta un servidor propio con un motor generativo disponible antes de producir el vídeo.')).toBeVisible({timeout:30000});
   await expect(button).toBeEnabled();
 });
 
-test('Fase 1c: foto PNG corrupta muestra error claro y no se bloquea',async({page})=>{
-  await page.goto('/'); await setCharacterNames(page);
-  const input=page.locator('input[type="file"][aria-label^="Imagen PNG del personaje"]').nth(0);
-  await input.setInputFiles({name:'foto-invalida.png',mimeType:'image/png',buffer:Buffer.from('esto no es una imagen')});
-  await expect(page.getByText('No se pudo abrir foto-invalida.png.')).toBeVisible();
+test('Modo solo guion: no exige controles de fotografía',async({page})=>{
+  await page.goto('/');
+  await expect(page.getByLabel('Guion completo de todas las tomas')).toBeVisible();
+  await expect(page.locator('input[type="file"][aria-label^="Imagen PNG del personaje"]:visible')).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Generar vídeo con voces gratis'})).toBeEnabled();
 });
