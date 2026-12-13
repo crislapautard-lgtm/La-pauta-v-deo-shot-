@@ -103,7 +103,7 @@ export function validateJobPayload(payload) {
 
   for (let i = 0; i < payload.takes.length; i += 1) {
     const take = payload.takes[i];
-    if (take?.number !== i + 1 || !Array.isArray(take.dialogues) || take.dialogues.length === 0) {
+    if (!Number.isInteger(take?.number) || take.number < 1 || take.number > 6 || !Array.isArray(take.dialogues) || take.dialogues.length === 0) {
       return `La toma ${i + 1} debe tener su número correcto y al menos un diálogo.`;
     }
     if (take.voiceTrack) {
