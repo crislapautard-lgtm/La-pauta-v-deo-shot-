@@ -35,7 +35,7 @@ test('crea prompts en español y solo incluye las fotos de quienes hablan', () =
   assert.match(buildAgnesPrompt(input.takes[0], input.characters, input.format), /fruti-novela/);
 });
 
-test('pipeline genera tres clips por toma, los concatena y devuelve una URL propia', async () => {
+test('pipeline genera un clip por toma, los concatena y devuelve una URL propia', async () => {
   const input = payload();
   const outputDir = await mkdtemp(join(tmpdir(), 'pauta-output-test-'));
   let submitted = 0;
@@ -70,12 +70,12 @@ test('pipeline genera tres clips por toma, los concatena y devuelve una URL prop
   });
   try {
     const result = await pipeline.process(input, { jobId: 'job-123', reportProgress() {} });
-    assert.equal(submitted, 6);
-    assert.equal(downloaded, 6);
+    assert.equal(submitted, 2);
+    assert.equal(downloaded, 2);
     assert.equal(ffmpegCalls, 1);
     assert.equal(result.url, 'https://videos.example/api/jobs/job-123/video');
     assert.equal(result.mimeType, 'video/mp4');
-    assert.equal(result.durationSeconds, 60);
+    assert.equal(result.durationSeconds, 20);
     assert.equal((await readFile(result.filePath)).toString(), 'final-mp4');
   } finally {
     await rm(outputDir, { recursive: true, force: true });
