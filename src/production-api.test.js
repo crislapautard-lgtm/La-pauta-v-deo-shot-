@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkProductionServer, normalizeApiUrl, submitProductionJob, waitForProductionResult } from './production-api.js';
+import { checkProductionServer, normalizeApiUrl, submitProductionJob, waitForProductionResult, waitForProductionServer } from './production-api.js';
 
 test('normaliza la dirección del servidor', () => {
   assert.equal(normalizeApiUrl(' https://video.example/// '), 'https://video.example');
@@ -35,4 +35,37 @@ test('consulta progreso y devuelve solo un resultado terminado', async () => {
   });
   assert.equal(result.mimeType, 'video/mp4');
   assert.equal(calls, 3);
+});
+
+test('espera a que Render despierte antes de iniciar la producción', async () => {
+  let checks = 0;
+  const health = await waitForProductionServer('https://video.example', {
+    attempts: 3,
+    intervalMs: 0,
+    sleep: async () => {},
+    fetchImpl: async () => {
+      checks += 1;
+      return {
+        ok: checks === 3,
+        status: checks === 3 ? 200 : 503,
+        text: async () => JSON.stringify(checks === 3
+          ? { status: 'online', generationReady: true, pipeline: 'agnes' }
+          : { status: 'starting', generationReady: false, message: 'Render despertando' }),
+      };
+    },
+  });
+  assert.equal(health.generationReady, true);
+  assert.equal(checks, 3);
+});
+
+test('no comienza producción si Render no despierta', async () => {
+  await assert.rejects(
+    waitForProductionServer('https://video.example', {
+      attempts: 2,
+      intervalMs: 0,
+      sleep: async () => {},
+      fetchImpl: async () => { throw new TypeError('Failed to fetch'); },
+    }),
+    /Comprueba que CORS_ORIGIN permita/
+  );
 });
