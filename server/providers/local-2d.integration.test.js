@@ -8,7 +8,7 @@ import { createLocal2DVideoPipeline } from './local-2d.js';
 
 const binaries = ['ffmpeg', 'ffprobe', 'espeak-ng', 'rsvg-convert'];
 const available = binaries.every((binary) => {
-  try { execFileSync(binary, ['-version'], { stdio: 'ignore' }); return true; }
+  try { execFileSync(binary, [binary === 'rsvg-convert' || binary === 'espeak-ng' ? '--version' : '-version'], { stdio: 'ignore' }); return true; }
   catch { return false; }
 });
 
