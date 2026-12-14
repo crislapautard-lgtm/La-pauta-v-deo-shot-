@@ -80,15 +80,15 @@ function buildCompositeFilter({ actors, width, spriteWidth, textPath, track, sub
     for (const cue of subtitles) {
       const lineLabel = 'subtitleLine' + subtitleIndex;
       filters.push('[' + previous + ']drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:textfile=' + escapeFilterPath(cue.linePath)
-        + ':fontcolor=white:fontsize=' + fontSize + ':line_spacing=10:box=1:boxcolor=0x171321D9:boxborderw=18:x=(w-text_w)/2:y=h*0.78'
-        + ':enable=\\'between(t\\,' + cue.startSeconds.toFixed(3) + '\\,' + cue.endSeconds.toFixed(3) + ')\\'[' + lineLabel + ']');
+        + ":fontcolor=white:fontsize=" + fontSize + ":line_spacing=10:box=1:boxcolor=0x171321D9:boxborderw=18:x=(w-text_w)/2:y=h*0.78"
+        + ":enable='between(t\\," + cue.startSeconds.toFixed(3) + "\\," + cue.endSeconds.toFixed(3) + ")'[" + lineLabel + "]");
       previous = lineLabel;
       for (const word of cue.wordCues) {
         const xOffset = Math.round(word.prefixLength * fontSize * 0.55);
         const wordLabel = 'subtitleWord' + subtitleIndex++;
         filters.push('[' + previous + ']drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:textfile=' + escapeFilterPath(word.path)
-          + ':fontcolor=0xFFE45C:fontsize=' + fontSize + ':box=0:x=\\'(w-text_w)/2+' + xOffset + '\\':y=h*0.78'
-          + ':enable=\\'between(t\\,' + word.startSeconds.toFixed(3) + '\\,' + word.endSeconds.toFixed(3) + ')\\'[' + wordLabel + ']');
+          + ":fontcolor=0xFFE45C:fontsize=" + fontSize + ":box=0:x='(w-text_w)/2+" + xOffset + "':y=h*0.78"
+          + ":enable='between(t\\," + word.startSeconds.toFixed(3) + "\\," + word.endSeconds.toFixed(3) + ")'[" + wordLabel + "]");
         previous = wordLabel;
       }
     }
@@ -168,7 +168,8 @@ export function createLocal2DVideoPipeline({
             actors.push(actor);
           }
           const duration = Math.max(2, (track.cues || []).reduce((max, cue) => Math.max(max, Number(cue.endSeconds) || 0), 0) + 0.8);
-          const subtitles = await createKaraokeSubtitles(track, workDir, index);\n          const composite = buildCompositeFilter({ actors, width, spriteWidth, textPath, track, subtitles });
+          const subtitles = await createKaraokeSubtitles(track, workDir, index);
+          const composite = buildCompositeFilter({ actors, width, spriteWidth, textPath, track, subtitles });
           const audioIndex = actorInputs.length + 1;
           const args = ['-y', '-loop', '1', '-framerate', '24', '-i', backgroundPng];
           for (const actorPath of actorInputs) args.push('-loop', '1', '-framerate', '24', '-i', actorPath);
