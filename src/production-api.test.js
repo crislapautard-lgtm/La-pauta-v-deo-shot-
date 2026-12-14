@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkProductionServer, normalizeApiUrl, submitProductionJob, waitForProductionResult, waitForProductionServer } from './production-api.js';
+import { buildProductionPayload, checkProductionServer, normalizeApiUrl, submitProductionJob, waitForProductionResult, waitForProductionServer } from './production-api.js';
 
 test('normaliza la dirección del servidor', () => {
   assert.equal(normalizeApiUrl(' https://video.example/// '), 'https://video.example');
@@ -91,4 +91,18 @@ test('recupera cortes de red y respuestas 503 sin reenviar la toma', async () =>
   assert.equal(result.url, 'https://cdn.example/recovered.mp4');
   assert.equal(statusCalls, 3);
   assert.equal(totalCalls, 4);
+});
+
+test('crea personajes desde el guion sin foto y conecta el plan del director', async () => {
+  const payload = await buildProductionPayload({
+    characters: [{ name: 'Rubén', normalizedName: 'RUBEN', file: null, fruitType: 'mango' }],
+    shots: [[{ voice: 'RUBEN', text: 'Te quiero.' }]],
+    format: '9:16',
+    directorPlan: { shots: [{ number: 1, scene: 'noche-romantica', performances: [{ speaker: 'RUBEN', emotion: 'enamorado', action: 'soft-gesture' }] }] },
+  });
+  assert.equal(payload.characters[0].name, 'Rubén');
+  assert.equal(payload.characters[0].fruitType, 'mango');
+  assert.equal(payload.characters[0].image, undefined);
+  assert.equal(payload.takes[0].director.scene, 'noche-romantica');
+  assert.equal(payload.takes[0].dialogues[0].characterId, 'character-1');
 });
