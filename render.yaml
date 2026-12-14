@@ -13,7 +13,7 @@ services:
       - key: CORS_ORIGIN
         value: https://crislapautard-lgtm.github.io
       - key: VIDEO_PROVIDER
-        value: agnes
+        value: local
       - key: VIDEO_OUTPUT_DIR
         value: /app/video-output
       - key: PUBLIC_BASE_URL
