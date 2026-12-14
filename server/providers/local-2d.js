@@ -22,17 +22,27 @@ function dialogueCard(take, characters) {
   }).join('\n');
 }
 
-function buildCompositeFilter({ cast, width, height, spriteWidth, audioIndex, textPath }) {
+function buildCompositeFilter({ actors, width, spriteWidth, textPath, track }) {
   const filters = ['[0:v]format=yuv420p[base]'];
   let previous = 'base';
-  cast.forEach((person, index) => {
-    const input = index + 1;
-    const x = Math.round(width * (0.5 + (index - (cast.length - 1) / 2) * 0.37) - spriteWidth / 2);
-    const next = 'actor' + index;
-    filters.push('[' + previous + '][' + input + ':v]overlay=x=\'' + x + '+sin(t*0.65+' + index + ')*6\':y=\'H-h-24+sin(t*2+' + index + ')*7\':shortest=1:format=auto[' + next + ']');
+  const position = (index) => Math.round(width * (0.5 + (index - (actors.length - 1) / 2) * 0.37) - spriteWidth / 2);
+  const overlay = (input, index, next, enable = '') => {
+    const x = position(index);
+    filters.push('[' + previous + '][' + input + ':v]overlay=x=\'' + x + '+sin(t*0.65+' + index + ')*6\':y=\'H-h-24+sin(t*2+' + index + ')*7\':shortest=1:format=auto'
+      + (enable ? ':enable=\'' + enable + '\'' : '') + '[' + next + ']');
     previous = next;
+  };
+  actors.forEach((actor, index) => {
+    overlay(actor.baseInput, index, 'actor' + index);
+    overlay(actor.blinkInput, index, 'actor' + index + 'blink', 'gte(mod(t\\,3.4)\\,3.12)*lt(mod(t\\,3.4)\\,3.3)');
+    const speaking = (track.cues || []).filter((cue) => norm(cue.speaker) === norm(actor.person.name));
+    const speakingWindows = speaking.map((cue) => 'between(t\\,' + Math.max(0, Number(cue.startSeconds) || 0).toFixed(3) + '\\,' + Math.max(0.01, Number(cue.endSeconds) || 0.01).toFixed(3) + ')').join('+');
+    const mouthEnable = speakingWindows ? '(' + speakingWindows + ')*lt(mod(t*5\\,1)\\,0.48)' : '0';
+    overlay(actor.mouthInput, index, 'actor' + index + 'mouth', mouthEnable);
+    const moving = ['walk', 'run', 'walk-away', 'exit', 'farewell'].includes(actor.performance.action);
+    overlay(actor.alternateInput, index, 'actor' + index + 'move', moving ? 'lt(mod(t*2\\,1)\\,0.5)' : '0');
   });
-  const fontSize = width < height ? 27 : 31;
+  const fontSize = width < 720 ? 27 : 31;
   filters.push('[' + previous + ']drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:textfile=' + escapeFilterPath(textPath)
     + ':fontcolor=white:fontsize=' + fontSize + ':line_spacing=12:box=1:boxcolor=0x171321D9:boxborderw=18:x=(w-text_w)/2:y=h*0.78,format=yuv420p[vout]');
   return filters.join(';');
@@ -82,21 +92,34 @@ export function createLocal2DVideoPipeline({
           const cast = [...new Set(take.dialogues.map((line) => line.characterId))]
             .map((id) => payload.characters.find((person) => person.id === id))
             .filter(Boolean).slice(0, 4);
+          const actors = [];
           const actorInputs = [];
           for (let actorIndex = 0; actorIndex < cast.length; actorIndex += 1) {
             const person = cast[actorIndex];
             const performance = (take.director?.performances || []).find((item) => norm(item.speaker) === norm(person.name)) || {};
-            const svgPath = join(workDir, 'actor-' + (index + 1) + '-' + actorIndex + '.svg');
-            const pngPath = join(workDir, 'actor-' + (index + 1) + '-' + actorIndex + '.png');
-            await writeFile(svgPath, createCharacterSvg(person, performance), 'utf8');
-            await renderSvg(svgPath, pngPath, spriteWidth, spriteHeight);
-            actorInputs.push(pngPath);
+            const variants = [
+              { key: 'base', options: {} },
+              { key: 'blink', options: { blink: true } },
+              { key: 'mouth', options: { mouthOpen: true } },
+              { key: 'alternate', options: { alternatePose: true } },
+            ];
+            const actor = { person, performance };
+            for (const variant of variants) {
+              const svgPath = join(workDir, 'actor-' + (index + 1) + '-' + actorIndex + '-' + variant.key + '.svg');
+              const pngPath = join(workDir, 'actor-' + (index + 1) + '-' + actorIndex + '-' + variant.key + '.png');
+              await writeFile(svgPath, createCharacterSvg(person, performance, variant.options), 'utf8');
+              await renderSvg(svgPath, pngPath, spriteWidth, spriteHeight);
+              actor[variant.key + 'Input'] = actorInputs.length + 1;
+              actorInputs.push(pngPath);
+            }
+            actors.push(actor);
           }
           const duration = Math.max(2, (track.cues || []).reduce((max, cue) => Math.max(max, Number(cue.endSeconds) || 0), 0) + 0.8);
-          const composite = buildCompositeFilter({ cast, width, height, spriteWidth, audioIndex: actorInputs.length + 1, textPath });
+          const composite = buildCompositeFilter({ actors, width, spriteWidth, textPath, track });
+          const audioIndex = actorInputs.length + 1;
           const args = ['-y', '-loop', '1', '-framerate', '24', '-i', backgroundPng];
           for (const actorPath of actorInputs) args.push('-loop', '1', '-framerate', '24', '-i', actorPath);
-          args.push('-i', audioPath, '-filter_complex', composite, '-map', '[vout]', '-map', (actorInputs.length + 1) + ':a:0',
+          args.push('-i', audioPath, '-filter_complex', composite, '-map', '[vout]', '-map', audioIndex + ':a:0',
             '-t', String(duration), '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '25',
             '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-shortest', clipPath);
           reportProgress({ phase: 'Director inteligente: escenario, personajes y actuación de la toma ' + take.number, progress: 8 + Math.round(index / payload.takes.length * 75) });
