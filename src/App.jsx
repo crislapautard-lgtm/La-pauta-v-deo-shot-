@@ -308,6 +308,7 @@ export default function App() {
         format,
         voiceAssignments,
         directorPlan,
+        takeBackgroundFiles,
       });
       const jobId = await submitProductionJob(serverUrl, payload, fetch, serverToken);
       const savedJob = { jobId, serverUrl: serverUrl.trim(), createdAt: new Date().toISOString() };
