@@ -291,7 +291,7 @@ export default function App() {
         remoteCharacters.push({ name, file, fruitType: ['mango','strawberry','orange','apple','pineapple'][index % 5], normalizedName: name, voiceId });
       }
       const generatedVoices = Object.fromEntries(remoteCharacters.map((person) => [person.normalizedName, person.voiceId]));
-      const payload = await buildProductionPayload({ characters: remoteCharacters, shots: parsed.shots, format, voiceAssignments: generatedVoices, directorPlan });
+      const payload = await buildProductionPayload({ characters: remoteCharacters, shots: parsed.shots, format, voiceAssignments: generatedVoices, directorPlan, takeBackgroundFiles });
       setStatus(`Enviando el guion completo (${payload.takes.length} tomas) a Render en un solo trabajo…`);
       const jobId = await submitProductionJob(serverUrl, payload, fetch, serverToken);
       const result = await waitForProductionResult(serverUrl, jobId, {
