@@ -104,7 +104,7 @@ export function normalizeProductionShots(shots) {
   });
 }
 
-export async function buildProductionPayload({ characters, shots, format, voiceAssignments = {}, voiceTracks = [] }) {
+export async function buildProductionPayload({ characters, shots, format, voiceAssignments = {}, voiceTracks = [], directorPlan = null }) {
   shots = normalizeProductionShots(shots);
   const characterByName = new Map();
   for (const person of characters) {
@@ -124,12 +124,15 @@ export async function buildProductionPayload({ characters, shots, format, voiceA
   const prepared = [];
   for (let index = 0; index < selected.length; index += 1) {
     const person = selected[index];
-    if (!person.file) throw new Error(`Falta la fotografía de ${person.name}. Sube su imagen antes de generar.`);
-    if (person.file.size > 4.5 * 1024 * 1024) throw new Error(`La fotografía de ${person.name} supera 4.5 MB. Reduce su tamaño antes de enviarla.`);
-    const dataUrl = await fileAsDataUrl(person.file);
-    const mimeType = person.file.type;
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(mimeType)) throw new Error('Usa fotografías PNG, JPEG o WebP.');
-    prepared.push({ id: `character-${index + 1}`, name: person.name, image: { mimeType, dataUrl }, voiceId: voiceAssignments[person.normalizedName] || null });
+    if (person.file && person.file.size > 4.5 * 1024 * 1024) throw new Error(`La fotografía de ${person.name} supera 4.5 MB. Reduce su tamaño antes de enviarla.`);
+    const character = { id: `character-${index + 1}`, name: person.name, voiceId: voiceAssignments[person.normalizedName] || null, fruitType: person.fruitType || 'mango' };
+    if (person.file) {
+      const dataUrl = await fileAsDataUrl(person.file);
+      const mimeType = person.file.type;
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(mimeType)) throw new Error('Usa fotografías PNG, JPEG o WebP.');
+      character.image = { mimeType, dataUrl };
+    }
+    prepared.push(character);
   }
   const ids = new Map(prepared.map((person) => [normalizeCharacterName(person.name), person.id]));
   return {
@@ -138,6 +141,7 @@ export async function buildProductionPayload({ characters, shots, format, voiceA
     takes: shots.map((lines, index) => ({
       number: index + 1,
       ...(voiceTracks[index] ? { voiceTrack: voiceTracks[index] } : {}),
+      ...(directorPlan?.shots?.[index] ? { director: directorPlan.shots[index] } : {}),
       dialogues: lines.flatMap((line) => {
         const name = normalizeCharacterName(line.voice);
         const characterId = ids.get(name);
