@@ -127,7 +127,7 @@ export function createCharacterSvg(character = {}, performance = {}, options = {
     leftArm = 'M100 352 Q40 300 45 360';
     rightArm = 'M220 352 Q280 300 275 360';
   }
-  const headTransform = action === 'turn' ? 'rotate(-14 160 180)' : '';
+  const headTransform = action === 'turn' ? 'rotate(-14 160 180)' : 'translate(0 0)';
   const tears = ['cry', 'sad-reaction'].includes(action) ? '<path d="M119 177q-16 25 0 35q16 -10 0 -35 M201 177q-16 25 0 35q16 -10 0 -35" fill="#70d6ff" stroke="#3a9cc4" stroke-width="3"/>' : '';
   const phoneProp = action === 'phone' ? '<g transform="rotate(-12 215 252)"><rect x="203" y="230" width="24" height="42" rx="5" fill="#222b3b" stroke="#f7e9c9" stroke-width="4"/><rect x="207" y="236" width="16" height="28" rx="2" fill="#8ed4ef"/></g>' : '';
   const hairOrLeaves = fruit === 'pineapple'
