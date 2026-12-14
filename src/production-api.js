@@ -55,13 +55,13 @@ function fileAsDataUrl(file) {
   });
 }
 
-export async function buildProductionPayload({ characters, shots, format, voiceAssignments = {}, voiceTracks = [] }) {
+export async function buildProductionPayload({ characters, shots, format, voiceAssignments = {}, voiceTracks = [], directorPlan = null }) {
   const usedNames = new Set(shots.flat().map((line) => line.voice));
   const selected = characters.filter((person) => usedNames.has(person.normalizedName));
   const prepared = [];
   for (let index = 0; index < selected.length; index += 1) {
     const person = selected[index];
-    const character = { id: `character-${index + 1}`, name: person.name, voiceId: voiceAssignments[person.normalizedName] || null };
+    const character = { id: `character-${index + 1}`, name: person.name, voiceId: voiceAssignments[person.normalizedName] || null, fruitType: person.fruitType || 'mango' };
     if (person.file) {
       if (person.file.size > 4.5 * 1024 * 1024) throw new Error(`La fotografía de ${person.name} supera 4.5 MB. Reduce su tamaño antes de enviarla.`);
       const dataUrl = await fileAsDataUrl(person.file);
@@ -78,6 +78,7 @@ export async function buildProductionPayload({ characters, shots, format, voiceA
     takes: shots.map((lines, index) => ({
       number: index + 1,
       ...(voiceTracks[index] ? { voiceTrack: voiceTracks[index] } : {}),
+      ...(directorPlan?.shots?.[index] ? { director: directorPlan.shots[index] } : {}),
       dialogues: lines.map((line) => ({
         characterId: ids.get(line.voice),
         text: line.text,
