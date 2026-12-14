@@ -86,7 +86,13 @@ export function createCharacterSvg(character = {}, performance = {}, options = {
     leftLeg = 'M125 495 Q75 540 90 594';
     rightLeg = 'M195 495 Q245 540 230 594';
   }
-  if (options.alternatePose && ['walk', 'run', 'walk-away', 'exit', 'farewell'].includes(action)) {\n    leftArm = 'M100 352 Q35 300 30 365';\n    rightArm = 'M220 352 Q285 410 290 460';\n    leftLeg = 'M125 495 Q160 545 178 594';\n    rightLeg = 'M195 495 Q150 540 130 594';\n  }\n  if (action === 'hug' || action === 'embrace') {
+  if (options.alternatePose && ['walk', 'run', 'walk-away', 'exit', 'farewell'].includes(action)) {
+    leftArm = 'M100 352 Q35 300 30 365';
+    rightArm = 'M220 352 Q285 410 290 460';
+    leftLeg = 'M125 495 Q160 545 178 594';
+    rightLeg = 'M195 495 Q150 540 130 594';
+  }
+  if (action === 'hug' || action === 'embrace') {
     leftArm = 'M100 352 Q40 300 45 360';
     rightArm = 'M220 352 Q280 300 275 360';
   }
