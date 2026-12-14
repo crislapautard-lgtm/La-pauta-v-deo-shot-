@@ -27,7 +27,7 @@ test('renderizador local produce un MP4 con personajes definidos solo por el gui
       takes: [{ number: 1, dialogues: [{ characterId: 'mango', text: 'Hola, ¿cómo estás?' }] }],
     }, { jobId: 'local-job', reportProgress() {} });
     assert.equal(calls.length, 2, 'renderiza una toma y después concatena el MP4 final');
-    assert.ok(calls[0].includes('drawbox=x=0:y=0:w=iw:h=ih:color=0x231A36:t=fill'));
+    assert.ok(calls[0].some((arg) => String(arg).includes('drawbox=x=0:y=0:w=iw:h=ih:color=0x231A36:t=fill')));
     assert.ok(calls[0].includes('zoompan=z=\'min(zoom+0.00035,1.045)\':d=1:s=720x1280:fps=24'));
     assert.equal(result.url, 'https://videos.example/api/jobs/local-job/video');
     assert.equal(result.mimeType, 'video/mp4');
