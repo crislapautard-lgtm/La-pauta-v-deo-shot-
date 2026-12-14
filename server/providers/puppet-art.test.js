@@ -28,3 +28,19 @@ test('dibuja poses específicas de sentarse, arrodillarse, caer y usar el teléf
   assert.match(falling, /M100 352 Q40 320 18 370/);
   assert.match(phone, /<rect x="203" y="230" width="24" height="42"/);
 });
+
+test('integra una foto opcional como referencia dentro de la silueta frutal', () => {
+  const photo = 'data:image/png;base64,aGVsbG8=';
+  const svg = createCharacterSvg({ name: 'Luisa', fruitType: 'strawberry' }, { emotion: 'enamorado' }, { referenceImageDataUrl: photo });
+  assert.match(svg, /clipPath id="fruitClip"/);
+  assert.match(svg, /href="data:image\\/png;base64,aGVsbG8="/);
+  assert.match(svg, /#e94c70/);
+});
+test('muestra lágrimas y ojos de enamorado según la emoción', () => {
+  const sad = createCharacterSvg({ name: 'Luisa' }, { emotion: 'triste', action: 'talk' });
+  const love = createCharacterSvg({ name: 'Luisa' }, { emotion: 'enamorado', action: 'talk' });
+  const surprise = createCharacterSvg({ name: 'Luisa' }, { emotion: 'sorprendido', action: 'talk' });
+  assert.match(sad, /#70d6ff/);
+  assert.match(love, /#e94c70/);
+  assert.match(surprise, /rx="18" ry="23"/);
+});
