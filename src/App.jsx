@@ -213,7 +213,7 @@ export default function App() {
   const [videoDownload, setVideoDownload] = useState('');
   const [extension, setExtension] = useState('webm');
   const [serverUrl, setServerUrl] = useState(() => {
-    try { return localStorage.getItem('pauta-videoshot-server') || ''; } catch { return ''; }
+    try { return localStorage.getItem('pauta-videoshot-server') || 'https://la-pauta-videoshot-api.onrender.com'; } catch { return ''; }
   });
   const [serverToken, setServerToken] = useState(() => { try { return localStorage.getItem('pauta-videoshot-server-token') || ''; } catch { return ''; } });
   const [serverStatus, setServerStatus] = useState({ online: false, generationReady: false, message: 'Conecta tu servidor propio para habilitar la generación remota.' });
@@ -382,7 +382,7 @@ export default function App() {
       </button>
     </section>
     <section style={{ ...panel, border: '2px solid #ffd45c', background: 'linear-gradient(135deg,rgba(255,212,92,.16),rgba(255,111,156,.10))' }}><b style={{ color: '#ffd45c', fontSize: 17 }}>IMPORTANTE: PERSONAJES 2D TIPO CARICATURA</b><p style={{ marginBottom: 0, lineHeight: 1.6 }}>Todos los personajes deben ser caricaturas 2D. Cada uno habla solo cuando le corresponde según el guion. La aplicación no utiliza narrador ni voz en off. Elige de 2 a 6 tomas. En cada toma aparecen únicamente los personajes que participan en sus diálogos; puedes cambiar de escenario en cada toma.</p></section>
-    <p style={{ color: '#b9b6c4' }}>Sube las fotos, elige o inventa los nombres de tus personajes y escribe sus diálogos. No hay nombres obligatorios ni personajes fijos.</p>
+    <p style={{ color: '#b9b6c4' }}>Escribe los nombres de tus personajes y sus diálogos. Las fotos son opcionales: el motor local crea caricaturas frutales 2D sin exigir imágenes.</p>
     <section style={panel}><b>Formato y tomas</b><p style={{ color: '#ffcf82', fontSize: 12, lineHeight: 1.5 }}>Perfil del dispositivo: {runtimeProfile.label}. {runtimeProfile.description} Resolución de salida: {dimensions[0]} × {dimensions[1]} · {runtimeProfile.frameRate} FPS.</p><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>{Object.keys(FORMATS).map((key) => <button key={key} style={{ ...button, background: format === key ? '#ffd45c' : '#33313d', color: format === key ? '#111' : '#fff' }} onClick={() => { setFormat(key); setVideo(''); }}>{key} {key === '9:16' ? 'vertical' : 'horizontal'}</button>)}<label style={{ color: '#fff', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>Número de tomas <select value={selectedTakes} disabled={busy} onChange={(event) => { const count = Number(event.target.value); setSelectedTakes(count); setScript((old) => resizeScriptTakes(old, count)); setVideo(''); setError(''); }} style={{ padding: '8px 10px', borderRadius: 8, color: '#fff', background: '#211f2c', border: '1px solid #71677f' }}>{[2,3,4,5,6].map((count) => <option key={count} value={count}>{count} tomas</option>)}</select></label><span style={{ color: '#d2d0da', fontSize: 13 }}>Tomas del guion: {shotCount}/{selectedTakes}</span></div></section>
 
     <section style={panel}>
@@ -454,10 +454,10 @@ export default function App() {
   <span style={{ display: 'block', marginTop: 6, color: '#cfc6d8', fontSize: 11 }}>Selecciona una foto guardada en la galería de tu celular (JPG, PNG o WEBP). La página la convierte automáticamente a PNG.</span>
 </div>
 {person.file && <div style={{ color: '#83d67a', fontSize: 12, marginTop: 6 }}>✓ Personaje cargado: {person.file.name}</div>}</div>)}</div><button style={{ ...button, marginTop: 12 }} disabled={busy} onClick={() => setCharacters((old) => [...old, { name: randomCharacterName(old.map((person) => person.name)), file: null, fruitType: ['orange','apple','pineapple','banana','pear','coconut'][old.length % 6] }])}>+ Agregar personaje</button></section>
-    <section style={{ ...panel, borderColor: 'rgba(255,207,130,.42)' }}><b>Personajes 2D · cómo obtener el mejor resultado</b><p style={{ color: '#ffcf82', lineHeight: 1.55 }}>Elige la fruta de cada personaje (mango, fresa, naranja, manzana, piña, plátano, pera o coco). Con una foto normal o PNG con fondo, se usa el recorte superior en la cabeza frutal y el cuerpo vectorial tiene animación por piezas. Con un PNG transparente de cuerpo entero, se conserva el diseño original y se mueve como sprite. Una foto humana no se convierte automáticamente en una ilustración frutal profesional.</p></section>
+    <section style={{ ...panel, borderColor: 'rgba(255,207,130,.42)' }}><b>Personajes 2D · cómo obtener el mejor resultado</b><p style={{ color: '#ffcf82', lineHeight: 1.55 }}>Elige la fruta de cada personaje (mango, fresa, naranja, manzana, piña, plátano, pera o coco). El motor local crea una caricatura vectorial de cuerpo completo, con expresiones, parpadeo, movimiento de boca durante su diálogo y poses según la acción. La fotografía es opcional y todavía no se transforma automáticamente en una caricatura.</p></section>
     <section style={panel}>
       <b>Editor de tomas · {selectedTakes} de 6</b>
-      <p style={{ color: '#b9b6c4' }}>Cada toma tiene su propio diálogo. La página crea automáticamente un escenario 2D según las palabras y acciones del guion; si quieres, puedes subir una imagen de fondo para reemplazar el escenario automático. Los personajes usan sus PNG cargados en la sección Personajes.</p>
+      <p style={{ color: '#b9b6c4' }}>Cada toma tiene su propio diálogo. El director inteligente selecciona un escenario 2D, las emociones, las acciones y la posición de los personajes según el guion. El render local crea los personajes vectoriales; las fotografías no son obligatorias.</p>
       <div style={{ display: 'grid', gap: 12 }}>
         {Array.from({ length: selectedTakes }, (_, index) => {
           const lines = (parsed.shots[index] || []).map((line) => `${line.voice}: ${line.text}${line.action ? ` [ACCIÓN: ${line.action}]` : ''}`).join('\n');
