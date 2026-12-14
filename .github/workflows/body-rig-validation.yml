@@ -39,6 +39,9 @@ jobs:
       - name: Run unit tests
         run: npm test
 
+      - name: Install local 2D render dependencies
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng librsvg2-bin
+
       - name: Run own server API tests
         run: npm run test:server
 
