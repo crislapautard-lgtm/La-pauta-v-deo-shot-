@@ -78,13 +78,44 @@ export function createCharacterSvg(character = {}, performance = {}, options = {
   let leftLeg = 'M125 495 Q116 548 108 594';
   let rightLeg = 'M195 495 Q204 548 212 594';
   if (['wave', 'greet'].includes(action)) rightArm = 'M220 352 Q278 305 258 230';
-  if (['gesture', 'point', 'reassure', 'soft-gesture'].includes(action)) rightArm = 'M220 352 Q286 326 292 285';
+  if (['gesture', 'point', 'reassure', 'soft-gesture', 'angry'].includes(action)) rightArm = 'M220 352 Q286 326 292 285';
   if (['cry', 'sad-reaction'].includes(action) || emotion === 'triste') leftArm = 'M100 352 Q45 326 87 278';
   if (['walk', 'run', 'walk-away', 'exit', 'farewell'].includes(action)) {
     leftArm = 'M100 352 Q45 390 60 438';
     rightArm = 'M220 352 Q275 320 280 390';
     leftLeg = 'M125 495 Q75 540 90 594';
     rightLeg = 'M195 495 Q245 540 230 594';
+  }
+  if (action === 'phone') rightArm = 'M220 352 Q250 300 212 260';
+  if (action === 'recoil') {
+    leftArm = 'M100 352 Q38 320 35 260';
+    rightArm = 'M220 352 Q282 320 285 260';
+    leftLeg = 'M125 495 Q75 545 62 594';
+    rightLeg = 'M195 495 Q245 545 258 594';
+  }
+  if (action === 'sit') {
+    leftArm = 'M100 352 Q55 410 105 450';
+    rightArm = 'M220 352 Q265 410 215 450';
+    leftLeg = 'M125 495 Q75 535 108 594';
+    rightLeg = 'M195 495 Q245 535 212 594';
+  }
+  if (action === 'kneel') {
+    leftArm = 'M100 352 Q60 405 58 470';
+    rightArm = 'M220 352 Q260 405 262 470';
+    leftLeg = 'M125 495 Q120 545 70 580';
+    rightLeg = 'M195 495 Q225 545 248 570';
+  }
+  if (action === 'fall') {
+    leftArm = 'M100 352 Q40 320 18 370';
+    rightArm = 'M220 352 Q280 320 302 370';
+    leftLeg = 'M125 495 Q75 520 55 570';
+    rightLeg = 'M195 495 Q245 520 265 570';
+  }
+  if (action === 'getup') {
+    leftArm = 'M100 352 Q45 405 45 500';
+    rightArm = 'M220 352 Q275 405 275 500';
+    leftLeg = 'M125 495 Q80 545 110 594';
+    rightLeg = 'M195 495 Q240 545 210 594';
   }
   if (options.alternatePose && ['walk', 'run', 'walk-away', 'exit', 'farewell'].includes(action)) {
     leftArm = 'M100 352 Q35 300 30 365';
@@ -96,12 +127,15 @@ export function createCharacterSvg(character = {}, performance = {}, options = {
     leftArm = 'M100 352 Q40 300 45 360';
     rightArm = 'M220 352 Q280 300 275 360';
   }
+  const headTransform = action === 'turn' ? 'rotate(-14 160 180)' : '';
+  const tears = ['cry', 'sad-reaction'].includes(action) ? '<path d="M119 177q-16 25 0 35q16 -10 0 -35 M201 177q-16 25 0 35q16 -10 0 -35" fill="#70d6ff" stroke="#3a9cc4" stroke-width="3"/>' : '';
+  const phoneProp = action === 'phone' ? '<g transform="rotate(-12 215 252)"><rect x="203" y="230" width="24" height="42" rx="5" fill="#222b3b" stroke="#f7e9c9" stroke-width="4"/><rect x="207" y="236" width="16" height="28" rx="2" fill="#8ed4ef"/></g>' : '';
   const hairOrLeaves = fruit === 'pineapple'
     ? '<path d="M160 50q-65 -48 -82 -24q35 3 66 54q-25 -62 4 -80q18 32 12 76q18 -65 56 -68q-5 37 -47 76" fill="#4b9a4b" stroke="#347b3a" stroke-width="7"/>'
     : '<path d="M154 47q-4 -28 10 -43q16 14 10 43" fill="#438a46" stroke="#347b3a" stroke-width="7"/>';
   const eyes = expressionFace(emotion, options.blink === true, options.mouthOpen === true);
   const label = esc(character.name || 'Personaje');
-  return '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="620" viewBox="0 0 320 620"><defs><linearGradient id="shirt" x2="0" y2="1"><stop stop-color="#6d9bc5"/><stop offset="1" stop-color="' + body + '"/></linearGradient><linearGradient id="fruit" x2="0" y2="1"><stop stop-color="#ffe29b"/><stop offset=".38" stop-color="' + fruitColor + '"/><stop offset="1" stop-color="' + fruitColor + '"/></linearGradient></defs><ellipse cx="160" cy="606" rx="83" ry="12" fill="#172a36" opacity=".2"/><path d="' + leftLeg + '" fill="none" stroke="' + pants + '" stroke-width="30" stroke-linecap="round"/><path d="' + rightLeg + '" fill="none" stroke="' + pants + '" stroke-width="30" stroke-linecap="round"/><path d="M95 590q-28 10 -34 20h76q4 -15 -10 -20 M204 590q-12 5 -10 20h76q-6 -14 -34 -20" fill="#f0d7bd" stroke="#392f39" stroke-width="6" stroke-linejoin="round"/><path d="M108 310q52 -30 104 0l27 184q-78 34 -158 0Z" fill="url(#shirt)" stroke="#273b56" stroke-width="7"/><path d="' + leftArm + '" fill="none" stroke="#e6ad80" stroke-width="24" stroke-linecap="round"/><path d="' + rightArm + '" fill="none" stroke="#e6ad80" stroke-width="24" stroke-linecap="round"/><circle cx="67" cy="470" r="14" fill="#e6ad80"/><circle cx="' + (action === 'wave' ? 258 : action === 'gesture' ? 292 : 253) + '" cy="' + (action === 'wave' ? 230 : action === 'gesture' ? 285 : 470) + '" r="14" fill="#e6ad80"/><rect x="145" y="267" width="30" height="58" rx="12" fill="#e6ad80"/><path d="' + fruitPath + '" fill="url(#fruit)" stroke="#8e5437" stroke-width="7"/>' + hairOrLeaves + eyes + '<text x="160" y="327" text-anchor="middle" font-family="DejaVu Sans,sans-serif" font-size="16" font-weight="bold" fill="#fff" stroke="#263248" stroke-width="3" paint-order="stroke">' + label + '</text></svg>';
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="620" viewBox="0 0 320 620"><defs><linearGradient id="shirt" x2="0" y2="1"><stop stop-color="#6d9bc5"/><stop offset="1" stop-color="' + body + '"/></linearGradient><linearGradient id="fruit" x2="0" y2="1"><stop stop-color="#ffe29b"/><stop offset=".38" stop-color="' + fruitColor + '"/><stop offset="1" stop-color="' + fruitColor + '"/></linearGradient></defs><ellipse cx="160" cy="606" rx="83" ry="12" fill="#172a36" opacity=".2"/><path d="' + leftLeg + '" fill="none" stroke="' + pants + '" stroke-width="30" stroke-linecap="round"/><path d="' + rightLeg + '" fill="none" stroke="' + pants + '" stroke-width="30" stroke-linecap="round"/><path d="M95 590q-28 10 -34 20h76q4 -15 -10 -20 M204 590q-12 5 -10 20h76q-6 -14 -34 -20" fill="#f0d7bd" stroke="#392f39" stroke-width="6" stroke-linejoin="round"/><path d="M108 310q52 -30 104 0l27 184q-78 34 -158 0Z" fill="url(#shirt)" stroke="#273b56" stroke-width="7"/><path d="' + leftArm + '" fill="none" stroke="#e6ad80" stroke-width="24" stroke-linecap="round"/><path d="' + rightArm + '" fill="none" stroke="#e6ad80" stroke-width="24" stroke-linecap="round"/><circle cx="67" cy="470" r="14" fill="#e6ad80"/><circle cx="' + (action === 'wave' ? 258 : action === 'gesture' ? 292 : action === 'phone' ? 212 : 253) + '" cy="' + (action === 'wave' ? 230 : action === 'gesture' ? 285 : action === 'phone' ? 260 : 470) + '" r="14" fill="#e6ad80"/><rect x="145" y="267" width="30" height="58" rx="12" fill="#e6ad80"/><g transform="' + headTransform + '"><path d="' + fruitPath + '" fill="url(#fruit)" stroke="#8e5437" stroke-width="7"/>' + hairOrLeaves + eyes + '</g>' + tears + phoneProp + '<text x="160" y="327" text-anchor="middle" font-family="DejaVu Sans,sans-serif" font-size="16" font-weight="bold" fill="#fff" stroke="#263248" stroke-width="3" paint-order="stroke">' + label + '</text></svg>';
 }
 
 export async function rasterizeSvg(svgPath, pngPath, width, height, {
