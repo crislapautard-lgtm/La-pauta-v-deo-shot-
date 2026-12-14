@@ -91,7 +91,7 @@ test('genera voces en español en el servidor y conserva los subtítulos por per
       workDir: directory,
       runEspeak: async (args) => {
         calls.push(args);
-        await writeFile(args[9], wavBytes);
+        await writeFile(args[args.indexOf('-w') + 1], wavBytes);
       },
     });
     assert.equal(calls.length, 2);
