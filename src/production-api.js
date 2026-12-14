@@ -47,6 +47,9 @@ export async function checkProductionServer(baseUrl, fetchImpl = fetch, token = 
 }
 
 function fileAsDataUrl(file) {
+  if (typeof FileReader === 'undefined' && typeof file.arrayBuffer === 'function' && typeof Buffer !== 'undefined') {
+    return file.arrayBuffer().then((bytes) => 'data:' + file.type + ';base64,' + Buffer.from(bytes).toString('base64'));
+  }
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
