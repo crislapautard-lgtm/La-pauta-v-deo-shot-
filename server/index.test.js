@@ -115,3 +115,42 @@ test('bloquea trabajos sin token de acceso y cuando el servidor no tiene token c
     assert.equal((await denied.json()).error, 'API_TOKEN_NOT_CONFIGURED');
   });
 });
+
+test('encola trabajos simultáneos y los procesa de uno en uno', async () => {
+  const order = [];
+  let active = 0;
+  let maxActive = 0;
+  await withServer({ pipeline: { name: 'queue-test', async process(_payload, { jobId }) {
+    active += 1;
+    maxActive = Math.max(maxActive, active);
+    order.push('start:' + jobId);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    order.push('end:' + jobId);
+    active -= 1;
+    return { url: 'https://example.test/' + jobId + '.mp4', mimeType: 'video/mp4' };
+  } } }, async (base) => {
+    const headers = { 'content-type': 'application/json', authorization: 'Bearer test-token' };
+    const [firstResponse, secondResponse] = await Promise.all([
+      fetch(base + '/api/jobs', { method: 'POST', headers, body: JSON.stringify(validPayload()) }),
+      fetch(base + '/api/jobs', { method: 'POST', headers, body: JSON.stringify(validPayload()) }),
+    ]);
+    assert.equal(firstResponse.status, 202);
+    assert.equal(secondResponse.status, 202);
+    const first = await firstResponse.json();
+    const second = await secondResponse.json();
+    assert.ok(first.jobId && second.jobId);
+    let states = [];
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      states = await Promise.all([first.jobId, second.jobId].map((id) => fetch(base + '/api/jobs/' + id, { headers: { authorization: 'Bearer test-token' } }).then((response) => response.json())));
+      if (states.every((state) => state.status === 'completed')) break;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    assert.deepEqual(states.map((state) => state.status), ['completed', 'completed']);
+    assert.equal(maxActive, 1);
+    assert.equal(order.length, 4);
+    assert.equal(order[0].split(':')[0], 'start');
+    assert.equal(order[1].split(':')[0], 'end');
+    assert.equal(order[2].split(':')[0], 'start');
+    assert.equal(order[3].split(':')[0], 'end');
+  });
+});
