@@ -46,6 +46,7 @@ test('renderizador local produce un MP4 con personajes 2D completos y director p
     assert.match(filter, /overlay=/, 'compone el personaje sobre el escenario');
     assert.match(filter, /sin\(t\*2/, 'anima el movimiento corporal');
     assert.match(filter, /drawtext=/, 'incluye los diálogos como subtítulos');
+    assert.match(filter, /fontcolor=0xFFE45C/, 'resalta en amarillo la palabra que se está pronunciando');
     assert.equal(result.url, 'https://videos.example/api/jobs/local-job/video');
     assert.equal(result.mimeType, 'video/mp4');
     assert.equal((await readFile(result.filePath, 'utf8')), 'fake-mp4');
