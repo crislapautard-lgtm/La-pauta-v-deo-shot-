@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkProductionServer, normalizeApiUrl, submitProductionJob, waitForProductionResult } from './production-api.js';
+import { buildProductionPayload, checkProductionServer, normalizeApiUrl, submitProductionJob, waitForProductionResult } from './production-api.js';
 
 test('normaliza la dirección del servidor', () => {
   assert.equal(normalizeApiUrl(' https://video.example/// '), 'https://video.example');
