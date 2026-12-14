@@ -35,10 +35,12 @@ test('renderizador local produce un MP4 con personajes 2D completos y director p
         director: { scene: 'playa-romantica', performances: [{ speaker: 'Mango', emotion: 'enamorado', action: 'soft-gesture' }] },
       }],
     }, { jobId: 'local-job', reportProgress() {} });
-    assert.equal(svgFiles.length, 2, 'genera el fondo y un personaje vectorial');
+    assert.equal(svgFiles.length, 5, 'genera el fondo y cuatro poses del personaje');
     assert.match(svgFiles[0], /#58bce8/, 'usa el escenario elegido por el director');
     assert.match(svgFiles[1], /#f5a623/, 'usa la fruta elegida para el personaje');
     assert.match(svgFiles[1], /Mango/, 'incluye el nombre del personaje');
+    assert.match(svgFiles[2], /M105 157q18 10 36 0/, 'incluye el parpadeo');
+    assert.match(svgFiles[3], /rx=\"13\" ry=\"19\"/, 'incluye la boca abierta para sincronizar el diálogo');
     assert.equal(calls.length, 2, 'renderiza la toma y después concatena el MP4 final');
     const filter = calls[0][calls[0].indexOf('-filter_complex') + 1];
     assert.match(filter, /overlay=/, 'compone el personaje sobre el escenario');
