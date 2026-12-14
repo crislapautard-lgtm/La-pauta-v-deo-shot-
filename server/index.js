@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { createAgnesVideoPipeline } from './providers/agnes-video.js';
 import { createCogVideoX3Pipeline } from './providers/cogvideox3.js';
 import { createBalancedVideoPipeline } from './providers/multi-provider.js';
+import { createLocal2DVideoPipeline } from './providers/local-2d.js';
 
 const MAX_BODY_BYTES = 80 * 1024 * 1024;
 const MAX_IMAGE_CHARS = 6 * 1024 * 1024;
@@ -92,11 +93,9 @@ export function validateJobPayload(payload) {
     if (ids.has(person.id)) return 'Los identificadores de personajes deben ser únicos.';
     ids.add(person.id);
     const image = person.image;
-    if (!image || !/^image\/(png|jpeg|webp)$/.test(image.mimeType || '') || typeof image.dataUrl !== 'string') {
-      return `Falta una imagen PNG, JPEG o WebP válida para ${person.name}.`;
-    }
-    if (image.dataUrl.length > MAX_IMAGE_CHARS || !image.dataUrl.startsWith(`data:${image.mimeType};base64,`)) {
-      return `La imagen de ${person.name} supera el límite o no es una imagen base64 válida.`;
+    if (image && (!/^image\/(png|jpeg|webp)$/.test(image.mimeType || '') || typeof image.dataUrl !== 'string'
+      || image.dataUrl.length > MAX_IMAGE_CHARS || !image.dataUrl.startsWith(`data:${image.mimeType};base64,`))) {
+      return `La imagen opcional de ${person.name} no es válida o supera el límite.`;
     }
   }
 
@@ -179,9 +178,9 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
         const ids = new Set();
         for (const person of body.characters) {
           if (!person || typeof person.id !== 'string' || !person.id.trim() || typeof person.name !== 'string' || !person.name.trim()
-            || ids.has(person.id) || !person.image || !/^image\/(png|jpeg|webp)$/.test(person.image.mimeType || '')
+            || ids.has(person.id) || (person.image && (!/^image\/(png|jpeg|webp)$/.test(person.image.mimeType || '')
             || typeof person.image.dataUrl !== 'string' || person.image.dataUrl.length > MAX_IMAGE_CHARS
-            || !person.image.dataUrl.startsWith('data:' + person.image.mimeType + ';base64,')) {
+            || !person.image.dataUrl.startsWith('data:' + person.image.mimeType + ';base64,')))) {
             return send(req, res, 400, { error: 'INVALID_SESSION', message: 'Hay un personaje con datos o fotografía inválidos.' });
           }
           ids.add(person.id);
@@ -375,7 +374,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   if (hasAgnes) providers.push(createAgnesVideoPipeline());
   if (hasZhipu) providers.push(createCogVideoX3Pipeline());
 
-  const pipeline = selectedProvider === 'agnes'
+  const localPipeline = createLocal2DVideoPipeline();
+  const pipeline = selectedProvider === 'local' || (!providers.length && !['agnes', 'zhipu', 'balanced'].includes(selectedProvider))
+    ? localPipeline
+    : selectedProvider === 'agnes'
     ? (hasAgnes ? providers.find((item) => item.name === 'agnes-video-2.5-flash') : null)
     : selectedProvider === 'zhipu'
       ? (hasZhipu ? providers.find((item) => item.name === 'zhipu-cogvideox-3') : null)
