@@ -61,12 +61,15 @@ export async function buildProductionPayload({ characters, shots, format, voiceA
   const prepared = [];
   for (let index = 0; index < selected.length; index += 1) {
     const person = selected[index];
-    if (!person.file) throw new Error(`Falta la fotografía de ${person.name}.`);
-    if (person.file.size > 4.5 * 1024 * 1024) throw new Error(`La fotografía de ${person.name} supera 4.5 MB. Reduce su tamaño antes de enviarla.`);
-    const dataUrl = await fileAsDataUrl(person.file);
-    const mimeType = person.file.type;
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(mimeType)) throw new Error('Usa fotografías PNG, JPEG o WebP.');
-    prepared.push({ id: `character-${index + 1}`, name: person.name, image: { mimeType, dataUrl }, voiceId: voiceAssignments[person.normalizedName] || null });
+    const character = { id: `character-${index + 1}`, name: person.name, voiceId: voiceAssignments[person.normalizedName] || null };
+    if (person.file) {
+      if (person.file.size > 4.5 * 1024 * 1024) throw new Error(`La fotografía de ${person.name} supera 4.5 MB. Reduce su tamaño antes de enviarla.`);
+      const dataUrl = await fileAsDataUrl(person.file);
+      const mimeType = person.file.type;
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(mimeType)) throw new Error('Usa fotografías PNG, JPEG o WebP.');
+      character.image = { mimeType, dataUrl };
+    }
+    prepared.push(character);
   }
   const ids = new Map(prepared.map((person) => [person.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(), person.id]));
   return {
