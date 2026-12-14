@@ -104,7 +104,7 @@ export function validateJobPayload(payload) {
     if (!Number.isInteger(take?.number) || take.number < 1 || take.number > 6 || !Array.isArray(take.dialogues) || take.dialogues.length === 0) {
       return `La toma ${i + 1} debe tener su número correcto y al menos un diálogo.`;
     }
-    if (take.voiceTrack) {
+    if (take.background && (!/^image\\/(png|jpeg)$/.test(take.background.mimeType || '') || typeof take.background.dataUrl !== 'string'\n      || take.background.dataUrl.length > MAX_IMAGE_CHARS || !take.background.dataUrl.startsWith(`data:${take.background.mimeType};base64,`))) {\n      return `El fondo personalizado de la toma ${i + 1} no es válido o supera el límite.`;\n    }\n    if (take.voiceTrack) {
       const track = take.voiceTrack;
       if (track.mimeType !== 'audio/wav' || typeof track.dataUrl !== 'string'
         || !track.dataUrl.startsWith('data:audio/wav;base64,')
