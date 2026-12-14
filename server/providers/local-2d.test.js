@@ -54,3 +54,27 @@ test('renderizador local produce un MP4 con personajes 2D completos y director p
     await rm(outputDir, { recursive: true, force: true });
   }
 });
+
+test('usa un fondo PNG subido por el usuario y lo adapta al formato vertical', async () => {
+  const outputDir = await mkdtemp(join(tmpdir(), 'pauta-custom-scene-test-'));
+  const calls = [];
+  const svgFiles = [];
+  const pipeline = createLocal2DVideoPipeline({
+    publicBaseUrl: 'https://videos.example',
+    outputDir,
+    generateVoiceTracks: async () => [{ dataUrl: 'data:audio/wav;base64,' + Buffer.from('fake-wav').toString('base64'), cues: [{ speaker: 'Mango', text: 'Hola', startSeconds: 0, endSeconds: 2 }] }],
+    renderSvg: async (svgPath, pngPath) => { svgFiles.push(svgPath); await writeFile(pngPath, 'fake-png'); },
+    runFfmpeg: async (args) => { calls.push(args); await writeFile(args[args.length - 1], 'fake-output'); },
+  });
+  try {
+    const result = await pipeline.process({
+      format: '9:16',
+      characters: [{ id: 'mango', name: 'Mango', fruitType: 'mango' }],
+      takes: [{ number: 1, background: { mimeType: 'image/png', dataUrl: 'data:image/png;base64,' + Buffer.from('image').toString('base64') }, dialogues: [{ characterId: 'mango', text: 'Hola.' }] }],
+    }, { jobId: 'custom-scene', reportProgress() {} });
+    assert.equal(svgFiles.length, 4, 'no crea un escenario automático cuando se subió uno');
+    assert.match(calls[0].join(' '), /uploaded-scene-1\.png/);
+    assert.match(calls[0].join(' '), /scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280/);
+    assert.equal(result.mimeType, 'video/mp4');
+  } finally { await rm(outputDir, { recursive: true, force: true }); }
+});
