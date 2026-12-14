@@ -47,6 +47,9 @@ test('renderizador local produce un MP4 con personajes 2D completos y director p
     assert.match(filter, /sin\(t\*2/, 'anima el movimiento corporal');
     assert.match(filter, /drawtext=/, 'incluye los diálogos como subtítulos');
     assert.match(filter, /fontcolor=0xFFE45C/, 'resalta en amarillo la palabra que se está pronunciando');
+    assert.match(filter, /zoom\\+0\\.00062/, 'añade un acercamiento cinematográfico suave');
+    assert.ok(calls[0].includes('-af') && calls[0].some((arg) => String(arg).includes('loudnorm=I=-16')), 'ecualiza, comprime y nivela la voz');
+    assert.ok(calls[0].includes('160k'), 'exporta el audio con mayor bitrate');
     assert.equal(result.url, 'https://videos.example/api/jobs/local-job/video');
     assert.equal(result.mimeType, 'video/mp4');
     assert.equal((await readFile(result.filePath, 'utf8')), 'fake-mp4');
