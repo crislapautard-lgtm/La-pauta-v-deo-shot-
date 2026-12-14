@@ -182,7 +182,6 @@ export function createLocal2DVideoPipeline({
           args.push('-i', audioPath, '-filter_complex', composite, '-map', '[vout]', '-map', audioIndex + ':a:0',
             '-t', String(duration), '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '25',
             '-pix_fmt', 'yuv420p', '-af', 'afade=t=in:st=0:d=0.18,afade=t=out:st=' + Math.max(0.2, duration - 0.18).toFixed(3) + ':d=0.18',
-            '-vf', 'fade=t=in:st=0:d=0.18,fade=t=out:st=' + Math.max(0.2, duration - 0.18).toFixed(3) + ':d=0.18',
             '-c:a', 'aac', '-b:a', '128k', '-shortest', clipPath);
           reportProgress({ phase: 'Director inteligente: escenario, personajes y actuación de la toma ' + take.number, progress: 8 + Math.round(index / payload.takes.length * 75) });
           await runFfmpeg(args);
@@ -193,8 +192,8 @@ export function createLocal2DVideoPipeline({
         await writeFile(listPath, clips.map((file) => "file '" + file.replace(/'/g, "'\\''") + "'").join('\n'), 'utf8');
         await mkdir(outputDir, { recursive: true });
         const outputPath = join(outputDir, jobId + '.mp4');
-        await runFfmpeg(['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '25', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', outputPath]);
         const durationSeconds = tracks.reduce((sum, item) => sum + (item.cues || []).reduce((max, cue) => Math.max(max, Number(cue.endSeconds) || 0), 0) + 0.8, 0);
+        await runFfmpeg(['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-vf', 'fade=t=in:st=0:d=0.18,fade=t=out:st=' + Math.max(0.2, durationSeconds - 0.18).toFixed(3) + ':d=0.18', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '25', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', outputPath]);
         reportProgress({ phase: 'MP4 terminado con voces y personajes 2D animados', progress: 99 });
         return { url: publicBaseUrl.replace(/\/+$/, '') + '/api/jobs/' + jobId + '/video', filePath: outputPath, mimeType: 'video/mp4', durationSeconds };
       } finally {
