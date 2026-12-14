@@ -51,11 +51,12 @@ export async function generateSpanishVoiceTracks(takes, characters, {
       if (!person) throw new Error('No se encontró el personaje asignado a una línea de voz.');
       const voiceId = String(person.voiceId || '');
       const feminine = ['Lupe', 'Penelope'].includes(voiceId);
-      const pitch = feminine ? 68 : (voiceId === 'Sergio' ? 34 : voiceId === 'Enrique' ? 42 : 48);
-      const speed = voiceId === 'Miguel' ? 145 : voiceId === 'Andres' ? 158 : 152;
+      const voiceProfile = feminine ? 'es+f3' : voiceId === 'Sergio' ? 'es+m2' : voiceId === 'Enrique' ? 'es+m1' : voiceId === 'Miguel' ? 'es+m4' : 'es+m3';
+      const pitch = feminine ? 66 : (voiceId === 'Sergio' ? 36 : voiceId === 'Enrique' ? 43 : voiceId === 'Miguel' ? 46 : 49);
+      const speed = voiceId === 'Miguel' ? 146 : voiceId === 'Andres' ? 154 : 149;
       const output = join(workDir, 'voice-' + (takeIndex + 1) + '-' + (lineIndex + 1) + '.wav');
       try {
-        await runEspeak(['-v', 'es', '-s', String(speed), '-p', String(pitch), '-a', '175', '-w', output, String(line.text)]);
+        await runEspeak(['-v', voiceProfile, '-s', String(speed), '-p', String(pitch), '-a', '150', '-g', '3', '-w', output, String(line.text)]);
       } catch (error) {
         const detail = error?.stderr?.toString?.().trim() || error?.message || 'error desconocido';
         throw new Error('No se pudo generar la voz española en el servidor. Comprueba que eSpeak NG esté instalado. ' + detail);
