@@ -97,7 +97,7 @@ test('genera voces en español en el servidor y conserva los subtítulos por per
     assert.equal(calls.length, 2);
     assert.equal(calls[0][1], 'es+f3');
     assert.ok(calls[0].includes('150'), 'reduce la amplitud inicial para evitar saturación');
-    assert.ok(calls[0].includes('3'), 'añade una pausa corta para separar mejor las palabras');
+    assert.equal(calls[0][calls[0].indexOf('-g') + 1], '3', 'añade una pausa corta para separar mejor las palabras');
     assert.ok(tracks[0].dataUrl.startsWith('data:audio/wav;base64,'));
     assert.deepEqual(tracks[0].cues.map((cue) => cue.speaker), ['MARÍA', 'PEDRO']);
     assert.equal(tracks[0].cues.length, 2);
