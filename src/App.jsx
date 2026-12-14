@@ -293,12 +293,10 @@ export default function App() {
     if (parsed.error) { setError(parsed.error); return; }
     if (!parsed.shots[0]?.length) { setError('Completa la TOMA 1 con al menos un diálogo de personaje.'); return; }
     if (shotCount < 2 || shotCount > 6 || shotCount !== selectedTakes) { setError('Completa las 2 a 6 tomas seleccionadas antes de enviar el guion.'); return; }
-    const missingCharacter = characters.find((person) => speakers.some((speaker) => normalize(speaker) === normalize(person.name.trim())) && !person.file);
-    if (missingCharacter) { setError(`Falta la fotografía de ${missingCharacter.name.trim().toUpperCase()}.`); return; }
     if (!serverStatus.generationReady) { setError('Conecta un servidor propio con un motor generativo disponible antes de producir el vídeo.'); return; }
     setBusy(true);
     try {
-      setStatus('Preparando fotos, diálogos y voces gratuitas en el servidor…');
+      setStatus('Preparando personajes desde el guion, diálogos y voces gratuitas…');
       const remoteCharacters = [];
       for (const person of characters) {
         const file = person.file && person.file.type !== 'image/png' ? await convertCharacterToPng(person.file) : person.file;
