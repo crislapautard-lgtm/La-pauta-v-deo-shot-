@@ -25,7 +25,14 @@ async function withServer(options, run) {
   finally { await new Promise((resolve) => server.close(resolve)); }
 }
 
-test('valida personajes, fotos, tomas y diálogos', () => {
+
+test('acepta personajes creados desde el guion sin fotografías', () => {
+  const input = validPayload();
+  for (const person of input.characters) delete person.image;
+  assert.equal(validateJobPayload(input), '');
+});
+
+test('valida personajes, fotos opcionales, tomas y diálogos', () => {
   assert.equal(validateJobPayload(validPayload()), '');
   const invalid = validPayload();
   invalid.takes[1].dialogues[0].characterId = 'desconocido';
