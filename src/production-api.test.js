@@ -55,3 +55,16 @@ test('reintenta una pérdida temporal de conexión sin reenviar el trabajo', asy
   assert.equal(totalCalls, 3);
   assert.equal(statusCalls, 2);
 });
+
+test('incluye el fondo elegido para cada toma en el trabajo remoto', async () => {
+  const background = new Blob(['fake-png'], { type: 'image/png' });
+  background.name = 'huerto.png';
+  const payload = await buildProductionPayload({
+    characters: [{ name: 'Rubén', normalizedName: 'RUBEN', file: null }],
+    shots: [[{ voice: 'RUBEN', text: 'Hola.' }]],
+    format: '9:16',
+    takeBackgroundFiles: [background],
+  });
+  assert.equal(payload.takes[0].background.mimeType, 'image/png');
+  assert.match(payload.takes[0].background.dataUrl, /^data:image\/png;base64,/);
+});
