@@ -55,7 +55,7 @@ async function createKaraokeSubtitles(track, workDir, takeIndex) {
 }
 
 function buildCompositeFilter({ actors, width, spriteWidth, textPath, track, subtitles }) {
-  const filters = ['[0:v]format=yuv420p[base]'];
+  const filters = ["[0:v]zoompan=z='min(zoom+0.00045,1.045)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=" + width + 'x' + (width === 720 ? 1280 : 720) + ':fps=24,format=yuv420p[base]'];
   let previous = 'base';
   const position = (index) => Math.round(width * (0.5 + (index - (actors.length - 1) / 2) * 0.37) - spriteWidth / 2);
   const overlay = (input, index, next, enable = '') => {
