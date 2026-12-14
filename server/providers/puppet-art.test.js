@@ -17,3 +17,14 @@ test('crea un personaje frutal de cuerpo completo y cambia su expresión y pose'
   assert.match(svg, /M100 352 Q45 326 87 278/);
   assert.match(svg, /M160 36 C212 36/);
 });
+
+test('dibuja poses específicas de sentarse, arrodillarse, caer y usar el teléfono', () => {
+  const sitting = createCharacterSvg({ name: 'Mango', fruitType: 'mango' }, { action: 'sit' });
+  const kneeling = createCharacterSvg({ name: 'Mango', fruitType: 'mango' }, { action: 'kneel' });
+  const falling = createCharacterSvg({ name: 'Mango', fruitType: 'mango' }, { action: 'fall' });
+  const phone = createCharacterSvg({ name: 'Mango', fruitType: 'mango' }, { action: 'phone' });
+  assert.match(sitting, /M125 495 Q75 535 108 594/);
+  assert.match(kneeling, /M125 495 Q120 545 70 580/);
+  assert.match(falling, /M100 352 Q40 320 18 370/);
+  assert.match(phone, /<rect x="203" y="230" width="24" height="42"/);
+});
