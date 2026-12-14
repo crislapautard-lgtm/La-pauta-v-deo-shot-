@@ -166,7 +166,7 @@ export function createLocal2DVideoPipeline({
             for (const variant of variants) {
               const svgPath = join(workDir, 'actor-' + (index + 1) + '-' + actorIndex + '-' + variant.key + '.svg');
               const pngPath = join(workDir, 'actor-' + (index + 1) + '-' + actorIndex + '-' + variant.key + '.png');
-              await writeFile(svgPath, createCharacterSvg(person, performance, variant.options), 'utf8');
+              await writeFile(svgPath, createCharacterSvg(person, performance, { ...variant.options, referenceImageDataUrl: person.image?.dataUrl || '' }), 'utf8');
               await renderSvg(svgPath, pngPath, spriteWidth, spriteHeight);
               actor[variant.key + 'Input'] = actorInputs.length + 1;
               actorInputs.push(pngPath);
