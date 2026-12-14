@@ -104,7 +104,7 @@ export function normalizeProductionShots(shots) {
   });
 }
 
-export async function buildProductionPayload({ characters, shots, format, voiceAssignments = {}, voiceTracks = [], directorPlan = null }) {
+export async function buildProductionPayload({ characters, shots, format, voiceAssignments = {}, voiceTracks = [], directorPlan = null, takeBackgroundFiles = [] }) {
   shots = normalizeProductionShots(shots);
   const characterByName = new Map();
   for (const person of characters) {
@@ -135,6 +135,13 @@ export async function buildProductionPayload({ characters, shots, format, voiceA
     prepared.push(character);
   }
   const ids = new Map(prepared.map((person) => [normalizeCharacterName(person.name), person.id]));
+  const preparedBackgrounds = await Promise.all(shots.map(async (_lines, index) => {
+    const file = takeBackgroundFiles[index];
+    if (!file) return null;
+    if (file.size > 4.5 * 1024 * 1024) throw new Error(`El fondo de la toma ${index + 1} supera 4.5 MB.`);
+    if (!['image/png', 'image/jpeg'].includes(file.type)) throw new Error('Los fondos deben ser PNG o JPEG.');
+    return { mimeType: file.type, dataUrl: await fileAsDataUrl(file) };
+  }));
   return {
     format,
     characters: prepared,
@@ -142,6 +149,7 @@ export async function buildProductionPayload({ characters, shots, format, voiceA
       number: index + 1,
       ...(voiceTracks[index] ? { voiceTrack: voiceTracks[index] } : {}),
       ...(directorPlan?.shots?.[index] ? { director: directorPlan.shots[index] } : {}),
+      ...(preparedBackgrounds[index] ? { background: preparedBackgrounds[index] } : {}),
       dialogues: lines.flatMap((line) => {
         const name = normalizeCharacterName(line.voice);
         const characterId = ids.get(name);
