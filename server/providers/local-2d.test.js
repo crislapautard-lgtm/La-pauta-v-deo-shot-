@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLocal2DVideoPipeline } from './local-2d.js';
 
-test('renderizador local produce un MP4 con personajes definidos solo por el guion', async () => {
+test('renderizador local produce un MP4 con personajes 2D completos y director por toma', async () => {
   const outputDir = await mkdtemp(join(tmpdir(), 'pauta-local-render-test-'));
   const calls = [];
+  const svgFiles = [];
   const pipeline = createLocal2DVideoPipeline({
     publicBaseUrl: 'https://videos.example',
     outputDir,
@@ -15,6 +16,10 @@ test('renderizador local produce un MP4 con personajes definidos solo por el gui
       dataUrl: 'data:audio/wav;base64,' + Buffer.from('fake-wav').toString('base64'),
       cues: [{ speaker: 'Mango', text: 'Hola', startSeconds: 0, endSeconds: 2.4 }],
     })),
+    renderSvg: async (svgPath, pngPath) => {
+      svgFiles.push(await readFile(svgPath, 'utf8'));
+      await writeFile(pngPath, 'fake-png');
+    },
     runFfmpeg: async (args) => {
       calls.push(args);
       await writeFile(args[args.length - 1], 'fake-mp4');
@@ -23,12 +28,22 @@ test('renderizador local produce un MP4 con personajes definidos solo por el gui
   try {
     const result = await pipeline.process({
       format: '9:16',
-      characters: [{ id: 'mango', name: 'Mango', voiceId: 'Pedro' }],
-      takes: [{ number: 1, dialogues: [{ characterId: 'mango', text: 'Hola, ¿cómo estás?' }] }],
+      characters: [{ id: 'mango', name: 'Mango', voiceId: 'Pedro', fruitType: 'mango' }],
+      takes: [{
+        number: 1,
+        dialogues: [{ characterId: 'mango', text: 'Hola, ¿cómo estás?' }],
+        director: { scene: 'playa-romantica', performances: [{ speaker: 'Mango', emotion: 'enamorado', action: 'soft-gesture' }] },
+      }],
     }, { jobId: 'local-job', reportProgress() {} });
-    assert.equal(calls.length, 2, 'renderiza una toma y después concatena el MP4 final');
-    assert.ok(calls[0].some((arg) => String(arg).includes('drawbox=x=0:y=0:w=iw:h=ih:color=0x231A36:t=fill')));
-    assert.ok(calls[0].some((arg) => String(arg).includes("zoompan=z='min(zoom+0.00035,1.045)':d=1:s=720x1280:fps=24")));
+    assert.equal(svgFiles.length, 2, 'genera el fondo y un personaje vectorial');
+    assert.match(svgFiles[0], /#58bce8/, 'usa el escenario elegido por el director');
+    assert.match(svgFiles[1], /#f5a623/, 'usa la fruta elegida para el personaje');
+    assert.match(svgFiles[1], /Mango/, 'incluye el nombre del personaje');
+    assert.equal(calls.length, 2, 'renderiza la toma y después concatena el MP4 final');
+    const filter = calls[0][calls[0].indexOf('-filter_complex') + 1];
+    assert.match(filter, /overlay=/, 'compone el personaje sobre el escenario');
+    assert.match(filter, /sin\(t\*2/, 'anima el movimiento corporal');
+    assert.match(filter, /drawtext=/, 'incluye los diálogos como subtítulos');
     assert.equal(result.url, 'https://videos.example/api/jobs/local-job/video');
     assert.equal(result.mimeType, 'video/mp4');
     assert.equal((await readFile(result.filePath, 'utf8')), 'fake-mp4');
