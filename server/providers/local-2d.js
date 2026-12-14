@@ -138,10 +138,16 @@ export function createLocal2DVideoPipeline({
           const clipPath = join(workDir, 'take-' + (index + 1) + '.mp4');
           const backgroundSvg = join(workDir, 'scene-' + (index + 1) + '.svg');
           const backgroundPng = join(workDir, 'scene-' + (index + 1) + '.png');
+          const uploadedBackground = take.background ? join(workDir, 'uploaded-scene-' + (index + 1) + (take.background.mimeType === 'image/jpeg' ? '.jpg' : '.png')) : null;
           await writeFile(audioPath, Buffer.from(track.dataUrl.slice(track.dataUrl.indexOf(',') + 1), 'base64'));
           await writeFile(textPath, dialogueCard(take, payload.characters), 'utf8');
-          await writeFile(backgroundSvg, createSceneSvg(take.director?.scene || 'huerto-atardecer', width, height), 'utf8');
-          await renderSvg(backgroundSvg, backgroundPng, width, height);
+          if (take.background) {
+            await writeFile(uploadedBackground, Buffer.from(take.background.dataUrl.slice(take.background.dataUrl.indexOf(',') + 1), 'base64'));
+            await runFfmpeg(['-y', '-i', uploadedBackground, '-vf', 'scale=' + width + ':' + height + ':force_original_aspect_ratio=increase,crop=' + width + ':' + height + ',setsar=1', '-frames:v', '1', backgroundPng]);
+          } else {
+            await writeFile(backgroundSvg, createSceneSvg(take.director?.scene || 'huerto-atardecer', width, height), 'utf8');
+            await renderSvg(backgroundSvg, backgroundPng, width, height);
+          }
           const cast = [...new Set(take.dialogues.map((line) => line.characterId))]
             .map((id) => payload.characters.find((person) => person.id === id))
             .filter(Boolean).slice(0, 4);
@@ -175,7 +181,9 @@ export function createLocal2DVideoPipeline({
           for (const actorPath of actorInputs) args.push('-loop', '1', '-framerate', '24', '-i', actorPath);
           args.push('-i', audioPath, '-filter_complex', composite, '-map', '[vout]', '-map', audioIndex + ':a:0',
             '-t', String(duration), '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '25',
-            '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-shortest', clipPath);
+            '-pix_fmt', 'yuv420p', '-af', 'afade=t=in:st=0:d=0.18,afade=t=out:st=' + Math.max(0.2, duration - 0.18).toFixed(3) + ':d=0.18',
+            '-vf', 'fade=t=in:st=0:d=0.18,fade=t=out:st=' + Math.max(0.2, duration - 0.18).toFixed(3) + ':d=0.18',
+            '-c:a', 'aac', '-b:a', '128k', '-shortest', clipPath);
           reportProgress({ phase: 'Director inteligente: escenario, personajes y actuación de la toma ' + take.number, progress: 8 + Math.round(index / payload.takes.length * 75) });
           await runFfmpeg(args);
           clips.push(clipPath);
