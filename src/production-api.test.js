@@ -106,3 +106,15 @@ test('crea personajes desde el guion sin foto y conecta el plan del director', a
   assert.equal(payload.takes[0].director.scene, 'noche-romantica');
   assert.equal(payload.takes[0].dialogues[0].characterId, 'character-1');
 });
+
+test('adjunta el escenario personalizado correspondiente a cada toma', async () => {
+  const background = new Blob(['png-test'], { type: 'image/png' });
+  const payload = await buildProductionPayload({
+    characters: [{ name: 'Mango', normalizedName: 'MANGO', file: null }],
+    shots: [[{ voice: 'MANGO', text: 'Hola.' }]],
+    format: '9:16',
+    takeBackgroundFiles: [background],
+  });
+  assert.equal(payload.takes[0].background.mimeType, 'image/png');
+  assert.match(payload.takes[0].background.dataUrl, /^data:image\/png;base64,/);
+});
