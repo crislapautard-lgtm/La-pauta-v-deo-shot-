@@ -240,14 +240,15 @@ test('Fase 1c: guion vacío muestra error claro y no se bloquea',async({page})=>
   await expect(button).toBeEnabled(); await expect(button).toContainText('Generar vídeo con voces gratis');
 });
 
-test('Fase 1c: personaje sin foto muestra error claro y no se bloquea',async({page})=>{
+test('Fase 1c: personajes sin foto pasan al servidor sin bloquear la página',async({page})=>{
   await page.goto('/');
   await setCharacterNames(page);
   await page.getByLabel('Diálogos de toma 1').fill('RUBEN: Hola.');
   await page.getByLabel('Diálogos de toma 2').fill('LUISA: Adiós.');
   const button=page.getByRole('button',{name:'Generar vídeo con voces gratis'}); await button.click();
-  await expect(page.getByText(/Falta la fotografía de RUBEN/)).toBeVisible();
+  await expect(page.getByText('Conecta un servidor propio con un motor generativo disponible antes de producir el vídeo.')).toBeVisible();
   await expect(button).toBeEnabled();
+  await expect(page.getByText(/Falta la fotografía/)).toHaveCount(0);
 });
 
 test('Fase 1c: foto PNG corrupta muestra error claro y no se bloquea',async({page})=>{
