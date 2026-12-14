@@ -154,3 +154,9 @@ test('encola trabajos simultáneos y los procesa de uno en uno', async () => {
     assert.equal(order[3].split(':')[0], 'end');
   });
 });
+
+test('rechaza fondos personalizados que no sean PNG o JPEG base64', () => {
+  const input = validPayload();
+  input.takes[0].background = { mimeType: 'image/gif', dataUrl: 'data:image/gif;base64,Zm9v' };
+  assert.match(validateJobPayload(input), /fondo personalizado/);
+});
