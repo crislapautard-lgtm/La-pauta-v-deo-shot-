@@ -33,7 +33,7 @@ test('integra una foto opcional como referencia dentro de la silueta frutal', ()
   const photo = 'data:image/png;base64,aGVsbG8=';
   const svg = createCharacterSvg({ name: 'Luisa', fruitType: 'strawberry' }, { emotion: 'enamorado' }, { referenceImageDataUrl: photo });
   assert.match(svg, /clipPath id="fruitClip"/);
-  assert.match(svg, /href="data:image\\/png;base64,aGVsbG8="/);
+  assert.match(svg, /href="data:image\/png;base64,aGVsbG8="/);
   assert.match(svg, /#e94c70/);
 });
 test('muestra lágrimas y ojos de enamorado según la emoción', () => {
