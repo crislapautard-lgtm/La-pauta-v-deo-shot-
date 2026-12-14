@@ -22,7 +22,39 @@ function dialogueCard(take, characters) {
   }).join('\n');
 }
 
-function buildCompositeFilter({ actors, width, spriteWidth, textPath, track }) {
+async function createKaraokeSubtitles(track, workDir, takeIndex) {
+  const subtitles = [];
+  const cues = Array.isArray(track.cues) ? track.cues : [];
+  for (let cueIndex = 0; cueIndex < cues.length; cueIndex += 1) {
+    const cue = cues[cueIndex];
+    const speaker = String(cue.speaker || 'PERSONAJE').toUpperCase();
+    const words = cleanText(cue.text).split(/\s+/).filter(Boolean);
+    if (!words.length) continue;
+    const lineText = speaker + ': ' + words.join(' ');
+    const linePath = join(workDir, 'subtitle-' + (takeIndex + 1) + '-' + cueIndex + '.txt');
+    await writeFile(linePath, lineText, 'utf8');
+    const duration = Math.max(0.05, Number(cue.endSeconds) - Number(cue.startSeconds));
+    const weights = words.map((word) => Math.max(1, word.replace(/[^\p{L}\p{N}]/gu, '').length));
+    const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+    let consumed = 0;
+    const wordCues = [];
+    let prefixLength = speaker.length + 2;
+    for (let wordIndex = 0; wordIndex < words.length; wordIndex += 1) {
+      const word = words[wordIndex];
+      const startSeconds = Number(cue.startSeconds) + duration * consumed / totalWeight;
+      consumed += weights[wordIndex];
+      const endSeconds = Number(cue.startSeconds) + duration * consumed / totalWeight;
+      const wordPath = join(workDir, 'subtitle-word-' + (takeIndex + 1) + '-' + cueIndex + '-' + wordIndex + '.txt');
+      await writeFile(wordPath, word, 'utf8');
+      wordCues.push({ path: wordPath, startSeconds, endSeconds, prefixLength });
+      prefixLength += word.length + 1;
+    }
+    subtitles.push({ linePath, lineText, startSeconds: Number(cue.startSeconds) || 0, endSeconds: Number(cue.endSeconds) || 0, wordCues });
+  }
+  return subtitles;
+}
+
+function buildCompositeFilter({ actors, width, spriteWidth, textPath, track, subtitles }) {
   const filters = ['[0:v]format=yuv420p[base]'];
   let previous = 'base';
   const position = (index) => Math.round(width * (0.5 + (index - (actors.length - 1) / 2) * 0.37) - spriteWidth / 2);
@@ -43,8 +75,29 @@ function buildCompositeFilter({ actors, width, spriteWidth, textPath, track }) {
     overlay(actor.alternateInput, index, 'actor' + index + 'move', moving ? 'lt(mod(t*2\\,1)\\,0.5)' : '0');
   });
   const fontSize = width < 720 ? 27 : 31;
-  filters.push('[' + previous + ']drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:textfile=' + escapeFilterPath(textPath)
-    + ':fontcolor=white:fontsize=' + fontSize + ':line_spacing=12:box=1:boxcolor=0x171321D9:boxborderw=18:x=(w-text_w)/2:y=h*0.78,format=yuv420p[vout]');
+  if (subtitles.length) {
+    let subtitleIndex = 0;
+    for (const cue of subtitles) {
+      const lineLabel = 'subtitleLine' + subtitleIndex;
+      filters.push('[' + previous + ']drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:textfile=' + escapeFilterPath(cue.linePath)
+        + ':fontcolor=white:fontsize=' + fontSize + ':line_spacing=10:box=1:boxcolor=0x171321D9:boxborderw=18:x=(w-text_w)/2:y=h*0.78'
+        + ':enable=\\'between(t\\,' + cue.startSeconds.toFixed(3) + '\\,' + cue.endSeconds.toFixed(3) + ')\\'[' + lineLabel + ']');
+      previous = lineLabel;
+      for (const word of cue.wordCues) {
+        const xOffset = Math.round(word.prefixLength * fontSize * 0.55);
+        const wordLabel = 'subtitleWord' + subtitleIndex++;
+        filters.push('[' + previous + ']drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:textfile=' + escapeFilterPath(word.path)
+          + ':fontcolor=0xFFE45C:fontsize=' + fontSize + ':box=0:x=\\'(w-text_w)/2+' + xOffset + '\\':y=h*0.78'
+          + ':enable=\\'between(t\\,' + word.startSeconds.toFixed(3) + '\\,' + word.endSeconds.toFixed(3) + ')\\'[' + wordLabel + ']');
+        previous = wordLabel;
+      }
+    }
+  } else {
+    filters.push('[' + previous + ']drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:textfile=' + escapeFilterPath(textPath)
+      + ':fontcolor=white:fontsize=' + fontSize + ':line_spacing=12:box=1:boxcolor=0x171321D9:boxborderw=18:x=(w-text_w)/2:y=h*0.78[subtitlesFallback]');
+    previous = 'subtitlesFallback';
+  }
+  filters.push('[' + previous + ']format=yuv420p[vout]');
   return filters.join(';');
 }
 
@@ -115,7 +168,7 @@ export function createLocal2DVideoPipeline({
             actors.push(actor);
           }
           const duration = Math.max(2, (track.cues || []).reduce((max, cue) => Math.max(max, Number(cue.endSeconds) || 0), 0) + 0.8);
-          const composite = buildCompositeFilter({ actors, width, spriteWidth, textPath, track });
+          const subtitles = await createKaraokeSubtitles(track, workDir, index);\n          const composite = buildCompositeFilter({ actors, width, spriteWidth, textPath, track, subtitles });
           const audioIndex = actorInputs.length + 1;
           const args = ['-y', '-loop', '1', '-framerate', '24', '-i', backgroundPng];
           for (const actorPath of actorInputs) args.push('-loop', '1', '-framerate', '24', '-i', actorPath);
