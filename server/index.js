@@ -137,6 +137,49 @@ function secureTokenMatch(actual, expected) {
 }
 
 export function createVideoShotServer({ pipeline = null, apiToken = process.env.VIDEO_API_TOKEN } = {}) {
+  const pendingQueue = [];
+  let queueRunning = false;
+  const maxPendingJobs = Math.max(1, Number(process.env.MAX_PENDING_VIDEO_JOBS) || 8);
+
+  async function drainQueue() {
+    if (queueRunning) return;
+    queueRunning = true;
+    try {
+      while (pendingQueue.length) {
+        const item = pendingQueue.shift();
+        const current = jobs.get(item.id);
+        if (!current) continue;
+        current.status = 'processing';
+        current.phase = 'Preparando render';
+        try {
+          const result = await pipeline.process(item.payload, {
+            jobId: item.id,
+            reportProgress(update = {}) {
+              const active = jobs.get(item.id);
+              if (!active || active.status !== 'processing') return;
+              active.phase = String(update.phase || active.phase);
+              active.progress = Math.max(0, Math.min(99, Number(update.progress) || 0));
+            },
+          });
+          if (!result || typeof result.url !== 'string' || !/^https?:\\/\\//.test(result.url)) {
+            throw new Error('El motor terminó sin entregar una URL de vídeo válida.');
+          }
+          current.status = 'completed';
+          current.phase = 'completed';
+          current.progress = 100;
+          current.result = { url: result.url, mimeType: result.mimeType || 'video/mp4', durationSeconds: Number(result.durationSeconds) || null, filePath: result.filePath || null };
+        } catch (error) {
+          current.status = 'failed';
+          current.phase = 'failed';
+          current.error = String(error?.message || 'Falló el motor de producción.');
+        }
+      }
+    } finally {
+      queueRunning = false;
+      if (pendingQueue.length) void drainQueue();
+    }
+  }
+
   return createHttpServer(async (req, res) => {
     if (req.method === 'OPTIONS') {
       res.writeHead(204, corsHeaders(req));
@@ -211,48 +254,22 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
         const invalid = validateJobPayload(payload);
         if (invalid) return send(req, res, 400, { error: 'INVALID_JOB', message: invalid });
 
-        // Evita que varios clics o reintentos del navegador saturen la cola externa.
-        // Este servidor procesa una generación a la vez; las demás deben esperar.
-        const activeJob = [...jobs.values()].find((item) => item.status === 'processing');
-        if (activeJob) {
+        if (pendingQueue.length >= maxPendingJobs) {
           return send(req, res, 429, {
-            error: 'GENERATION_BUSY',
-            message: 'Ya hay una generación en curso. Espera a que termine antes de enviar otra toma.',
-            activeJobId: activeJob.id,
+            error: 'GENERATION_QUEUE_LIMIT',
+            message: 'La cola está ocupada. Tu solicitud no se envió; espera a que termine una generación y vuelve a intentarlo.',
+            queuedJobs: pendingQueue.length,
           });
         }
 
         const id = randomUUID();
-        const job = { id, status: 'queued', phase: 'queued', progress: 0, createdAt: new Date().toISOString(), error: null, result: null };
+        const job = { id, status: 'queued', phase: 'En cola', progress: 0, createdAt: new Date().toISOString(), error: null, result: null };
         jobs.set(id, job);
         if (session) session.jobIds.push(id);
-        Promise.resolve().then(() => pipeline.process(payload, {
-          jobId: id,
-          reportProgress(update = {}) {
-            const current = jobs.get(id);
-            if (!current || current.status !== 'processing') return;
-            current.phase = String(update.phase || current.phase);
-            current.progress = Math.max(0, Math.min(99, Number(update.progress) || 0));
-          },
-        })).then((result) => {
-          const current = jobs.get(id);
-          if (!current) return;
-          if (!result || typeof result.url !== 'string' || !/^https?:\/\//.test(result.url)) {
-            throw new Error('El motor terminó sin entregar una URL de vídeo válida.');
-          }
-          current.status = 'completed';
-          current.phase = 'completed';
-          current.progress = 100;
-          current.result = { url: result.url, mimeType: result.mimeType || 'video/mp4', durationSeconds: Number(result.durationSeconds) || null, filePath: result.filePath || null };
-        }).catch((error) => {
-          const current = jobs.get(id);
-          if (!current) return;
-          current.status = 'failed';
-          current.phase = 'failed';
-          current.error = String(error?.message || 'Falló el motor de producción.');
-        });
-        job.status = 'processing';
-        return send(req, res, 202, { jobId: id, status: job.status, statusUrl: '/api/jobs/' + id });
+        pendingQueue.push({ id, payload });
+        const queuePosition = pendingQueue.length + (queueRunning ? 1 : 0);
+        void drainQueue();
+        return send(req, res, 202, { jobId: id, status: job.status, queuePosition, statusUrl: '/api/jobs/' + id });
       } catch (error) {
         return send(req, res, error.status || 400, { error: 'BAD_REQUEST', message: error.message });
       }
