@@ -56,11 +56,12 @@ const FRUIT_PATHS = {
 };
 const FRUIT_COLORS = { mango: '#f5a623', strawberry: '#e94c70', orange: '#f58a24', apple: '#e34b42', pineapple: '#e7b52e', banana: '#f3d34a', pear: '#a9bd58', coconut: '#9b6749' };
 
-function expressionFace(emotion, blink) {
-  if (blink) return '<path d="M105 153q18 10 36 0 M179 153q18 10 36 0" fill="none" stroke="#392b31" stroke-width="9" stroke-linecap="round"/>';
+function expressionFace(emotion, blink, mouthOpen) {
   const brows = emotion === 'enojado' ? '<path d="M99 125l40 12 M181 137l40 -12" stroke="#392b31" stroke-width="10" stroke-linecap="round"/>' : emotion === 'triste' ? '<path d="M100 132l38 -8 M182 124l38 8" stroke="#392b31" stroke-width="8" stroke-linecap="round"/>' : '<path d="M100 128q18 -12 38 0 M182 128q18 -12 38 0" stroke="#392b31" stroke-width="8" fill="none" stroke-linecap="round"/>';
-  const eyes = '<ellipse cx="119" cy="157" rx="13" ry="18" fill="#fff"/><ellipse cx="201" cy="157" rx="13" ry="18" fill="#fff"/><circle cx="122" cy="160" r="7" fill="#382d34"/><circle cx="204" cy="160" r="7" fill="#382d34"/>';
-  const mouth = emotion === 'triste' ? '<path d="M137 218q23 -22 46 0" fill="none" stroke="#71343d" stroke-width="9" stroke-linecap="round"/>' : emotion === 'enojado' ? '<path d="M138 218h44" stroke="#71343d" stroke-width="10" stroke-linecap="round"/>' : emotion === 'alegre' || emotion === 'enamorado' ? '<path d="M135 203q25 39 50 0" fill="#8c3546" stroke="#71343d" stroke-width="7" stroke-linecap="round"/>' : '<ellipse cx="160" cy="211" rx="12" ry="8" fill="#71343d"/>';
+  const eyes = blink
+    ? '<path d="M105 157q18 10 36 0 M179 157q18 10 36 0" fill="none" stroke="#392b31" stroke-width="9" stroke-linecap="round"/>'
+    : '<ellipse cx="119" cy="157" rx="13" ry="18" fill="#fff"/><ellipse cx="201" cy="157" rx="13" ry="18" fill="#fff"/><circle cx="122" cy="160" r="7" fill="#382d34"/><circle cx="204" cy="160" r="7" fill="#382d34"/>';
+  const mouth = mouthOpen ? '<ellipse cx="160" cy="211" rx="13" ry="19" fill="#71343d"/>' : emotion === 'triste' ? '<path d="M137 218q23 -22 46 0" fill="none" stroke="#71343d" stroke-width="9" stroke-linecap="round"/>' : emotion === 'enojado' ? '<path d="M138 218h44" stroke="#71343d" stroke-width="10" stroke-linecap="round"/>' : emotion === 'alegre' || emotion === 'enamorado' ? '<path d="M135 203q25 39 50 0" fill="#8c3546" stroke="#71343d" stroke-width="7" stroke-linecap="round"/>' : '<ellipse cx="160" cy="211" rx="12" ry="8" fill="#71343d"/>';
   return brows + eyes + '<circle cx="91" cy="194" r="13" fill="#ff9d9d" opacity=".45"/><circle cx="229" cy="194" r="13" fill="#ff9d9d" opacity=".45"/>' + mouth;
 }
 
@@ -85,14 +86,14 @@ export function createCharacterSvg(character = {}, performance = {}, options = {
     leftLeg = 'M125 495 Q75 540 90 594';
     rightLeg = 'M195 495 Q245 540 230 594';
   }
-  if (action === 'hug' || action === 'embrace') {
+  if (options.alternatePose && ['walk', 'run', 'walk-away', 'exit', 'farewell'].includes(action)) {\n    leftArm = 'M100 352 Q35 300 30 365';\n    rightArm = 'M220 352 Q285 410 290 460';\n    leftLeg = 'M125 495 Q160 545 178 594';\n    rightLeg = 'M195 495 Q150 540 130 594';\n  }\n  if (action === 'hug' || action === 'embrace') {
     leftArm = 'M100 352 Q40 300 45 360';
     rightArm = 'M220 352 Q280 300 275 360';
   }
   const hairOrLeaves = fruit === 'pineapple'
     ? '<path d="M160 50q-65 -48 -82 -24q35 3 66 54q-25 -62 4 -80q18 32 12 76q18 -65 56 -68q-5 37 -47 76" fill="#4b9a4b" stroke="#347b3a" stroke-width="7"/>'
     : '<path d="M154 47q-4 -28 10 -43q16 14 10 43" fill="#438a46" stroke="#347b3a" stroke-width="7"/>';
-  const eyes = expressionFace(emotion, false);
+  const eyes = expressionFace(emotion, options.blink === true, options.mouthOpen === true);
   const label = esc(character.name || 'Personaje');
   return '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="620" viewBox="0 0 320 620"><defs><linearGradient id="shirt" x2="0" y2="1"><stop stop-color="#6d9bc5"/><stop offset="1" stop-color="' + body + '"/></linearGradient><linearGradient id="fruit" x2="0" y2="1"><stop stop-color="#ffe29b"/><stop offset=".38" stop-color="' + fruitColor + '"/><stop offset="1" stop-color="' + fruitColor + '"/></linearGradient></defs><ellipse cx="160" cy="606" rx="83" ry="12" fill="#172a36" opacity=".2"/><path d="' + leftLeg + '" fill="none" stroke="' + pants + '" stroke-width="30" stroke-linecap="round"/><path d="' + rightLeg + '" fill="none" stroke="' + pants + '" stroke-width="30" stroke-linecap="round"/><path d="M95 590q-28 10 -34 20h76q4 -15 -10 -20 M204 590q-12 5 -10 20h76q-6 -14 -34 -20" fill="#f0d7bd" stroke="#392f39" stroke-width="6" stroke-linejoin="round"/><path d="M108 310q52 -30 104 0l27 184q-78 34 -158 0Z" fill="url(#shirt)" stroke="#273b56" stroke-width="7"/><path d="' + leftArm + '" fill="none" stroke="#e6ad80" stroke-width="24" stroke-linecap="round"/><path d="' + rightArm + '" fill="none" stroke="#e6ad80" stroke-width="24" stroke-linecap="round"/><circle cx="67" cy="470" r="14" fill="#e6ad80"/><circle cx="' + (action === 'wave' ? 258 : action === 'gesture' ? 292 : 253) + '" cy="' + (action === 'wave' ? 230 : action === 'gesture' ? 285 : 470) + '" r="14" fill="#e6ad80"/><rect x="145" y="267" width="30" height="58" rx="12" fill="#e6ad80"/><path d="' + fruitPath + '" fill="url(#fruit)" stroke="#8e5437" stroke-width="7"/>' + hairOrLeaves + eyes + '<text x="160" y="327" text-anchor="middle" font-family="DejaVu Sans,sans-serif" font-size="16" font-weight="bold" fill="#fff" stroke="#263248" stroke-width="3" paint-order="stroke">' + label + '</text></svg>';
 }
