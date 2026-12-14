@@ -74,7 +74,14 @@ export async function buildProductionPayload({ characters, shots, format, voiceA
     }
     prepared.push(character);
   }
-  const ids = new Map(prepared.map((person) => [person.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(), person.id]));
+  const ids = new Map(prepared.map((person) => [person.name.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase(), person.id]));
+  const preparedBackgrounds = await Promise.all(shots.map(async (_lines, index) => {
+    const file = takeBackgroundFiles[index];
+    if (!file) return null;
+    if (file.size > 4.5 * 1024 * 1024) throw new Error(`El fondo de la toma ${index + 1} supera 4.5 MB.`);
+    if (!['image/png', 'image/jpeg'].includes(file.type)) throw new Error('Los fondos deben ser PNG o JPEG.');
+    return { mimeType: file.type, dataUrl: await fileAsDataUrl(file) };
+  }));
   return {
     format,
     characters: prepared,
@@ -82,7 +89,7 @@ export async function buildProductionPayload({ characters, shots, format, voiceA
       number: index + 1,
       ...(voiceTracks[index] ? { voiceTrack: voiceTracks[index] } : {}),
       ...(directorPlan?.shots?.[index] ? { director: directorPlan.shots[index] } : {}),
-      ...(takeBackgroundFiles[index] ? { background: await (async () => { const file = takeBackgroundFiles[index]; if (file.size > 4.5 * 1024 * 1024) throw new Error(`El fondo de la toma ${index + 1} supera 4.5 MB.`); if (!['image/png', 'image/jpeg'].includes(file.type)) throw new Error('Los fondos deben ser PNG o JPEG.'); return { mimeType: file.type, dataUrl: await fileAsDataUrl(file) }; })() } : {}),
+      ...(preparedBackgrounds[index] ? { background: preparedBackgrounds[index] } : {}),
       dialogues: lines.map((line) => ({
         characterId: ids.get(line.voice),
         text: line.text,
