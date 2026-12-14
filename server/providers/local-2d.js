@@ -66,13 +66,13 @@ function buildCompositeFilter({ actors, width, spriteWidth, textPath, track, sub
   };
   actors.forEach((actor, index) => {
     overlay(actor.baseInput, index, 'actor' + index);
+    const moving = ['walk', 'run', 'walk-away', 'exit', 'farewell'].includes(actor.performance.action);
+    overlay(actor.alternateInput, index, 'actor' + index + 'move', moving ? 'lt(mod(t*2\\,1)\\,0.5)' : '0');
     overlay(actor.blinkInput, index, 'actor' + index + 'blink', 'gte(mod(t\\,3.4)\\,3.12)*lt(mod(t\\,3.4)\\,3.3)');
     const speaking = (track.cues || []).filter((cue) => norm(cue.speaker) === norm(actor.person.name));
     const speakingWindows = speaking.map((cue) => 'between(t\\,' + Math.max(0, Number(cue.startSeconds) || 0).toFixed(3) + '\\,' + Math.max(0.01, Number(cue.endSeconds) || 0.01).toFixed(3) + ')').join('+');
     const mouthEnable = speakingWindows ? '(' + speakingWindows + ')*lt(mod(t*5\\,1)\\,0.48)' : '0';
     overlay(actor.mouthInput, index, 'actor' + index + 'mouth', mouthEnable);
-    const moving = ['walk', 'run', 'walk-away', 'exit', 'farewell'].includes(actor.performance.action);
-    overlay(actor.alternateInput, index, 'actor' + index + 'move', moving ? 'lt(mod(t*2\\,1)\\,0.5)' : '0');
   });
   const fontSize = width < 720 ? 27 : 31;
   if (subtitles.length) {
@@ -153,7 +153,7 @@ export function createLocal2DVideoPipeline({
             const variants = [
               { key: 'base', options: {} },
               { key: 'blink', options: { blink: true } },
-              { key: 'mouth', options: { mouthOpen: true } },
+              { key: 'mouth', options: { mouthOpen: true, alternatePose: ['walk', 'run', 'walk-away', 'exit', 'farewell'].includes(performance.action) } },
               { key: 'alternate', options: { alternatePose: true } },
             ];
             const actor = { person, performance };
