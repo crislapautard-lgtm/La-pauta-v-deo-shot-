@@ -161,7 +161,7 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
               active.progress = Math.max(0, Math.min(99, Number(update.progress) || 0));
             },
           });
-          if (!result || typeof result.url !== 'string' || !/^https?:\\/\\//.test(result.url)) {
+          if (!result || typeof result.url !== 'string' || !/^https?:\/\//.test(result.url)) {
             throw new Error('El motor terminó sin entregar una URL de vídeo válida.');
           }
           current.status = 'completed';
