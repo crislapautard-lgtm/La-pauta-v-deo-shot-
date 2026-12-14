@@ -55,12 +55,20 @@ async function createKaraokeSubtitles(track, workDir, takeIndex) {
 }
 
 function buildCompositeFilter({ actors, width, spriteWidth, textPath, track, subtitles }) {
-  const filters = ["[0:v]zoompan=z='min(zoom+0.00045,1.045)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=" + width + 'x' + (width === 720 ? 1280 : 720) + ':fps=24,format=yuv420p[base]'];
+  const filters = ["[0:v]zoompan=z='min(zoom+0.00062,1.055)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=" + width + 'x' + (width === 720 ? 1280 : 720) + ':fps=24,format=yuv420p[base]'];
   let previous = 'base';
   const position = (index) => Math.round(width * (0.5 + (index - (actors.length - 1) / 2) * 0.37) - spriteWidth / 2);
   const overlay = (input, index, next, enable = '') => {
     const x = position(index);
-    filters.push('[' + previous + '][' + input + ':v]overlay=x=\'' + x + '+sin(t*0.65+' + index + ')*6\':y=\'H-h-24+sin(t*2+' + index + ')*7\':shortest=1:format=auto'
+    const action = String(actors[index]?.performance?.action || 'talk').toLowerCase();
+    const direction = index === 0 ? -1 : 1;
+    const travel = ['walk', 'run'].includes(action) ? '+sin(t*2.8+' + index + ')*' + Math.round(width * 0.065)
+      : action === 'walk-away' ? '+' + direction + '*min(t*22\\,' + Math.round(width * 0.17) + ')'
+        : ['exit', 'farewell'].includes(action) ? '+' + direction + '*min(t*48\\,' + Math.round(width * 0.5) + ')'
+          : ['hug', 'embrace', 'reassure'].includes(action) ? (index === 0 ? '+' : '-') + 'min(t*18\\,' + Math.round(width * 0.075) + ')'
+            : action === 'recoil' ? (index === 0 ? '-' : '+') + 'min(t*24\\,' + Math.round(width * 0.06) + ')' : '';
+    const bob = ['walk', 'run', 'walk-away', 'exit', 'farewell'].includes(action) ? 'sin(t*7+' + index + ')*13' : 'sin(t*2+' + index + ')*7';
+    filters.push('[' + previous + '][' + input + ':v]overlay=x=\'' + x + travel + '+sin(t*0.65+' + index + ')*6\':y=\'H-h-24+' + bob + '\':shortest=1:format=auto'
       + (enable ? ':enable=\'' + enable + '\'' : '') + '[' + next + ']');
     previous = next;
   };
@@ -181,8 +189,8 @@ export function createLocal2DVideoPipeline({
           for (const actorPath of actorInputs) args.push('-loop', '1', '-framerate', '24', '-i', actorPath);
           args.push('-i', audioPath, '-filter_complex', composite, '-map', '[vout]', '-map', audioIndex + ':a:0',
             '-t', String(duration), '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '25',
-            '-pix_fmt', 'yuv420p', '-af', 'afade=t=in:st=0:d=0.18,afade=t=out:st=' + Math.max(0.2, duration - 0.18).toFixed(3) + ':d=0.18',
-            '-c:a', 'aac', '-b:a', '128k', '-shortest', clipPath);
+            '-pix_fmt', 'yuv420p', '-af', 'highpass=f=85,lowpass=f=11000,equalizer=f=180:t=q:w=1:g=-1.5,equalizer=f=2800:t=q:w=1:g=2.2,acompressor=threshold=-20dB:ratio=2.2:attack=18:release=140:makeup=2,alimiter=limit=0.95,loudnorm=I=-16:TP=-1.5:LRA=8,afade=t=in:st=0:d=0.18,afade=t=out:st=' + Math.max(0.2, duration - 0.18).toFixed(3) + ':d=0.18',
+            '-c:a', 'aac', '-b:a', '160k', '-shortest', clipPath);
           reportProgress({ phase: 'Director inteligente: escenario, personajes y actuación de la toma ' + take.number, progress: 8 + Math.round(index / payload.takes.length * 75) });
           await runFfmpeg(args);
           clips.push(clipPath);
@@ -193,7 +201,7 @@ export function createLocal2DVideoPipeline({
         await mkdir(outputDir, { recursive: true });
         const outputPath = join(outputDir, jobId + '.mp4');
         const durationSeconds = tracks.reduce((sum, item) => sum + (item.cues || []).reduce((max, cue) => Math.max(max, Number(cue.endSeconds) || 0), 0) + 0.8, 0);
-        await runFfmpeg(['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-vf', 'fade=t=in:st=0:d=0.18,fade=t=out:st=' + Math.max(0.2, durationSeconds - 0.18).toFixed(3) + ':d=0.18', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '25', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', outputPath]);
+        await runFfmpeg(['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-vf', 'fade=t=in:st=0:d=0.18,fade=t=out:st=' + Math.max(0.2, durationSeconds - 0.18).toFixed(3) + ':d=0.18', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '25', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', outputPath]);
         reportProgress({ phase: 'MP4 terminado con voces y personajes 2D animados', progress: 99 });
         return { url: publicBaseUrl.replace(/\/+$/, '') + '/api/jobs/' + jobId + '/video', filePath: outputPath, mimeType: 'video/mp4', durationSeconds };
       } finally {
