@@ -55,7 +55,7 @@ function fileAsDataUrl(file) {
   });
 }
 
-export async function buildProductionPayload({ characters, shots, format, voiceAssignments = {}, voiceTracks = [], directorPlan = null }) {
+export async function buildProductionPayload({ characters, shots, format, voiceAssignments = {}, voiceTracks = [], directorPlan = null, takeBackgroundFiles = [] }) {
   const usedNames = new Set(shots.flat().map((line) => line.voice));
   const selected = characters.filter((person) => usedNames.has(person.normalizedName));
   const prepared = [];
@@ -79,6 +79,7 @@ export async function buildProductionPayload({ characters, shots, format, voiceA
       number: index + 1,
       ...(voiceTracks[index] ? { voiceTrack: voiceTracks[index] } : {}),
       ...(directorPlan?.shots?.[index] ? { director: directorPlan.shots[index] } : {}),
+      ...(takeBackgroundFiles[index] ? { background: await (async () => { const file = takeBackgroundFiles[index]; if (file.size > 4.5 * 1024 * 1024) throw new Error(`El fondo de la toma ${index + 1} supera 4.5 MB.`); if (!['image/png', 'image/jpeg'].includes(file.type)) throw new Error('Los fondos deben ser PNG o JPEG.'); return { mimeType: file.type, dataUrl: await fileAsDataUrl(file) }; })() } : {}),
       dialogues: lines.map((line) => ({
         characterId: ids.get(line.voice),
         text: line.text,
