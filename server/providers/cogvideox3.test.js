@@ -26,10 +26,15 @@ test('prepara CogVideoX-3 con referencia de personaje y 10 segundos verticales',
   assert.equal(request.fps, 30);
   assert.equal(request.image_url, input.characters[0].image.dataUrl);
   assert.equal(request.prompt.length <= 512, true);
-  assert.match(request.prompt, /Rubén dice en español latino/);
+  assert.match(request.prompt, /<Picture 1>/);
+  assert.match(request.prompt, /CGI 3D cinematográfica/);
+  assert.equal(request.quality, 'quality');
+  const nextClip = buildCogVideoX3Request(input.takes[0], input.characters, input.format, 1, 'data:image/jpeg;base64,ZmFrZQ==');
+  assert.equal(nextClip.image_url, 'data:image/jpeg;base64,ZmFrZQ==');
+  assert.match(nextClip.prompt, /Continuar desde el fotograma de entrada/);
 });
 
-test('genera clips simulados, consulta async-result y ensambla un MP4', async () => {
+test('genera tres planos por toma, consulta async-result y ensambla un MP4', async () => {
   const input = payload();
   const outputDir = await mkdtemp(join(tmpdir(), 'pauta-cogvideo-test-'));
   let submitted = 0;
@@ -53,6 +58,7 @@ test('genera clips simulados, consulta async-result y ensambla un MP4', async ()
     publicBaseUrl: 'https://videos.example',
     outputDir,
     fetchImpl,
+    generateVoiceTracks: async () => [],
     runFfmpeg: async (args) => {
       const { writeFile } = await import('node:fs/promises');
       await writeFile(args[args.length - 1], 'final-video');

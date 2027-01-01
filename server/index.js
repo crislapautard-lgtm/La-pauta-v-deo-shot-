@@ -110,7 +110,7 @@ function secureTokenMatch(actual, expected) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export function createVideoShotServer({ pipeline = null, apiToken = process.env.VIDEO_API_TOKEN } = {}) {
+export function createVideoShotServer({ pipeline = null, apiToken = process.env.VIDEO_API_TOKEN, publicFrames = new Map() } = {}) {
   return createHttpServer(async (req, res) => {
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
@@ -131,6 +131,25 @@ export function createVideoShotServer({ pipeline = null, apiToken = process.env.
         pipeline: pipeline?.name || 'not-configured',
         message: !apiToken ? 'Falta configurar VIDEO_API_TOKEN para proteger la API.' : pipeline?.process ? 'El adaptador de producción está conectado.' : 'La API está activa, pero falta configurar un proveedor de vídeo.',
       });
+    }
+
+    const referenceFrameMatch = req.method === 'GET' && url.pathname.match(/^\/api\/reference-frames\/([0-9a-f-]{36})\.jpg$/i);
+    if (referenceFrameMatch) {
+      const framePath = publicFrames.get(referenceFrameMatch[1]);
+      if (!framePath) return send(res, 404, { error: 'REFERENCE_FRAME_NOT_FOUND', message: 'El fotograma de referencia ya no está disponible.' });
+      try {
+        const info = await stat(framePath);
+        res.writeHead(200, {
+          'content-type': 'image/jpeg',
+          'content-length': info.size,
+          'cache-control': 'public, max-age=300, immutable',
+          'access-control-allow-origin': '*',
+        });
+        return createReadStream(framePath).pipe(res);
+      } catch {
+        publicFrames.delete(referenceFrameMatch[1]);
+        return send(res, 404, { error: 'REFERENCE_FRAME_NOT_FOUND', message: 'No se encontró el fotograma de referencia.' });
+      }
     }
 
     const videoPathParts = url.pathname.split('/');
@@ -261,8 +280,23 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   console.log('PUBLIC_BASE_URL presente:', Boolean(process.env.PUBLIC_BASE_URL));
   console.log('VIDEO_API_TOKEN presente:', Boolean(process.env.VIDEO_API_TOKEN));
 
+  const publicFrames = new Map();
+  const publishFrame = async (framePath) => {
+    const configuredBase = String(process.env.PUBLIC_BASE_URL || '');
+    if (!configuredBase.startsWith('https://')) throw new Error('PUBLIC_BASE_URL es obligatorio para publicar fotogramas de continuidad.');
+    const id = randomUUID();
+    publicFrames.set(id, framePath);
+    return `${configuredBase.replace(/\/$/, '')}/api/reference-frames/${id}.jpg`;
+  };
+  const removeFrame = async (frameUrl) => {
+    try {
+      const filename = new URL(frameUrl).pathname.split('/').pop() || '';
+      publicFrames.delete(filename.endsWith('.jpg') ? filename.slice(0, -4) : filename);
+    } catch { /* URL temporal inválida; no afecta al vídeo. */ }
+  };
+
   const providers = [];
-  if (hasAgnes) providers.push(createAgnesVideoPipeline());
+  if (hasAgnes) providers.push(createAgnesVideoPipeline({ publishFrame, removeFrame }));
   if (hasZhipu) providers.push(createCogVideoX3Pipeline());
 
   const pipeline = selectedProvider === 'agnes'
@@ -275,7 +309,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
 
   const server = createVideoShotServer({
     pipeline,
-    apiToken: process.env.VIDEO_API_TOKEN
+    apiToken: process.env.VIDEO_API_TOKEN,
+    publicFrames,
   });
 
   server.listen(port, '0.0.0.0', () => {

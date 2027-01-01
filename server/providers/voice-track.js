@@ -81,7 +81,7 @@ export function buildSrt(cues = []) {
   }).join('\n\n') + '\n';
 }
 
-export function combineVoiceTracks(tracks = []) {
+export function combineVoiceTracks(tracks = [], { segmentDurationSeconds = 0 } = {}) {
   const usable = tracks.filter((track) => track?.dataUrl);
   if (!usable.length) return null;
   const chunks = [];
@@ -102,15 +102,22 @@ export function combineVoiceTracks(tracks = []) {
     return { pcm: wav.subarray(44, 44 + size), cues: track.cues || [] };
   });
   const gap = Buffer.alloc(Math.round(sampleRate * 0.45) * 2);
+  const targetSamples = Number(segmentDurationSeconds) > 0 ? Math.round(sampleRate * Number(segmentDurationSeconds)) : 0;
   let offsetSamples = 0;
   for (let index = 0; index < parsed.length; index += 1) {
     const part = parsed[index];
+    const partSamples = part.pcm.length / 2;
+    if (targetSamples && partSamples > targetSamples) throw new Error(`La voz de la toma ${index + 1} dura más de ${segmentDurationSeconds} segundos. Acorta el diálogo para que quepa en la escena.`);
     chunks.push(part.pcm);
     for (const cue of part.cues) {
       cues.push({ ...cue, startSeconds: cue.startSeconds + offsetSamples / sampleRate, endSeconds: cue.endSeconds + offsetSamples / sampleRate });
     }
-    offsetSamples += part.pcm.length / 2;
-    if (index < parsed.length - 1) {
+    offsetSamples += partSamples;
+    if (targetSamples) {
+      const silenceSamples = targetSamples - partSamples;
+      if (silenceSamples > 0) chunks.push(Buffer.alloc(silenceSamples * 2));
+      offsetSamples += silenceSamples;
+    } else if (index < parsed.length - 1) {
       chunks.push(gap);
       offsetSamples += gap.length / 2;
     }

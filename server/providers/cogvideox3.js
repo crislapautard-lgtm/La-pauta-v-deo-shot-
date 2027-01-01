@@ -1,11 +1,11 @@
 import { createWriteStream } from 'node:fs';
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pipeline as streamPipeline } from 'node:stream/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { combineVoiceTracks, muxSpanishVoiceTrack } from './voice-track.js';
+import { combineVoiceTracks, generateSpanishVoiceTracks, muxSpanishVoiceTrack } from './voice-track.js';
 import { randomUUID } from 'node:crypto';
 
 const execFileAsync = promisify(execFile);
@@ -30,27 +30,28 @@ function characterImage(take, characters) {
   return person;
 }
 
-export function buildCogVideoX3Request(take, characters, format, variation = 0) {
+export function buildCogVideoX3Request(take, characters, format, variation = 0, continuityFrame = '') {
   const person = characterImage(take, characters);
   const nameById = new Map(characters.map((item) => [item.id, item.name]));
-  const dialogue = take.dialogues.map((line) => `${nameById.get(line.characterId)} dice en español latino: ${line.text}`).join('. ');
-  const actions = take.dialogues.map((line) => line.action).filter(Boolean).join(', ');
-  const camera = ['plano medio con cámara suave', 'primer plano de las expresiones', 'plano abierto de la escena'][variation % 3];
+  const dialogue = take.dialogues.map((line) => `${nameById.get(line.characterId)}: ${line.text}`).join(' | ').slice(0, 115);
+  const actions = take.dialogues.map((line) => line.action).filter(Boolean).join(', ').slice(0, 90);
+  const cast = [...new Set(take.dialogues.map((line) => { const actor = characters.find((item) => item.id === line.characterId); return actor ? `${actor.name} (${actor.fruitType || 'fruta'})` : ''; }).filter(Boolean))].join(' y ');
+  const fruit = person.fruitType || 'fruta';
+  const director = take.director?.scene ? String(take.director.scene).replace(/-/g, ' ') : 'escenario tropical cinematográfico';
+  const camera = ['plano medio con cámara suave', 'primer plano de expresiones', 'plano abierto de escena'][variation % 3];
   const prompt = [
-    'Animación 2D de fruti-novela tropical, caricatura de telenovela latina, conservar el personaje de la imagen de referencia.',
-    `Personaje principal: ${person.name}.`,
-    `Diálogo de referencia para las expresiones: ${dialogue}.`,
-    actions ? `Acciones: ${actions}.` : 'Gestos expresivos y movimiento corporal natural.',
-    camera,
-    format === '9:16' ? 'Vídeo vertical 9:16.' : 'Vídeo horizontal 16:9.',
-    'El diálogo y la voz se añaden después en español; no dibujar palabras ni subtítulos. Mantener la identidad visual.',
+    'Película fruti-novela CGI 3D cinematográfica, materiales PBR, iluminación y sombras.',
+    continuityFrame ? `Continuar desde el fotograma de entrada sin cambiar el diseño; ${person.name} (${fruit}), elenco ${cast.slice(0, 28)}.` : `<Picture 1>: ${person.name}, ${fruit}. Mantener rostro, silueta y ropa. Elenco ${cast.slice(0, 28)}.`,
+    `Escena ${director.slice(0, 28)}. Diálogo ${dialogue.slice(0, 55)}.`,
+    `Acción ${(actions || 'gestos y movimiento corporal fluido').slice(0, 55)}.`,
+    `${camera}; cuerpo entero, manos correctas, movimiento natural, sin deformaciones ni duplicados. ${format}. Sin texto.`,
   ].join(' ').slice(0, 512);
   return {
     model: MODEL,
     prompt,
-    image_url: person.image.dataUrl,
-    quality: 'speed',
+    quality: 'quality',
     with_audio: false,
+    image_url: continuityFrame || person.image.dataUrl,
     size: format === '9:16' ? '720x1280' : '1280x720',
     fps: 30,
     duration: CLIP_SECONDS,
@@ -124,6 +125,7 @@ export function createCogVideoX3Pipeline({
   outputDir = process.env.VIDEO_OUTPUT_DIR || resolve('video-output'),
   ffmpegPath = process.env.FFMPEG_PATH || 'ffmpeg',
   fetchImpl = fetch,
+  generateVoiceTracks = generateSpanishVoiceTracks,
   runFfmpeg = (args) => execFileAsync(ffmpegPath, args, { timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }),
 } = {}) {
   return {
@@ -136,10 +138,22 @@ export function createCogVideoX3Pipeline({
       try {
         const total = payload.takes.length * CLIPS_PER_TAKE;
         let completed = 0;
+        reportProgress({ phase: 'Preparando voces españolas en el servidor', progress: 1 });
+        const generatedVoiceTracks = payload.takes.every((take) => take.voiceTrack?.dataUrl)
+          ? []
+          : await generateVoiceTracks(payload.takes, payload.characters, { workDir });
         for (const take of payload.takes) {
           for (let variation = 0; variation < CLIPS_PER_TAKE; variation += 1) {
-            const label = `Toma ${take.number} · CogVideoX-3 ${variation + 1}/3`;
-            const request = buildCogVideoX3Request(take, payload.characters, payload.format, variation);
+            const label = `Toma ${take.number} · plano ${variation + 1}/3`;
+            let continuityFrame = '';
+            if (variation > 0) {
+              const previousClip = clips[clips.length - 1];
+              const framePath = join(workDir, `continuity-${take.number}-${variation}.jpg`);
+              await runFfmpeg(['-y', '-sseof', '-0.15', '-i', previousClip, '-frames:v', '1', '-q:v', '2', framePath]);
+              const frame = await readFile(framePath);
+              continuityFrame = `data:image/jpeg;base64,${frame.toString('base64')}`;
+            }
+            const request = buildCogVideoX3Request(take, payload.characters, payload.format, variation, continuityFrame);
             reportProgress({ phase: `Enviando ${label}`, progress: Math.round(completed / total * 90) });
             const id = await submit(request, apiKey, fetchImpl);
             const url = await poll(id, apiKey, fetchImpl, (state) => {
@@ -162,7 +176,7 @@ export function createCogVideoX3Pipeline({
         } catch {
           await runFfmpeg(['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', assembledPath]);
         }
-        const voiceTrack = combineVoiceTracks(payload.takes.map((take) => take.voiceTrack).filter(Boolean));
+        const voiceTrack = combineVoiceTracks(payload.takes.map((take, index) => take.voiceTrack || generatedVoiceTracks[index]).filter(Boolean), { segmentDurationSeconds: CLIPS_PER_TAKE * CLIP_SECONDS });
         if (voiceTrack) {
           await muxSpanishVoiceTrack({
             voiceTrack,

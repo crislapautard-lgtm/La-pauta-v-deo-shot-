@@ -11,40 +11,50 @@ const execFileAsync = promisify(execFile);
 const AGNES_BASE = 'https://apihub.agnes-ai.com';
 const MODEL = 'agnes-video-2.5-flash';
 const CLIP_SECONDS = 10;
-const CLIPS_PER_TAKE = 1;
+const CLIPS_PER_TAKE = 3;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-export function buildAgnesPrompt(take, characters, format, variation = 0) {
+export function buildAgnesPrompt(take, characters, format, variation = 0, continuity = false) {
   const names = new Map(characters.map((person) => [person.id, person.name]));
   const dialogue = take.dialogues.map((line) => `${names.get(line.characterId)}: «${line.text}»`).join('. ');
   const action = take.dialogues.map((line) => line.action).filter(Boolean).join(', ');
+  const fruitDetails = take.dialogues.map((line) => { const person = characters.find((item) => item.id === line.characterId); return person ? `${person.name} es un personaje ${person.fruitType || 'frutal'} antropomórfico; conservar exactamente su silueta de fruta, textura, color, vestuario y accesorios.` : ''; }).filter(Boolean).join(' ');
+  const director = take.director ? `Dirección de escena: ${JSON.stringify(take.director).slice(0, 900)}.` : '';
+  const speakerIds = [...new Set(take.dialogues.map((line) => line.characterId))];
+  const referenceMap = continuity ? 'El fotograma inicial es la continuación directa del clip anterior.' : speakerIds.map((id, index) => { const person = characters.find((item) => item.id === id); return person ? `<Picture ${index + 1}> es ${person.name}, personaje ${person.fruitType || 'frutal'}.` : ''; }).filter(Boolean).join(' ')
+    + (!continuity && take.background?.dataUrl ? ` <Picture ${speakerIds.length + 1}> es el escenario de esta toma; úsalo como fondo y conserva su distribución.` : '');
   const camera = ['plano medio cinematográfico con movimiento suave', 'plano más cercano a los rostros y gestos', 'plano abierto que muestra la acción y el escenario'][variation % 3];
   const framing = format === '9:16' ? 'composición vertical 9:16, personajes completos dentro del encuadre' : 'composición horizontal 16:9';
   return [
-    'Escena de una fruti-novela animada 2D, caricatura tropical colorida, personajes-fruta expresivos, estética de telenovela latina.',
+    'Escena de una fruti-novela 3D cinematográfica, animación CGI de alta calidad estilo largometraje familiar, personajes antropomórficos con forma de frutas, modelado tridimensional detallado, materiales PBR, iluminación global suave, texturas realistas y colores tropicales vivos, estética de telenovela latina.',
     `Personajes de referencia: ${take.dialogues.map((line) => names.get(line.characterId)).filter(Boolean).join(', ')}. Mantener sus rasgos, colores, vestuario y diseño de las imágenes de referencia.`,
+    continuity ? 'Continuar exactamente desde el fotograma inicial recibido: misma posición, personajes, escala, vestuario, iluminación y escenario; la acción avanza de forma natural sin reiniciar la escena.' : 'Usa cada <Picture N> como referencia visual del personaje correspondiente y conserva el diseño original sin reinterpretarlo.',
+    referenceMap,
+    fruitDetails,
+    director,
     `Diálogo de referencia para las expresiones y reacciones: ${dialogue}. La voz exacta se añade después en español.`,
-    action ? `Acciones y emociones: ${action}.` : 'Actuación natural, gestos faciales claros y movimiento corporal fluido.',
+    action ? `Acciones y emociones: ${action}.` : 'Actuación 3D natural y expresiva: personajes con volumen y anatomía caricaturesca completa, brazos y piernas articulados, manos que gesticulan, caminar y girar con peso corporal, expresiones faciales, ojos y boca animados, sincronía labial visual, movimiento fluido y física creíble.',
     camera, framing,
-    'Continuidad de la misma escena, sin cambiar la identidad de los personajes, sin texto escrito ni subtítulos, sin marcas de agua.',
+    'Render 3D de calidad cinematográfica, personajes con anatomía estilizada coherente, rostros simétricos, manos completas, extremidades bien conectadas, materiales PBR, iluminación de estudio y sombras de contacto. Acción legible en una sola toma continua, movimiento corporal natural, sin morphing, sin extremidades extra, sin caras derretidas, sin duplicar personajes, sin cambios de vestuario, sin saltos de identidad. Cámara estable con movimiento suave y profundidad de campo sutil. No convertir en dibujo 2D, no texto, no subtítulos ni marcas de agua.',
   ].join(' ');
 }
 
-export function buildAgnesRequest(take, characters, format, variation = 0) {
+export function buildAgnesRequest(take, characters, format, variation = 0, continuityFrame = '') {
   const speakerIds = [...new Set(take.dialogues.map((line) => line.characterId))];
   const references = speakerIds
     .map((id) => characters.find((person) => person.id === id)?.image?.dataUrl)
-    .filter((value) => typeof value === 'string' && value.startsWith('data:image/'))
-    .slice(0, 5);
+    .filter((value) => typeof value === 'string' && value.startsWith('data:image/'));
+  if (take.background?.dataUrl?.startsWith('data:image/')) references.push(take.background.dataUrl);
+  references.splice(5);
   if (!references.length) throw new Error(`La toma ${take.number} no tiene imágenes de referencia válidas.`);
   return {
     model: MODEL,
-    prompt: buildAgnesPrompt(take, characters, format, variation),
-    mode: 'reference',
+    prompt: buildAgnesPrompt(take, characters, format, variation, Boolean(continuityFrame)),
+    mode: continuityFrame ? 'keyframe' : 'reference',
     seconds: String(CLIP_SECONDS),
     size: '720P',
     aspect_ratio: format,
-    images: references,
+    ...(continuityFrame ? { first_frame: continuityFrame } : { images: references }),
   };
 }
 
@@ -121,6 +131,8 @@ export function createAgnesVideoPipeline({
   ffmpegPath = process.env.FFMPEG_PATH || 'ffmpeg',
   fetchImpl = fetch,
   generateVoiceTracks = generateSpanishVoiceTracks,
+  publishFrame = async () => { throw new Error('No se configuró la publicación HTTPS de fotogramas de continuidad.'); },
+  removeFrame = async () => {},
   runFfmpeg = (args) => execFileAsync(ffmpegPath, args, { timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }),
 } = {}) {
   return {
@@ -132,6 +144,7 @@ export function createAgnesVideoPipeline({
       }
       const workDir = await mkdtemp(join(tmpdir(), 'pauta-videoshot-'));
       const clips = [];
+      const publishedFrames = [];
       try {
         const totalClips = payload.takes.length * CLIPS_PER_TAKE;
         let completed = 0;
@@ -141,9 +154,18 @@ export function createAgnesVideoPipeline({
           : await generateVoiceTracks(payload.takes, payload.characters, { workDir });
         for (const take of payload.takes) {
           for (let variation = 0; variation < CLIPS_PER_TAKE; variation += 1) {
-            const label = `Toma ${take.number} · clip ${variation + 1}/${CLIPS_PER_TAKE}`;
+            const label = `Toma ${take.number} · plano continuo ${variation + 1}/${CLIPS_PER_TAKE}`;
             reportProgress({ phase: `Enviando ${label}`, progress: Math.round((completed / totalClips) * 90) });
-            const request = buildAgnesRequest(take, payload.characters, payload.format, variation);
+            let continuityFrame = '';
+            if (variation > 0) {
+              const previousClip = clips[clips.length - 1];
+              const framePath = join(workDir, `continuity-${take.number}-${variation}.jpg`);
+              await runFfmpeg(['-y', '-sseof', '-0.15', '-i', previousClip, '-frames:v', '1', '-q:v', '2', framePath]);
+              continuityFrame = await publishFrame(framePath);
+              if (!/^https:\/\//i.test(continuityFrame)) throw new Error('El fotograma de continuidad no se publicó mediante una URL HTTPS válida.');
+              publishedFrames.push(continuityFrame);
+            }
+            const request = buildAgnesRequest(take, payload.characters, payload.format, variation, continuityFrame);
             const taskId = await submitClip(request, apiKey, fetchImpl);
             const videoUrl = await waitForClip(taskId, apiKey, fetchImpl, (state) => {
               reportProgress({ phase: `Generando ${label}`, progress: Math.min(89, Math.round(((completed + state.progress / 100) / totalClips) * 90)) });
@@ -167,7 +189,7 @@ export function createAgnesVideoPipeline({
         } catch {
           await runFfmpeg(['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', assembledPath]);
         }
-        const voiceTrack = combineVoiceTracks(payload.takes.map((take, index) => take.voiceTrack || generatedVoiceTracks[index]).filter(Boolean));
+        const voiceTrack = combineVoiceTracks(payload.takes.map((take, index) => take.voiceTrack || generatedVoiceTracks[index]).filter(Boolean), { segmentDurationSeconds: CLIPS_PER_TAKE * CLIP_SECONDS });
         if (voiceTrack) {
           await muxSpanishVoiceTrack({
             voiceTrack,
@@ -189,6 +211,7 @@ export function createAgnesVideoPipeline({
           durationSeconds: payload.takes.length * CLIPS_PER_TAKE * CLIP_SECONDS,
         };
       } finally {
+        await Promise.all(publishedFrames.map((url) => Promise.resolve(removeFrame(url)).catch(() => {})));
         await rm(workDir, { recursive: true, force: true });
       }
     },

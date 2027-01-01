@@ -37,6 +37,19 @@ test('combina voces WAV de cada toma y desplaza sus subtítulos', () => {
   assert.match(buildSrt(combined.cues), /LUISA: Adiós/);
 });
 
+test('alinea cada diálogo al inicio de su toma y rellena hasta 30 segundos', () => {
+  const combined = combineVoiceTracks([
+    { dataUrl: wav(800), cues: [{ speaker: 'CARLOS', text: 'Primera toma', startSeconds: 0, endSeconds: 0.1 }] },
+    { dataUrl: wav(1600), cues: [{ speaker: 'LUISA', text: 'Segunda toma', startSeconds: 0, endSeconds: 0.2 }] },
+  ], { segmentDurationSeconds: 1 });
+  const output = Buffer.from(combined.dataUrl.split(',')[1], 'base64');
+  assert.equal(output.readUInt32LE(40) / 16000, 2);
+  assert.equal(combined.cues[1].startSeconds, 1);
+  assert.throws(() => combineVoiceTracks([
+    { dataUrl: wav(16000), cues: [] },
+  ], { segmentDurationSeconds: 1 }), /dura más de 1 segundos/);
+});
+
 test('mezcla voz, rellena silencio y añade subtítulos al MP4', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'pauta-voice-test-'));
   const video = join(directory, 'clips.mp4');

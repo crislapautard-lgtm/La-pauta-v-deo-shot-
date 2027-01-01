@@ -241,9 +241,12 @@ test('Guion sin fotografías: crea personajes automáticamente y llega a la vali
   await expect(button).toBeEnabled();
 });
 
-test('Modo solo guion: no exige controles de fotografía',async({page})=>{
+test('Modo solo guion: las fotografías de personajes son opcionales',async({page})=>{
   await page.goto('/');
   await expect(page.getByLabel('Guion completo de todas las tomas')).toBeVisible();
-  await expect(page.locator('input[type="file"][aria-label^="Imagen PNG del personaje"]:visible')).toHaveCount(0);
+  await expect(page.getByText('Las fotografías no son obligatorias', { exact: false })).toBeVisible();
+  await expect(page.getByText('FOTO OPCIONAL DEL PERSONAJE').first()).toBeVisible();
+  const imageInputs = page.locator('input[type="file"][aria-label^="Imagen PNG del personaje"]:visible');
+  await expect(imageInputs).toHaveCount(2);
   await expect(page.getByRole('button',{name:'Generar vídeo con voces gratis'})).toBeEnabled();
 });
