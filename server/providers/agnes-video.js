@@ -1,5 +1,5 @@
 import { createWriteStream } from 'node:fs';
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pipeline as streamPipeline } from 'node:stream/promises';
@@ -14,7 +14,7 @@ const CLIP_SECONDS = 10;
 const CLIPS_PER_TAKE = 3;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-export function buildAgnesPrompt(take, characters, format, variation = 0) {
+export function buildAgnesPrompt(take, characters, format, variation = 0, continuity = false) {
   const names = new Map(characters.map((person) => [person.id, person.name]));
   const dialogue = take.dialogues.map((line) => `${names.get(line.characterId)}: «${line.text}»`).join('. ');
   const action = take.dialogues.map((line) => line.action).filter(Boolean).join(', ');
@@ -25,6 +25,7 @@ export function buildAgnesPrompt(take, characters, format, variation = 0) {
   return [
     'Escena de una fruti-novela 3D cinematográfica, animación CGI de alta calidad estilo largometraje familiar, personajes antropomórficos con forma de frutas, modelado tridimensional detallado, materiales PBR, iluminación global suave, texturas realistas y colores tropicales vivos, estética de telenovela latina.',
     `Personajes de referencia: ${take.dialogues.map((line) => names.get(line.characterId)).filter(Boolean).join(', ')}. Mantener sus rasgos, colores, vestuario y diseño de las imágenes de referencia.`,
+    continuity ? 'Continuar exactamente desde el fotograma inicial recibido: misma posición, personajes, escala, vestuario, iluminación y escenario; la acción avanza de forma natural sin reiniciar la escena.' : 'Usa cada <Picture N> como referencia visual del personaje correspondiente y conserva el diseño original sin reinterpretarlo.',
     fruitDetails,
     director,
     `Diálogo de referencia para las expresiones y reacciones: ${dialogue}. La voz exacta se añade después en español.`,
@@ -34,7 +35,7 @@ export function buildAgnesPrompt(take, characters, format, variation = 0) {
   ].join(' ');
 }
 
-export function buildAgnesRequest(take, characters, format, variation = 0) {
+export function buildAgnesRequest(take, characters, format, variation = 0, continuityFrame = '') {
   const speakerIds = [...new Set(take.dialogues.map((line) => line.characterId))];
   const references = speakerIds
     .map((id) => characters.find((person) => person.id === id)?.image?.dataUrl)
@@ -44,12 +45,12 @@ export function buildAgnesRequest(take, characters, format, variation = 0) {
   if (!references.length) throw new Error(`La toma ${take.number} no tiene imágenes de referencia válidas.`);
   return {
     model: MODEL,
-    prompt: buildAgnesPrompt(take, characters, format, variation),
-    mode: 'reference',
+    prompt: buildAgnesPrompt(take, characters, format, variation, Boolean(continuityFrame)),
+    mode: continuityFrame ? 'keyframe' : 'reference',
     seconds: String(CLIP_SECONDS),
     size: '720P',
     aspect_ratio: format,
-    images: references,
+    ...(continuityFrame ? { first_frame: continuityFrame } : { images: references }),
   };
 }
 
@@ -146,9 +147,17 @@ export function createAgnesVideoPipeline({
           : await generateVoiceTracks(payload.takes, payload.characters, { workDir });
         for (const take of payload.takes) {
           for (let variation = 0; variation < CLIPS_PER_TAKE; variation += 1) {
-            const label = `Toma ${take.number} · plano ${variation + 1}/${CLIPS_PER_TAKE}`;
+            const label = `Toma ${take.number} · plano continuo ${variation + 1}/${CLIPS_PER_TAKE}`;
             reportProgress({ phase: `Enviando ${label}`, progress: Math.round((completed / totalClips) * 90) });
-            const request = buildAgnesRequest(take, payload.characters, payload.format, variation);
+            let continuityFrame = '';
+            if (variation > 0) {
+              const previousClip = clips[clips.length - 1];
+              const framePath = join(workDir, `continuity-${take.number}-${variation}.jpg`);
+              await runFfmpeg(['-y', '-sseof', '-0.15', '-i', previousClip, '-frames:v', '1', '-q:v', '2', framePath]);
+              const frame = await readFile(framePath);
+              continuityFrame = `data:image/jpeg;base64,${frame.toString('base64')}`;
+            }
+            const request = buildAgnesRequest(take, payload.characters, payload.format, variation, continuityFrame);
             const taskId = await submitClip(request, apiKey, fetchImpl);
             const videoUrl = await waitForClip(taskId, apiKey, fetchImpl, (state) => {
               reportProgress({ phase: `Generando ${label}`, progress: Math.min(89, Math.round(((completed + state.progress / 100) / totalClips) * 90)) });
