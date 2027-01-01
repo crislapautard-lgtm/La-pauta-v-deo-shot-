@@ -58,6 +58,7 @@ test('genera tres planos por toma, consulta async-result y ensambla un MP4', asy
     publicBaseUrl: 'https://videos.example',
     outputDir,
     fetchImpl,
+    generateVoiceTracks: async () => [],
     runFfmpeg: async (args) => {
       const { writeFile } = await import('node:fs/promises');
       await writeFile(args[args.length - 1], 'final-video');
