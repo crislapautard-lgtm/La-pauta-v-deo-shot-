@@ -35,6 +35,8 @@ test('combina voces WAV de cada toma y desplaza sus subtítulos', () => {
   assert.equal(combined.cues[1].startSeconds, 0.55);
   assert.match(buildSrt(combined.cues), /CARLOS: Hola/);
   assert.match(buildSrt(combined.cues), /LUISA: Adiós/);
+  const wrapped = buildSrt([{ speaker: 'MARÍA', text: 'Cálmate estaba trabajando no tienes que hablarme así delante de todos', startSeconds: 0, endSeconds: 2 }]);
+  assert.match(wrapped, /MARÍA: Cálmate estaba trabajando no tienes\\nque hablarme así delante de todos/);
 });
 
 test('alinea cada diálogo al inicio de su toma y rellena hasta 30 segundos', () => {
