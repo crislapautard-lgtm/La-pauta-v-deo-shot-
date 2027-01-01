@@ -8,7 +8,9 @@ La producción remota debe crear fruti-novelas en animación 3D CGI cinematográ
 - Referencias con rostro expresivo, vestuario, brazos, manos, piernas y zapatos; fondo transparente.
 - La fruta elegida en la ficha del personaje se conserva al crear la referencia automática.
 - Prompts de Agnes Video y CogVideoX-3 orientados a animación CGI 3D, identidad del personaje, anatomía coherente, iluminación y prevención de deformaciones.
-- Agnes produce tres clips de 10 segundos por toma, con planos de cámara distintos.
+- Agnes produce tres clips de 10 segundos por toma, con planos de cámara distintos y continuidad de fotograma clave.
+- CogVideoX-3 solicita el modo `quality` y continúa cada clip desde el fotograma final anterior.
+- Las pistas de voz se rellenan hasta 30 segundos por toma; así cada diálogo queda colocado en su escena y no se adelanta al vídeo.
 - Los clips segundo y tercero de cada toma continúan desde el fotograma final del clip anterior mediante keyframes. El servidor publica esos fotogramas temporalmente mediante URLs HTTPS aleatorias y los elimina al finalizar el trabajo.
 - Se incluyen referencias de fondo de la toma cuando el usuario las proporciona.
 - Se actualizan las pruebas del proveedor Agnes para comprobar clips múltiples y el modo keyframe.
