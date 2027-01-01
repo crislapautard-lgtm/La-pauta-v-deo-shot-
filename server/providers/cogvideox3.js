@@ -40,11 +40,11 @@ export function buildCogVideoX3Request(take, characters, format, variation = 0, 
   const director = take.director?.scene ? String(take.director.scene).replace(/-/g, ' ') : 'escenario tropical cinematográfico';
   const camera = ['plano medio con cámara suave', 'primer plano de expresiones', 'plano abierto de escena'][variation % 3];
   const prompt = [
-    'Película fruti-novela CGI 3D cinematográfica, materiales PBR, iluminación y sombras.',
-    continuityFrame ? `Continuar desde el fotograma de entrada sin cambiar el diseño; ${person.name} (${fruit}), elenco ${cast.slice(0, 28)}.` : `<Picture 1>: ${person.name}, ${fruit}. Mantener rostro, silueta y ropa. Elenco ${cast.slice(0, 28)}.`,
-    `Escena ${director.slice(0, 28)}. Diálogo ${dialogue.slice(0, 55)}.`,
-    `Acción ${(actions || 'gestos y movimiento corporal fluido').slice(0, 55)}.`,
-    `${camera}; cuerpo entero, manos correctas, movimiento natural, sin deformaciones ni duplicados. ${format}. Sin texto.`,
+    'Frutinovela 2D premium dibujada a mano, serie animada cinematográfica, cel shading, líneas limpias y fondos pintados por capas; NO 3D ni CGI.',
+    continuityFrame ? `Continuar desde el fotograma sin rediseñar; ${person.name} (${fruit}), elenco ${cast.slice(0, 24)}.` : `<Picture 1> es ${person.name}, ${fruit}; conservar cara, forma y ropa. Elenco ${cast.slice(0, 24)}.`,
+    `Escenario ${director.slice(0, 22)}. Diálogo ${dialogue.slice(0, 42)}.`,
+    `Actuación ${(actions || 'caminar, gesticular y reaccionar').slice(0, 42)}.`,
+    `${camera}; cuerpo articulado, brazos y piernas en movimiento, boca expresiva, pies en el suelo, fondo detallado, sin rigidez, stickers ni deformaciones. ${format}. Sin texto.`,
   ].join(' ').slice(0, 512);
   return {
     model: MODEL,
