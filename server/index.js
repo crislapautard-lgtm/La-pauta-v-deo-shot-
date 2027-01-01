@@ -282,13 +282,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
 
   const publicFrames = new Map();
   const publishFrame = async (framePath) => {
-    if (!process.env.PUBLIC_BASE_URL) throw new Error('PUBLIC_BASE_URL es obligatorio para publicar fotogramas de continuidad.');
+    const configuredBase = String(process.env.PUBLIC_BASE_URL || '');
+    if (!configuredBase.startsWith('https://')) throw new Error('PUBLIC_BASE_URL es obligatorio para publicar fotogramas de continuidad.');
     const id = randomUUID();
     publicFrames.set(id, framePath);
-    return `${process.env.PUBLIC_BASE_URL.replace(/\\/+$/, '')}/api/reference-frames/${id}.jpg`;
+    return `${configuredBase.replace(/\/$/, '')}/api/reference-frames/${id}.jpg`;
   };
   const removeFrame = async (frameUrl) => {
-    try { publicFrames.delete(new URL(frameUrl).pathname.split('/').pop().replace(/\\.jpg$/i, '')); } catch { /* URL temporal inválida; no afecta al vídeo. */ }
+    try {
+      const filename = new URL(frameUrl).pathname.split('/').pop() || '';
+      publicFrames.delete(filename.endsWith('.jpg') ? filename.slice(0, -4) : filename);
+    } catch { /* URL temporal inválida; no afecta al vídeo. */ }
   };
 
   const providers = [];
