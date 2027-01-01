@@ -171,7 +171,7 @@ export function createCogVideoX3Pipeline({
         } catch {
           await runFfmpeg(['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', assembledPath]);
         }
-        const voiceTrack = combineVoiceTracks(payload.takes.map((take) => take.voiceTrack).filter(Boolean));
+        const voiceTrack = combineVoiceTracks(payload.takes.map((take) => take.voiceTrack).filter(Boolean), { segmentDurationSeconds: CLIPS_PER_TAKE * CLIP_SECONDS });
         if (voiceTrack) {
           await muxSpanishVoiceTrack({
             voiceTrack,
