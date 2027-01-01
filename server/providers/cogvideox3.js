@@ -35,15 +35,19 @@ export function buildCogVideoX3Request(take, characters, format, variation = 0) 
   const nameById = new Map(characters.map((item) => [item.id, item.name]));
   const dialogue = take.dialogues.map((line) => `${nameById.get(line.characterId)} dice en español latino: ${line.text}`).join('. ');
   const actions = take.dialogues.map((line) => line.action).filter(Boolean).join(', ');
+  const cast = [...new Set(take.dialogues.map((line) => nameById.get(line.characterId)).filter(Boolean))].join(' y ');
+  const fruit = person.fruitType || 'fruta';
+  const director = take.director?.scene ? `Escenario: ${String(take.director.scene).replace(/-/g, ' ')}.` : '';
   const camera = ['plano medio con cámara suave', 'primer plano de las expresiones', 'plano abierto de la escena'][variation % 3];
   const prompt = [
-    'Fruti-novela tropical en animación 3D CGI cinematográfica, estilo largometraje familiar, personajes antropomórficos con forma de frutas, modelos tridimensionales completos y detallados, materiales PBR, iluminación global, texturas cuidadas, colores tropicales, estética de telenovela latina. Conservar estrictamente el diseño e identidad del personaje de la imagen de referencia.',
-    `Personaje principal: ${person.name}.`,
+    `Fruti-novela 3D CGI cinematográfica de alta calidad. Personajes antropomórficos frutales de cuerpo completo. Protagonista ${person.name}: ${fruit}. Reproducir exactamente la silueta, color, textura, rostro y vestuario de la imagen de referencia. Elenco: ${cast}.`,
+    'Modelado 3D pulido, materiales PBR, iluminación global, anatomía caricaturesca coherente, manos completas, ojos expresivos, boca articulada, ropa con textura, sombras de contacto y profundidad cinematográfica.',
+    director,
     `Diálogo de referencia para las expresiones: ${dialogue}.`,
     actions ? `Acciones: ${actions}.` : 'Actuación 3D fluida: cuerpo completo articulado, brazos, manos y piernas en movimiento, caminar con peso corporal, gestos faciales, ojos y boca animados, reacciones emocionales claras y movimiento natural.',
     camera,
     format === '9:16' ? 'Vídeo vertical 9:16.' : 'Vídeo horizontal 16:9.',
-    'Render tridimensional con volumen, sombras y profundidad de campo. Mantener el mismo modelo, proporciones, colores, vestuario y accesorios. El diálogo y la voz se añaden después en español; no dibujar palabras ni subtítulos.',
+    'Acción clara y continua, movimiento corporal natural, cámara estable, conservar modelo y proporciones. Evitar deformaciones, extremidades extra, caras derretidas, personajes duplicados, cambios de vestuario o estilo 2D. El diálogo y la voz se añaden después en español; no dibujar palabras ni subtítulos.',
   ].join(' ').slice(0, 512);
   return {
     model: MODEL,
@@ -138,7 +142,7 @@ export function createCogVideoX3Pipeline({
         let completed = 0;
         for (const take of payload.takes) {
           for (let variation = 0; variation < CLIPS_PER_TAKE; variation += 1) {
-            const label = `Toma ${take.number} · CogVideoX-3 ${variation + 1}/3`;
+            const label = `Toma ${take.number} · plano ${variation + 1}/3`;
             const request = buildCogVideoX3Request(take, payload.characters, payload.format, variation);
             reportProgress({ phase: `Enviando ${label}`, progress: Math.round(completed / total * 90) });
             const id = await submit(request, apiKey, fetchImpl);
