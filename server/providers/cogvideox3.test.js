@@ -32,7 +32,7 @@ test('prepara CogVideoX-3 con referencia de personaje y 10 segundos verticales',
   assert.equal(request.quality, 'quality');
   const nextClip = buildCogVideoX3Request(input.takes[0], input.characters, input.format, 1, 'data:image/jpeg;base64,ZmFrZQ==');
   assert.equal(nextClip.image_url, 'data:image/jpeg;base64,ZmFrZQ==');
-  assert.match(nextClip.prompt, /Continuar desde el fotograma de entrada/);
+  assert.match(nextClip.prompt, /Continuar desde el fotograma sin rediseñar/);
 });
 
 test('genera tres planos por toma, consulta async-result y ensambla un MP4', async () => {
