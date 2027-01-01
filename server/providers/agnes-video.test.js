@@ -32,7 +32,7 @@ test('crea prompts en español y solo incluye las fotos de quienes hablan', () =
   assert.match(request.prompt, /Carlos: «Te quiero/);
   assert.match(request.prompt, /Rocío: «Tenemos que hablar/);
   assert.doesNotMatch(request.prompt, /Extra/);
-  assert.match(buildAgnesPrompt(input.takes[0], input.characters, input.format), /fruti-novela/);
+  assert.match(buildAgnesPrompt(input.takes[0], input.characters, input.format), /fruti-novela 3D/);\n  assert.match(request.prompt, /modelado tridimensional/);
 });
 
 test('pipeline genera un clip por toma, los concatena y devuelve una URL propia', async () => {
