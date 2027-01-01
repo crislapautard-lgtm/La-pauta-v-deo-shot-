@@ -189,7 +189,7 @@ export function createAgnesVideoPipeline({
         } catch {
           await runFfmpeg(['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', assembledPath]);
         }
-        const voiceTrack = combineVoiceTracks(payload.takes.map((take, index) => take.voiceTrack || generatedVoiceTracks[index]).filter(Boolean));
+        const voiceTrack = combineVoiceTracks(payload.takes.map((take, index) => take.voiceTrack || generatedVoiceTracks[index]).filter(Boolean), { segmentDurationSeconds: CLIPS_PER_TAKE * CLIP_SECONDS });
         if (voiceTrack) {
           await muxSpanishVoiceTrack({
             voiceTrack,
