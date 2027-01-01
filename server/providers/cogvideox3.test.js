@@ -26,10 +26,11 @@ test('prepara CogVideoX-3 con referencia de personaje y 10 segundos verticales',
   assert.equal(request.fps, 30);
   assert.equal(request.image_url, input.characters[0].image.dataUrl);
   assert.equal(request.prompt.length <= 512, true);
-  assert.match(request.prompt, /Rubén dice en español latino/);\n  assert.match(request.prompt, /animación 3D CGI/);
+  assert.match(request.prompt, /Rubén dice en español latino/);
+  assert.match(request.prompt, /animación 3D CGI/);
 });
 
-test('genera clips simulados, consulta async-result y ensambla un MP4', async () => {
+test('genera tres planos por toma, consulta async-result y ensambla un MP4', async () => {
   const input = payload();
   const outputDir = await mkdtemp(join(tmpdir(), 'pauta-cogvideo-test-'));
   let submitted = 0;
