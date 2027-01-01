@@ -68,6 +68,7 @@ test('pipeline genera tres planos por toma, los concatena y devuelve una URL pro
     outputDir,
     fetchImpl,
     generateVoiceTracks: async () => [],
+    publishFrame: async (framePath) => 'https://videos.example/api/reference-frames/' + framePath.split('/').pop().replace('.jpg', '') + '.jpg',
     runFfmpeg: async (args) => {
       ffmpegCalls += 1;
       const target = args[args.length - 1];
