@@ -1,5 +1,5 @@
 import { createWriteStream } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pipeline as streamPipeline } from 'node:stream/promises';
@@ -20,12 +20,14 @@ export function buildAgnesPrompt(take, characters, format, variation = 0, contin
   const action = take.dialogues.map((line) => line.action).filter(Boolean).join(', ');
   const fruitDetails = take.dialogues.map((line) => { const person = characters.find((item) => item.id === line.characterId); return person ? `${person.name} es un personaje ${person.fruitType || 'frutal'} antropomórfico; conservar exactamente su silueta de fruta, textura, color, vestuario y accesorios de su imagen de referencia.` : ''; }).filter(Boolean).join(' ');
   const director = take.director ? `Dirección de escena: ${JSON.stringify(take.director).slice(0, 900)}.` : '';
+  const referenceMap = [...new Set(take.dialogues.map((line) => line.characterId))].map((id, index) => { const person = characters.find((item) => item.id === id); return person ? `<Picture ${index + 1}> es ${person.name}, personaje ${person.fruitType || 'frutal'}.` : ''; }).filter(Boolean).join(' ');
   const camera = ['plano medio cinematográfico con movimiento suave', 'plano más cercano a los rostros y gestos', 'plano abierto que muestra la acción y el escenario'][variation % 3];
   const framing = format === '9:16' ? 'composición vertical 9:16, personajes completos dentro del encuadre' : 'composición horizontal 16:9';
   return [
     'Escena de una fruti-novela 3D cinematográfica, animación CGI de alta calidad estilo largometraje familiar, personajes antropomórficos con forma de frutas, modelado tridimensional detallado, materiales PBR, iluminación global suave, texturas realistas y colores tropicales vivos, estética de telenovela latina.',
     `Personajes de referencia: ${take.dialogues.map((line) => names.get(line.characterId)).filter(Boolean).join(', ')}. Mantener sus rasgos, colores, vestuario y diseño de las imágenes de referencia.`,
     continuity ? 'Continuar exactamente desde el fotograma inicial recibido: misma posición, personajes, escala, vestuario, iluminación y escenario; la acción avanza de forma natural sin reiniciar la escena.' : 'Usa cada <Picture N> como referencia visual del personaje correspondiente y conserva el diseño original sin reinterpretarlo.',
+    referenceMap,
     fruitDetails,
     director,
     `Diálogo de referencia para las expresiones y reacciones: ${dialogue}. La voz exacta se añade después en español.`,
@@ -157,7 +159,6 @@ export function createAgnesVideoPipeline({
               const previousClip = clips[clips.length - 1];
               const framePath = join(workDir, `continuity-${take.number}-${variation}.jpg`);
               await runFfmpeg(['-y', '-sseof', '-0.15', '-i', previousClip, '-frames:v', '1', '-q:v', '2', framePath]);
-              const frame = await readFile(framePath);
               continuityFrame = await publishFrame(framePath);
               if (!/^https:\/\//i.test(continuityFrame)) throw new Error('El fotograma de continuidad no se publicó mediante una URL HTTPS válida.');
               publishedFrames.push(continuityFrame);
