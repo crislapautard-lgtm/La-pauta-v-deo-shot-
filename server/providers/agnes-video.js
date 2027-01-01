@@ -26,16 +26,17 @@ export function buildAgnesPrompt(take, characters, format, variation = 0, contin
   const camera = ['plano medio cinematográfico con movimiento suave', 'plano más cercano a los rostros y gestos', 'plano abierto que muestra la acción y el escenario'][variation % 3];
   const framing = format === '9:16' ? 'composición vertical 9:16, personajes completos dentro del encuadre' : 'composición horizontal 16:9';
   return [
-    'Escena de una fruti-novela 3D cinematográfica, animación CGI de alta calidad estilo largometraje familiar, personajes antropomórficos con forma de frutas, modelado tridimensional detallado, materiales PBR, iluminación global suave, texturas realistas y colores tropicales vivos, estética de telenovela latina.',
-    `Personajes de referencia: ${take.dialogues.map((line) => names.get(line.characterId)).filter(Boolean).join(', ')}. Mantener sus rasgos, colores, vestuario y diseño de las imágenes de referencia.`,
-    continuity ? 'Continuar exactamente desde el fotograma inicial recibido: misma posición, personajes, escala, vestuario, iluminación y escenario; la acción avanza de forma natural sin reiniciar la escena.' : 'Usa cada <Picture N> como referencia visual del personaje correspondiente y conserva el diseño original sin reinterpretarlo.',
+    'Escena de una fruti-novela 2D premium, serie animada dibujada a mano con acabado de largometraje, personajes frutales antropomórficos de diseño original, ilustración limpia, contornos expresivos, sombreado cel 2D, color rico y fondos pintados por capas. No es 3D.',
+    `Personajes en escena: ${take.dialogues.map((line) => names.get(line.characterId)).filter(Boolean).join(', ')}. Mantener exactamente identidad, fruta, rostro, vestuario, proporciones y accesorios de las referencias.`,
+    continuity ? 'Continuar exactamente desde el fotograma recibido, conservando posiciones, escala, vestuario, escenario y dirección de luz; la acción avanza sin reiniciar ni rediseñar.' : 'Cada referencia <Picture N> corresponde al personaje indicado; integrar la cabeza de fruta con cuello y cuerpo completo, nunca una cabeza flotante ni una pegatina.',
     referenceMap,
     fruitDetails,
     director,
-    `Diálogo de referencia para las expresiones y reacciones: ${dialogue}. La voz exacta se añade después en español.`,
-    action ? `Acciones y emociones: ${action}.` : 'Actuación 3D natural y expresiva: personajes con volumen y anatomía caricaturesca completa, brazos y piernas articulados, manos que gesticulan, caminar y girar con peso corporal, expresiones faciales, ojos y boca animados, sincronía labial visual, movimiento fluido y física creíble.',
+    `Diálogo para actuación y sincronía de boca: ${dialogue}. La voz exacta se añade después en español.`,
+    action ? `Actuación indicada: ${action}. Gestos claros y diferenciados para quien habla y quien escucha.` : 'Actuación 2D fluida cuadro a cuadro: caminar con pasos visibles, balanceo de torso, hombros y cadera, brazos articulados desde los hombros, codos y muñecas, manos con dedos que gesticulan, cambios de peso, inclinación de cabeza, parpadeo, cejas y boca sincronizada con el diálogo; el personaje que escucha reacciona.',
+    'Composición profesional de frutinovela: escenario completo y reconocible con profundidad por capas, objetos y detalles ambientales, personajes separados entre sí y colocados sobre el suelo, pies apoyados y sombras de contacto dibujadas. Mostrar cuerpos completos cuando el plano sea abierto; en plano medio no cortar cabezas ni manos.',
     camera, framing,
-    'Render 3D de calidad cinematográfica, personajes con anatomía estilizada coherente, rostros simétricos, manos completas, extremidades bien conectadas, materiales PBR, iluminación de estudio y sombras de contacto. Acción legible en una sola toma continua, movimiento corporal natural, sin morphing, sin extremidades extra, sin caras derretidas, sin duplicar personajes, sin cambios de vestuario, sin saltos de identidad. Cámara estable con movimiento suave y profundidad de campo sutil. No convertir en dibujo 2D, no texto, no subtítulos ni marcas de agua.',
+    'Animación 2D de alta calidad, acting expresivo, líneas estables, siluetas limpias, anatomía consistente, movimiento continuo y natural. Evitar aspecto de clipart, formas geométricas básicas, personajes estáticos, cabezas pegadas, collage de stickers, cuerpos rígidos, extremidades desconectadas, duplicados, morphing, texto, subtítulos y marcas de agua. No render 3D, no CGI, no materiales PBR.',
   ].join(' ');
 }
 
