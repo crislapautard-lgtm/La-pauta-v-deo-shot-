@@ -1,37 +1,27 @@
 # Progreso — La Pauta VideoShot
 
-## Dirección fija del proyecto
-La dirección visual solicitada para la generación remota es una fruti-novela en animación 3D CGI cinematográfica. Los proveedores Agnes y CogVideoX-3 reciben prompts 3D; el render final depende del modelo remoto. La interfaz local Canvas 2D permanece separada y no se presenta como un motor de render 3D.
+## Objetivo visual vigente
+La producción remota debe crear fruti-novelas en animación 3D CGI cinematográfica. Los dibujos vectoriales generados por la página son referencias de diseño; no son el vídeo final ni se presentan como modelos 3D.
 
-## Estado de la rama
-- Rama de trabajo: `fix/usar-fotos-y-escenarios-por-toma`
-- Pull request: #25, contra `main`; todavía no está fusionado.
-- La rama contiene el flujo de personajes PNG, nombres editables, voces por personaje y fondos separados por toma.
+## Implementado en la rama feature/frutinovela-3d
+- Generador de referencias PNG de cuerpo completo con ocho siluetas frutales diferenciadas: mango, fresa, naranja, manzana, piña, plátano, pera y coco.
+- Referencias con rostro expresivo, vestuario, brazos, manos, piernas y zapatos; fondo transparente.
+- La fruta elegida en la ficha del personaje se conserva al crear la referencia automática.
+- Prompts de Agnes Video y CogVideoX-3 orientados a animación CGI 3D, identidad del personaje, anatomía coherente, iluminación y prevención de deformaciones.
+- Agnes produce tres clips de 10 segundos por toma, con planos de cámara distintos.
+- Los clips segundo y tercero de cada toma continúan desde el fotograma final del clip anterior mediante keyframes. El servidor publica esos fotogramas temporalmente mediante URLs HTTPS aleatorias y los elimina al finalizar el trabajo.
+- Se incluyen referencias de fondo de la toma cuando el usuario las proporciona.
+- Se actualizan las pruebas del proveedor Agnes para comprobar clips múltiples y el modo keyframe.
 
-## Implementado en el motor 2D
-- Dibujo vectorial del personaje con torso, cabeza, brazos, manos, piernas y pies separados.
-- Movimiento de caminar/correr, balanceo corporal, respiración, inclinación de cabeza y parpadeo.
-- Boca animada durante el diálogo con formas de visema aproximadas.
-- Gestos de hablar, saludar, señalar, teléfono, abrazo y mano al pecho.
-- Expresiones de alegría, tristeza, llanto, enojo y sorpresa.
-- Director local que analiza diálogos, acciones explícitas, continuidad emocional y reacciones del personaje que escucha.
-- Perfil de render reducido para móviles modestos.
-- PNG subido utilizado como referencia cromática para piel, cabello y ropa; el personaje dibujado no conserva fielmente el rostro original.
+## Límites que no se deben ocultar
+- El acabado 3D final lo genera el proveedor remoto; el código no convierte por sí solo un SVG en un modelo 3D riggeado.
+- Los tres clips de 10 segundos se conectan mediante fotogramas clave, pero el proveedor todavía puede introducir pequeñas variaciones de identidad o movimiento.
+- La voz sintética y la sincronización labial no equivalen a captura facial o fonemas perfectamente sincronizados.
+- Los clips de vídeo pueden consumir créditos o saldo del proveedor. El coste y disponibilidad dependen de la cuenta; no se afirma que sea gratuito.
+- La generación real no se considera validada hasta producir un vídeo con claves válidas, revisar visualmente las escenas y reproducir el MP4 final.
 
-## Cambios recientes en esta rama
-- El PNG ya no se dibuja como una fotografía completa que solo se balancea; alimenta los colores del personaje cartoon 2D articulado.
-- Se añadieron fondos obligatorios por toma y validación de archivos de personaje PNG.
-- Se alinearon acciones que produce el director (por ejemplo, walk-away, hug y soft-gesture) con las poses que entiende el rig 2D.
-- Se están retirando módulos y pruebas antiguos que no pertenecen al flujo 2D.
-
-## Límites pendientes, sin ocultarlos
-- El parecido facial con la fotografía es aproximado: el motor actual dibuja una caricatura vectorial a partir de colores, no convierte automáticamente la foto en una caricatura idéntica.
-- La sincronización de boca es aproximada por texto/energía de audio, no alineación fonética perfecta.
-- La voz actual depende de Puter.js y conexión a internet; no es un modelo de voz autónomo incluido en la página.
-- La exportación depende de MediaRecorder y de los formatos que admita el navegador; Android puede producir WebM en lugar de MP4.
-- Hace falta validar visualmente un vídeo completo con fotos reales, voces, subtítulos y varias tomas en un teléfono de gama baja.
-
-## Verificación
-- GitHub Actions ejecuta pruebas unitarias, pruebas del servidor, build de Vite, pruebas visuales 2D y E2E.
-- No se considerará listo hasta que el último commit pase todas las comprobaciones y se inspeccione el vídeo exportado.
-- No se fusionará el PR ni se publicará una versión final sin autorización del usuario.
+## Verificación pendiente
+- Ejecutar `npm run test:server`, `npm test` y `npm run build`.
+- Desplegar la rama en un entorno de prueba con FFmpeg y variables de entorno configuradas.
+- Generar un vídeo de prueba de dos tomas y revisar identidad, escenarios, continuidad, voz y exportación en Android.
+- No fusionar ni reemplazar la rama principal sin autorización del usuario.
