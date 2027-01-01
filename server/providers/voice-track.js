@@ -74,13 +74,25 @@ export async function generateSpanishVoiceTracks(takes, characters, {
   return tracks;
 }
 
-export function buildSrt(cues = []) {
-  return cues.map((cue, index) => {
-    const text = [cue.speaker, cue.text].filter(Boolean).join(': ').split('\r').join(' ').split('\n').join(' ').split('-->').join('→');
-    return String(index + 1) + '\n' + srtTime(cue.startSeconds) + ' --> ' + srtTime(cue.endSeconds) + '\n' + text;
-  }).join('\n\n') + '\n';
+function wrapSubtitleLine(value, maxChars = 34) {
+  const words = String(value || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    if (!line) line = word;
+    else if ((line + ' ' + word).length <= maxChars) line += ' ' + word;
+    else { lines.push(line); line = word; }
+  }
+  if (line) lines.push(line);
+  return lines.join('\n');
 }
 
+export function buildSrt(cues = []) {
+  return cues.map((cue, index) => {
+    const text = [cue.speaker, cue.text].filter(Boolean).join(': ').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').replace(/-->/g, '→');
+    return String(index + 1) + '\n' + srtTime(cue.startSeconds) + ' --> ' + srtTime(cue.endSeconds) + '\n' + wrapSubtitleLine(text);
+  }).join('\n\n') + '\n';
+}
 export function combineVoiceTracks(tracks = [], { segmentDurationSeconds = 0 } = {}) {
   const usable = tracks.filter((track) => track?.dataUrl);
   if (!usable.length) return null;
