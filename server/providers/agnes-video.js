@@ -20,7 +20,9 @@ export function buildAgnesPrompt(take, characters, format, variation = 0, contin
   const action = take.dialogues.map((line) => line.action).filter(Boolean).join(', ');
   const fruitDetails = take.dialogues.map((line) => { const person = characters.find((item) => item.id === line.characterId); return person ? `${person.name} es un personaje ${person.fruitType || 'frutal'} antropomórfico; conservar exactamente su silueta de fruta, textura, color, vestuario y accesorios de su imagen de referencia.` : ''; }).filter(Boolean).join(' ');
   const director = take.director ? `Dirección de escena: ${JSON.stringify(take.director).slice(0, 900)}.` : '';
-  const referenceMap = [...new Set(take.dialogues.map((line) => line.characterId))].map((id, index) => { const person = characters.find((item) => item.id === id); return person ? `<Picture ${index + 1}> es ${person.name}, personaje ${person.fruitType || 'frutal'}.` : ''; }).filter(Boolean).join(' ');
+  const speakerIds = [...new Set(take.dialogues.map((line) => line.characterId))];
+  const referenceMap = speakerIds.map((id, index) => { const person = characters.find((item) => item.id === id); return person ? `<Picture ${index + 1}> es ${person.name}, personaje ${person.fruitType || 'frutal'}.` : ''; }).filter(Boolean).join(' ')
+    + (take.background?.dataUrl ? ` <Picture ${speakerIds.length + 1}> es el escenario de esta toma; úsalo como fondo y conserva su distribución.` : '');
   const camera = ['plano medio cinematográfico con movimiento suave', 'plano más cercano a los rostros y gestos', 'plano abierto que muestra la acción y el escenario'][variation % 3];
   const framing = format === '9:16' ? 'composición vertical 9:16, personajes completos dentro del encuadre' : 'composición horizontal 16:9';
   return [
