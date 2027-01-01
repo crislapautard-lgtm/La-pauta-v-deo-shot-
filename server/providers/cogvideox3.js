@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { pipeline as streamPipeline } from 'node:stream/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { combineVoiceTracks, muxSpanishVoiceTrack } from './voice-track.js';
+import { combineVoiceTracks, generateSpanishVoiceTracks, muxSpanishVoiceTrack } from './voice-track.js';
 import { randomUUID } from 'node:crypto';
 
 const execFileAsync = promisify(execFile);
@@ -125,6 +125,7 @@ export function createCogVideoX3Pipeline({
   outputDir = process.env.VIDEO_OUTPUT_DIR || resolve('video-output'),
   ffmpegPath = process.env.FFMPEG_PATH || 'ffmpeg',
   fetchImpl = fetch,
+  generateVoiceTracks = generateSpanishVoiceTracks,
   runFfmpeg = (args) => execFileAsync(ffmpegPath, args, { timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }),
 } = {}) {
   return {
@@ -137,6 +138,10 @@ export function createCogVideoX3Pipeline({
       try {
         const total = payload.takes.length * CLIPS_PER_TAKE;
         let completed = 0;
+        reportProgress({ phase: 'Preparando voces españolas en el servidor', progress: 1 });
+        const generatedVoiceTracks = payload.takes.every((take) => take.voiceTrack?.dataUrl)
+          ? []
+          : await generateVoiceTracks(payload.takes, payload.characters, { workDir });
         for (const take of payload.takes) {
           for (let variation = 0; variation < CLIPS_PER_TAKE; variation += 1) {
             const label = `Toma ${take.number} · plano ${variation + 1}/3`;
@@ -171,7 +176,7 @@ export function createCogVideoX3Pipeline({
         } catch {
           await runFfmpeg(['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', assembledPath]);
         }
-        const voiceTrack = combineVoiceTracks(payload.takes.map((take) => take.voiceTrack).filter(Boolean), { segmentDurationSeconds: CLIPS_PER_TAKE * CLIP_SECONDS });
+        const voiceTrack = combineVoiceTracks(payload.takes.map((take, index) => take.voiceTrack || generatedVoiceTracks[index]).filter(Boolean), { segmentDurationSeconds: CLIPS_PER_TAKE * CLIP_SECONDS });
         if (voiceTrack) {
           await muxSpanishVoiceTrack({
             voiceTrack,
