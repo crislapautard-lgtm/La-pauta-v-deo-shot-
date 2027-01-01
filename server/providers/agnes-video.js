@@ -21,12 +21,12 @@ export function buildAgnesPrompt(take, characters, format, variation = 0) {
   const camera = ['plano medio cinematográfico con movimiento suave', 'plano más cercano a los rostros y gestos', 'plano abierto que muestra la acción y el escenario'][variation % 3];
   const framing = format === '9:16' ? 'composición vertical 9:16, personajes completos dentro del encuadre' : 'composición horizontal 16:9';
   return [
-    'Escena de una fruti-novela animada 2D, caricatura tropical colorida, personajes-fruta expresivos, estética de telenovela latina.',
+    'Escena de una fruti-novela 3D cinematográfica, animación CGI de alta calidad estilo largometraje familiar, personajes antropomórficos con forma de frutas, modelado tridimensional detallado, materiales PBR, iluminación global suave, texturas realistas y colores tropicales vivos, estética de telenovela latina.',
     `Personajes de referencia: ${take.dialogues.map((line) => names.get(line.characterId)).filter(Boolean).join(', ')}. Mantener sus rasgos, colores, vestuario y diseño de las imágenes de referencia.`,
     `Diálogo de referencia para las expresiones y reacciones: ${dialogue}. La voz exacta se añade después en español.`,
-    action ? `Acciones y emociones: ${action}.` : 'Actuación natural, gestos faciales claros y movimiento corporal fluido.',
+    action ? `Acciones y emociones: ${action}.` : 'Actuación 3D natural y expresiva: personajes con volumen y anatomía caricaturesca completa, brazos y piernas articulados, manos que gesticulan, caminar y girar con peso corporal, expresiones faciales, ojos y boca animados, sincronía labial visual, movimiento fluido y física creíble.',
     camera, framing,
-    'Continuidad de la misma escena, sin cambiar la identidad de los personajes, sin texto escrito ni subtítulos, sin marcas de agua.',
+    'Render 3D de calidad cinematográfica, profundidad de campo sutil, sombras de contacto, cámara con movimiento suave y continuidad estricta de modelos, proporciones, colores, vestuario y accesorios entre tomas. No convertir en dibujo 2D, no texto, no subtítulos ni marcas de agua.',
   ].join(' ');
 }
 
