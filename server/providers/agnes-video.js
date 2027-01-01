@@ -11,22 +11,26 @@ const execFileAsync = promisify(execFile);
 const AGNES_BASE = 'https://apihub.agnes-ai.com';
 const MODEL = 'agnes-video-2.5-flash';
 const CLIP_SECONDS = 10;
-const CLIPS_PER_TAKE = 1;
+const CLIPS_PER_TAKE = 3;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 export function buildAgnesPrompt(take, characters, format, variation = 0) {
   const names = new Map(characters.map((person) => [person.id, person.name]));
   const dialogue = take.dialogues.map((line) => `${names.get(line.characterId)}: «${line.text}»`).join('. ');
   const action = take.dialogues.map((line) => line.action).filter(Boolean).join(', ');
+  const fruitDetails = take.dialogues.map((line) => { const person = characters.find((item) => item.id === line.characterId); return person ? `${person.name} es un personaje ${person.fruitType || 'frutal'} antropomórfico; conservar exactamente su silueta de fruta, textura, color, vestuario y accesorios de su imagen de referencia.` : ''; }).filter(Boolean).join(' ');
+  const director = take.director ? `Dirección de escena: ${JSON.stringify(take.director).slice(0, 900)}.` : '';
   const camera = ['plano medio cinematográfico con movimiento suave', 'plano más cercano a los rostros y gestos', 'plano abierto que muestra la acción y el escenario'][variation % 3];
   const framing = format === '9:16' ? 'composición vertical 9:16, personajes completos dentro del encuadre' : 'composición horizontal 16:9';
   return [
     'Escena de una fruti-novela 3D cinematográfica, animación CGI de alta calidad estilo largometraje familiar, personajes antropomórficos con forma de frutas, modelado tridimensional detallado, materiales PBR, iluminación global suave, texturas realistas y colores tropicales vivos, estética de telenovela latina.',
     `Personajes de referencia: ${take.dialogues.map((line) => names.get(line.characterId)).filter(Boolean).join(', ')}. Mantener sus rasgos, colores, vestuario y diseño de las imágenes de referencia.`,
+    fruitDetails,
+    director,
     `Diálogo de referencia para las expresiones y reacciones: ${dialogue}. La voz exacta se añade después en español.`,
     action ? `Acciones y emociones: ${action}.` : 'Actuación 3D natural y expresiva: personajes con volumen y anatomía caricaturesca completa, brazos y piernas articulados, manos que gesticulan, caminar y girar con peso corporal, expresiones faciales, ojos y boca animados, sincronía labial visual, movimiento fluido y física creíble.',
     camera, framing,
-    'Render 3D de calidad cinematográfica, profundidad de campo sutil, sombras de contacto, cámara con movimiento suave y continuidad estricta de modelos, proporciones, colores, vestuario y accesorios entre tomas. No convertir en dibujo 2D, no texto, no subtítulos ni marcas de agua.',
+    'Render 3D de calidad cinematográfica, personajes con anatomía estilizada coherente, rostros simétricos, manos completas, extremidades bien conectadas, materiales PBR, iluminación de estudio y sombras de contacto. Acción legible en una sola toma continua, movimiento corporal natural, sin morphing, sin extremidades extra, sin caras derretidas, sin duplicar personajes, sin cambios de vestuario, sin saltos de identidad. Cámara estable con movimiento suave y profundidad de campo sutil. No convertir en dibujo 2D, no texto, no subtítulos ni marcas de agua.',
   ].join(' ');
 }
 
@@ -34,8 +38,9 @@ export function buildAgnesRequest(take, characters, format, variation = 0) {
   const speakerIds = [...new Set(take.dialogues.map((line) => line.characterId))];
   const references = speakerIds
     .map((id) => characters.find((person) => person.id === id)?.image?.dataUrl)
-    .filter((value) => typeof value === 'string' && value.startsWith('data:image/'))
-    .slice(0, 5);
+    .filter((value) => typeof value === 'string' && value.startsWith('data:image/'));
+  if (take.background?.dataUrl?.startsWith('data:image/')) references.push(take.background.dataUrl);
+  references.splice(5);
   if (!references.length) throw new Error(`La toma ${take.number} no tiene imágenes de referencia válidas.`);
   return {
     model: MODEL,
@@ -141,7 +146,7 @@ export function createAgnesVideoPipeline({
           : await generateVoiceTracks(payload.takes, payload.characters, { workDir });
         for (const take of payload.takes) {
           for (let variation = 0; variation < CLIPS_PER_TAKE; variation += 1) {
-            const label = `Toma ${take.number} · clip ${variation + 1}/${CLIPS_PER_TAKE}`;
+            const label = `Toma ${take.number} · plano ${variation + 1}/${CLIPS_PER_TAKE}`;
             reportProgress({ phase: `Enviando ${label}`, progress: Math.round((completed / totalClips) * 90) });
             const request = buildAgnesRequest(take, payload.characters, payload.format, variation);
             const taskId = await submitClip(request, apiKey, fetchImpl);
