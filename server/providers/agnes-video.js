@@ -127,6 +127,8 @@ export function createAgnesVideoPipeline({
   ffmpegPath = process.env.FFMPEG_PATH || 'ffmpeg',
   fetchImpl = fetch,
   generateVoiceTracks = generateSpanishVoiceTracks,
+  publishFrame = async () => { throw new Error('No se configuró la publicación HTTPS de fotogramas de continuidad.'); },
+  removeFrame = async () => {},
   runFfmpeg = (args) => execFileAsync(ffmpegPath, args, { timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }),
 } = {}) {
   return {
@@ -138,6 +140,7 @@ export function createAgnesVideoPipeline({
       }
       const workDir = await mkdtemp(join(tmpdir(), 'pauta-videoshot-'));
       const clips = [];
+      const publishedFrames = [];
       try {
         const totalClips = payload.takes.length * CLIPS_PER_TAKE;
         let completed = 0;
@@ -155,7 +158,9 @@ export function createAgnesVideoPipeline({
               const framePath = join(workDir, `continuity-${take.number}-${variation}.jpg`);
               await runFfmpeg(['-y', '-sseof', '-0.15', '-i', previousClip, '-frames:v', '1', '-q:v', '2', framePath]);
               const frame = await readFile(framePath);
-              continuityFrame = `data:image/jpeg;base64,${frame.toString('base64')}`;
+              continuityFrame = await publishFrame(framePath);
+              if (!/^https:\/\//i.test(continuityFrame)) throw new Error('El fotograma de continuidad no se publicó mediante una URL HTTPS válida.');
+              publishedFrames.push(continuityFrame);
             }
             const request = buildAgnesRequest(take, payload.characters, payload.format, variation, continuityFrame);
             const taskId = await submitClip(request, apiKey, fetchImpl);
@@ -203,6 +208,7 @@ export function createAgnesVideoPipeline({
           durationSeconds: payload.takes.length * CLIPS_PER_TAKE * CLIP_SECONDS,
         };
       } finally {
+        await Promise.all(publishedFrames.map((url) => Promise.resolve(removeFrame(url)).catch(() => {})));
         await rm(workDir, { recursive: true, force: true });
       }
     },
