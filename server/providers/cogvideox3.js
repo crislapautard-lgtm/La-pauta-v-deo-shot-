@@ -33,21 +33,18 @@ function characterImage(take, characters) {
 export function buildCogVideoX3Request(take, characters, format, variation = 0) {
   const person = characterImage(take, characters);
   const nameById = new Map(characters.map((item) => [item.id, item.name]));
-  const dialogue = take.dialogues.map((line) => `${nameById.get(line.characterId)} dice en español latino: ${line.text}`).join('. ');
-  const actions = take.dialogues.map((line) => line.action).filter(Boolean).join(', ');
+  const dialogue = take.dialogues.map((line) => `${nameById.get(line.characterId)}: ${line.text}`).join(' | ').slice(0, 115);
+  const actions = take.dialogues.map((line) => line.action).filter(Boolean).join(', ').slice(0, 90);
   const cast = [...new Set(take.dialogues.map((line) => nameById.get(line.characterId)).filter(Boolean))].join(' y ');
   const fruit = person.fruitType || 'fruta';
-  const director = take.director?.scene ? `Escenario: ${String(take.director.scene).replace(/-/g, ' ')}.` : '';
-  const camera = ['plano medio con cámara suave', 'primer plano de las expresiones', 'plano abierto de la escena'][variation % 3];
+  const director = take.director?.scene ? String(take.director.scene).replace(/-/g, ' ') : 'escenario tropical cinematográfico';
+  const camera = ['plano medio con cámara suave', 'primer plano de expresiones', 'plano abierto de escena'][variation % 3];
   const prompt = [
-    `Fruti-novela 3D CGI cinematográfica de alta calidad. Personajes antropomórficos frutales de cuerpo completo. Protagonista ${person.name}: ${fruit}. Reproducir exactamente la silueta, color, textura, rostro y vestuario de la imagen de referencia. Elenco: ${cast}.`,
-    'Modelado 3D pulido, materiales PBR, iluminación global, anatomía caricaturesca coherente, manos completas, ojos expresivos, boca articulada, ropa con textura, sombras de contacto y profundidad cinematográfica.',
-    director,
-    `Diálogo de referencia para las expresiones: ${dialogue}.`,
-    actions ? `Acciones: ${actions}.` : 'Actuación 3D fluida: cuerpo completo articulado, brazos, manos y piernas en movimiento, caminar con peso corporal, gestos faciales, ojos y boca animados, reacciones emocionales claras y movimiento natural.',
-    camera,
-    format === '9:16' ? 'Vídeo vertical 9:16.' : 'Vídeo horizontal 16:9.',
-    'Acción clara y continua, movimiento corporal natural, cámara estable, conservar modelo y proporciones. Evitar deformaciones, extremidades extra, caras derretidas, personajes duplicados, cambios de vestuario o estilo 2D. El diálogo y la voz se añaden después en español; no dibujar palabras ni subtítulos.',
+    'Fruti-novela CGI 3D cinematográfica, estilo película animada familiar, texturas PBR, luz cinematográfica y profundidad.',
+    `<Picture 1> define a ${person.name}, personaje ${fruit}; conservar su silueta, color, rostro y vestuario. Elenco: ${cast}.`,
+    `Escenario: ${director}. Diálogo de referencia: ${dialogue}.`,
+    `Acción: ${actions || 'actuación expresiva, gestos naturales y movimiento corporal fluido'}.`,
+    `${camera}. Cuerpo completo, anatomía y manos correctas, continuidad de diseño, sin deformaciones, extremidades extra ni duplicados. Formato ${format}. Sin texto ni subtítulos.`,
   ].join(' ').slice(0, 512);
   return {
     model: MODEL,
