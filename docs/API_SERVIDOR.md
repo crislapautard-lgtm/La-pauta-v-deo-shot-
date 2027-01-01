@@ -20,8 +20,8 @@ La aplicación genera referencias de personajes frutales de cuerpo completo (sil
 
 - API: `POST https://open.bigmodel.cn/api/paas/v4/videos/generations`.
 - Consulta: `GET /api/paas/v4/async-result/:id`.
-- Usa una imagen del primer personaje hablante como primer fotograma. No ofrece el mismo número de referencias de personajes que Agnes.
-- Clips de 10 segundos, calidad rápida, 720×1280 o 1280×720.
+- Usa una imagen del primer personaje hablante para iniciar cada toma; los clips siguientes continúan desde el último fotograma anterior mediante imagen base64.
+- Solicita el modo `quality` para priorizar calidad sobre velocidad. Clips de 10 segundos, 720×1280 o 1280×720.
 - La API permite activar audio generado, pero ese audio no equivale a las líneas habladas del guion. La pista hablada española se añade por separado. No se presume que CogVideoX-3 sea gratuito: revisa la tarifa y el saldo de tu cuenta antes de usarlo.
 
 ## Reparto entre proveedores
