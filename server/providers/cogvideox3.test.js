@@ -27,11 +27,12 @@ test('prepara CogVideoX-3 con referencia de personaje y 10 segundos verticales',
   assert.equal(request.image_url, input.characters[0].image.dataUrl);
   assert.equal(request.prompt.length <= 512, true);
   assert.match(request.prompt, /<Picture 1>/);
-  assert.match(request.prompt, /CGI 3D cinematográfica/);
+  assert.match(request.prompt, /Frutinovela 2D premium/);
+  assert.doesNotMatch(request.prompt, /CGI 3D/);
   assert.equal(request.quality, 'quality');
   const nextClip = buildCogVideoX3Request(input.takes[0], input.characters, input.format, 1, 'data:image/jpeg;base64,ZmFrZQ==');
   assert.equal(nextClip.image_url, 'data:image/jpeg;base64,ZmFrZQ==');
-  assert.match(nextClip.prompt, /Continuar desde el fotograma de entrada/);
+  assert.match(nextClip.prompt, /Continuar desde el fotograma sin rediseñar/);
 });
 
 test('genera tres planos por toma, consulta async-result y ensambla un MP4', async () => {

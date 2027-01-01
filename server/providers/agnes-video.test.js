@@ -34,8 +34,9 @@ test('crea prompts en español y solo incluye las fotos de quienes hablan', () =
   assert.match(request.prompt, /Carlos: «Te quiero/);
   assert.match(request.prompt, /Rocío: «Tenemos que hablar/);
   assert.doesNotMatch(request.prompt, /Extra/);
-  assert.match(buildAgnesPrompt(input.takes[0], input.characters, input.format), /fruti-novela 3D/);
-  assert.match(request.prompt, /modelado tridimensional/);
+  assert.match(buildAgnesPrompt(input.takes[0], input.characters, input.format), /fruti-novela 2D premium/);
+  assert.match(request.prompt, /sombreado cel 2D/);
+  assert.match(request.prompt, /No render 3D/);
   const continuation = buildAgnesRequest(input.takes[0], input.characters, input.format, 1, 'data:image/jpeg;base64,ZmFrZQ==');
   assert.equal(continuation.mode, 'keyframe');
   assert.equal(continuation.first_frame, 'data:image/jpeg;base64,ZmFrZQ==');
