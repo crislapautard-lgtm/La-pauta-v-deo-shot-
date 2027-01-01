@@ -1,5 +1,5 @@
 import { createWriteStream } from 'node:fs';
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pipeline as streamPipeline } from 'node:stream/promises';
@@ -30,7 +30,7 @@ function characterImage(take, characters) {
   return person;
 }
 
-export function buildCogVideoX3Request(take, characters, format, variation = 0) {
+export function buildCogVideoX3Request(take, characters, format, variation = 0, continuityFrame = '') {
   const person = characterImage(take, characters);
   const nameById = new Map(characters.map((item) => [item.id, item.name]));
   const dialogue = take.dialogues.map((line) => `${nameById.get(line.characterId)}: ${line.text}`).join(' | ').slice(0, 115);
@@ -41,17 +41,17 @@ export function buildCogVideoX3Request(take, characters, format, variation = 0) 
   const camera = ['plano medio con cámara suave', 'primer plano de expresiones', 'plano abierto de escena'][variation % 3];
   const prompt = [
     'Fruti-novela CGI 3D cinematográfica, estilo película animada familiar, texturas PBR, luz cinematográfica y profundidad.',
-    `<Picture 1> define a ${person.name}, personaje ${fruit}; conservar su silueta, color, rostro y vestuario. Elenco: ${cast}.`,
-    `Escenario: ${director}. Diálogo de referencia: ${dialogue}.`,
-    `Acción: ${actions || 'actuación expresiva, gestos naturales y movimiento corporal fluido'}.`,
-    `${camera}. Cuerpo completo, anatomía y manos correctas, continuidad de diseño, sin deformaciones, extremidades extra ni duplicados. Formato ${format}. Sin texto ni subtítulos.`,
+    continuityFrame ? `Continuar desde el fotograma de entrada con el mismo diseño y composición; protagonista ${person.name} (${fruit}), elenco ${cast}.` : `<Picture 1> define a ${person.name}, personaje ${fruit}; conservar su silueta, color, rostro y vestuario. Elenco: ${cast}.`,
+    `Escenario: ${director.slice(0, 42)}. Diálogo: ${dialogue.slice(0, 72)}.`,
+    `Acción: ${(actions || 'actuación expresiva y movimiento corporal fluido').slice(0, 65)}.`,
+    `${camera}. Cuerpo completo, anatomía y manos correctas; movimiento natural, sin deformaciones ni duplicados. ${format}. Sin texto.`,
   ].join(' ').slice(0, 512);
   return {
     model: MODEL,
     prompt,
-    image_url: person.image.dataUrl,
-    quality: 'speed',
+    quality: 'quality',
     with_audio: false,
+    image_url: continuityFrame || person.image.dataUrl,
     size: format === '9:16' ? '720x1280' : '1280x720',
     fps: 30,
     duration: CLIP_SECONDS,
@@ -140,7 +140,15 @@ export function createCogVideoX3Pipeline({
         for (const take of payload.takes) {
           for (let variation = 0; variation < CLIPS_PER_TAKE; variation += 1) {
             const label = `Toma ${take.number} · plano ${variation + 1}/3`;
-            const request = buildCogVideoX3Request(take, payload.characters, payload.format, variation);
+            let continuityFrame = '';
+            if (variation > 0) {
+              const previousClip = clips[clips.length - 1];
+              const framePath = join(workDir, `continuity-${take.number}-${variation}.jpg`);
+              await runFfmpeg(['-y', '-sseof', '-0.15', '-i', previousClip, '-frames:v', '1', '-q:v', '2', framePath]);
+              const frame = await readFile(framePath);
+              continuityFrame = `data:image/jpeg;base64,${frame.toString('base64')}`;
+            }
+            const request = buildCogVideoX3Request(take, payload.characters, payload.format, variation, continuityFrame);
             reportProgress({ phase: `Enviando ${label}`, progress: Math.round(completed / total * 90) });
             const id = await submit(request, apiKey, fetchImpl);
             const url = await poll(id, apiKey, fetchImpl, (state) => {
