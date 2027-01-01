@@ -29,11 +29,17 @@ test('crea prompts en español y solo incluye las fotos de quienes hablan', () =
   assert.equal(request.seconds, '10');
   assert.equal(request.aspect_ratio, '9:16');
   assert.equal(request.images.length, 2);
+  assert.equal(request.mode, 'reference');
+  assert.match(request.prompt, /<Picture 1>/);
   assert.match(request.prompt, /Carlos: «Te quiero/);
   assert.match(request.prompt, /Rocío: «Tenemos que hablar/);
   assert.doesNotMatch(request.prompt, /Extra/);
   assert.match(buildAgnesPrompt(input.takes[0], input.characters, input.format), /fruti-novela 3D/);
   assert.match(request.prompt, /modelado tridimensional/);
+  const continuation = buildAgnesRequest(input.takes[0], input.characters, input.format, 1, 'data:image/jpeg;base64,ZmFrZQ==');
+  assert.equal(continuation.mode, 'keyframe');
+  assert.equal(continuation.first_frame, 'data:image/jpeg;base64,ZmFrZQ==');
+  assert.equal('images' in continuation, false);
 });
 
 test('pipeline genera tres planos por toma, los concatena y devuelve una URL propia', async () => {
@@ -73,7 +79,7 @@ test('pipeline genera tres planos por toma, los concatena y devuelve una URL pro
     const result = await pipeline.process(input, { jobId: 'job-123', reportProgress() {} });
     assert.equal(submitted, 6);
     assert.equal(downloaded, 6);
-    assert.equal(ffmpegCalls, 1);
+    assert.equal(ffmpegCalls, 5);
     assert.equal(result.url, 'https://videos.example/api/jobs/job-123/video');
     assert.equal(result.mimeType, 'video/mp4');
     assert.equal(result.durationSeconds, 60);
