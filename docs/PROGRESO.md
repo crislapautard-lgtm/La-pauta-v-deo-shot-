@@ -1,7 +1,7 @@
 # Progreso — La Pauta VideoShot
 
 ## Dirección fija del proyecto
-La aplicación es exclusivamente una fruti-novela de caricaturas animadas 2D. El motor activo y futuro es Canvas 2D y debe seguir siendo ligero para Android de gama baja.
+La dirección visual solicitada para la generación remota es una fruti-novela en animación 3D CGI cinematográfica. Los proveedores Agnes y CogVideoX-3 reciben prompts 3D; el render final depende del modelo remoto. La interfaz local Canvas 2D permanece separada y no se presenta como un motor de render 3D.
 
 ## Estado de la rama
 - Rama de trabajo: `fix/usar-fotos-y-escenarios-por-toma`
