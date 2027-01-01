@@ -94,6 +94,27 @@ test('transmite el MP4 terminado y permite descargar fragmentos Range', async ()
 });
 
 
+test('sirve fotogramas temporales de continuidad sin exponer archivos arbitrarios', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'pauta-reference-frame-'));
+  const filePath = join(directory, 'frame.jpg');
+  const frameId = '123e4567-e89b-12d3-a456-426614174000';
+  await writeFile(filePath, Buffer.from('jpeg-frame'));
+  const publicFrames = new Map([[frameId, filePath]]);
+  try {
+    await withServer({ publicFrames }, async (base) => {
+      const response = await fetch(base + '/api/reference-frames/' + frameId + '.jpg');
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('content-type'), 'image/jpeg');
+      assert.equal(await response.text(), 'jpeg-frame');
+      publicFrames.delete(frameId);
+      const expired = await fetch(base + '/api/reference-frames/' + frameId + '.jpg');
+      assert.equal(expired.status, 404);
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test('bloquea trabajos sin token de acceso y cuando el servidor no tiene token configurado', async () => {
   await withServer({ pipeline: { name: 'protected', async process() { throw new Error('no debe ejecutarse'); } } }, async (base) => {
     const denied = await fetch(base + '/api/jobs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(validPayload()) });
