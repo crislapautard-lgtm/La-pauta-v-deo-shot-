@@ -2,7 +2,7 @@
 
 GitHub Pages solo sirve la interfaz. La generación remota necesita un servidor Node.js con FFmpeg, almacenamiento persistente y claves de proveedores guardadas como secretos del servidor.
 
-## Dos proveedores disponibles
+## Estilo visual 3D de fruti-novela\n\nLos proveedores reciben instrucciones para generar una fruti-novela en animación 3D CGI cinematográfica: personajes-fruta antropomórficos de cuerpo completo, modelos con volumen, materiales y texturas detalladas, iluminación, sombras, gestos faciales y movimiento corporal. Las imágenes de referencia siguen siendo necesarias para conservar la identidad visual. El prompt guía al modelo, pero la fidelidad del resultado depende de las capacidades y límites del proveedor; no garantiza rigging perfecto ni continuidad idéntica entre clips.\n\n## Dos proveedores disponibles
 
 ### Agnes Video 2.5 Flash
 
