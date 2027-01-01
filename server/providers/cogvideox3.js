@@ -35,7 +35,7 @@ export function buildCogVideoX3Request(take, characters, format, variation = 0, 
   const nameById = new Map(characters.map((item) => [item.id, item.name]));
   const dialogue = take.dialogues.map((line) => `${nameById.get(line.characterId)}: ${line.text}`).join(' | ').slice(0, 115);
   const actions = take.dialogues.map((line) => line.action).filter(Boolean).join(', ').slice(0, 90);
-  const cast = [...new Set(take.dialogues.map((line) => nameById.get(line.characterId)).filter(Boolean))].join(' y ');
+  const cast = [...new Set(take.dialogues.map((line) => { const actor = characters.find((item) => item.id === line.characterId); return actor ? `${actor.name} (${actor.fruitType || 'fruta'})` : ''; }).filter(Boolean))].join(' y ');
   const fruit = person.fruitType || 'fruta';
   const director = take.director?.scene ? String(take.director.scene).replace(/-/g, ' ') : 'escenario tropical cinematográfico';
   const camera = ['plano medio con cámara suave', 'primer plano de expresiones', 'plano abierto de escena'][variation % 3];
