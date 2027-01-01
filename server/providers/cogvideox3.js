@@ -37,13 +37,13 @@ export function buildCogVideoX3Request(take, characters, format, variation = 0) 
   const actions = take.dialogues.map((line) => line.action).filter(Boolean).join(', ');
   const camera = ['plano medio con cámara suave', 'primer plano de las expresiones', 'plano abierto de la escena'][variation % 3];
   const prompt = [
-    'Animación 2D de fruti-novela tropical, caricatura de telenovela latina, conservar el personaje de la imagen de referencia.',
+    'Fruti-novela tropical en animación 3D CGI cinematográfica, estilo largometraje familiar, personajes antropomórficos con forma de frutas, modelos tridimensionales completos y detallados, materiales PBR, iluminación global, texturas cuidadas, colores tropicales, estética de telenovela latina. Conservar estrictamente el diseño e identidad del personaje de la imagen de referencia.',
     `Personaje principal: ${person.name}.`,
     `Diálogo de referencia para las expresiones: ${dialogue}.`,
-    actions ? `Acciones: ${actions}.` : 'Gestos expresivos y movimiento corporal natural.',
+    actions ? `Acciones: ${actions}.` : 'Actuación 3D fluida: cuerpo completo articulado, brazos, manos y piernas en movimiento, caminar con peso corporal, gestos faciales, ojos y boca animados, reacciones emocionales claras y movimiento natural.',
     camera,
     format === '9:16' ? 'Vídeo vertical 9:16.' : 'Vídeo horizontal 16:9.',
-    'El diálogo y la voz se añaden después en español; no dibujar palabras ni subtítulos. Mantener la identidad visual.',
+    'Render tridimensional con volumen, sombras y profundidad de campo. Mantener el mismo modelo, proporciones, colores, vestuario y accesorios. El diálogo y la voz se añaden después en español; no dibujar palabras ni subtítulos.',
   ].join(' ').slice(0, 512);
   return {
     model: MODEL,
