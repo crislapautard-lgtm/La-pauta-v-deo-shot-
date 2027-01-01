@@ -2,15 +2,19 @@
 
 GitHub Pages solo sirve la interfaz. La generación remota necesita un servidor Node.js con FFmpeg, almacenamiento persistente y claves de proveedores guardadas como secretos del servidor.
 
-## Estilo visual 3D de fruti-novela\n\nLos proveedores reciben instrucciones para generar una fruti-novela en animación 3D CGI cinematográfica: personajes-fruta antropomórficos de cuerpo completo, modelos con volumen, materiales y texturas detalladas, iluminación, sombras, gestos faciales y movimiento corporal. Las imágenes de referencia siguen siendo necesarias para conservar la identidad visual. El prompt guía al modelo, pero la fidelidad del resultado depende de las capacidades y límites del proveedor; no garantiza rigging perfecto ni continuidad idéntica entre clips.\n\n## Dos proveedores disponibles
+## Estilo visual 3D de fruti-novela
+
+La aplicación genera referencias de personajes frutales de cuerpo completo (silueta de fruta, rostro, ropa, manos y zapatos) y las envía al proveedor remoto. El proveedor produce el movimiento y los fotogramas CGI 3D; el dibujo vectorial local solo sirve como guía visual, no se presenta como un render 3D.
 
 ### Agnes Video 2.5 Flash
 
 - API: `POST https://apihub.agnes-ai.com/v1/videos`.
-- Modelo: `agnes-video-2.5-flash`.
-- Recibe hasta cinco imágenes de referencia por toma, usando el modo `reference`.
-- Clips de 10 segundos, 720P.
-- El catálogo de integración publicado indica una promoción de $0/segundo por tiempo limitado; puede cambiar y debe confirmarse en la cuenta antes de generar.
+- Modelo configurado: `agnes-video-2.5-flash`.
+- Primera parte de cada toma: modo `reference`, con imágenes de los personajes y, si existe, el fondo de la toma.
+- Continuidad: los clips siguientes extraen el último fotograma del clip anterior con FFmpeg y lo publican temporalmente en una ruta HTTPS del servidor; el siguiente clip lo usa como `first_frame` en modo `keyframe`.
+- Cada toma se produce en tres clips de 10 segundos (30 segundos por toma), en 720P.
+- El coste, la disponibilidad del modelo y el soporte exacto de modos dependen de la cuenta y del catálogo vigente. Verifica saldo y precio en Agnes antes de generar; no se promete que sea gratuito.
+
 
 ### Zhipu CogVideoX-3
 
@@ -31,13 +35,11 @@ Configura `VIDEO_PROVIDER`:
 | `agnes` | Usa solo Agnes. |
 | `zhipu` | Usa solo CogVideoX-3. |
 
-Cada toma se genera con tres clips de 10 segundos y se une a 30 segundos. Los tres clips de una misma toma se mantienen en el mismo proveedor. En modo equilibrado, tomas distintas pueden tener una apariencia algo diferente porque los modelos no son idénticos; no se mezclan proveedores dentro de una misma toma.
+Cada toma se genera con tres clips de 10 segundos y se une a 30 segundos. Los clips 2 y 3 continúan desde el último fotograma del clip anterior mediante keyframes. Los tres clips de una misma toma se mantienen en el mismo proveedor. En modo equilibrado, tomas distintas pueden tener una apariencia algo diferente porque los modelos no son idénticos; no se mezclan proveedores dentro de una misma toma.
 
 ## Voz y subtítulos
 
-La interfaz genera cada diálogo en español con el servicio de voz Puter.js que ya usa la aplicación. Envía una pista WAV por toma al servidor. El servidor une las pistas en el orden del guion, reemplaza el audio generado por el modelo con las voces habladas, rellena el resto de la duración con silencio y agrega subtítulos SRT como pista seleccionable dentro del MP4.
-
-Los subtítulos actuales son por frase/personaje, no karaoke palabra por palabra. La voz depende de la disponibilidad y condiciones del servicio Puter.js y requiere internet en el navegador.
+El servidor genera voces en español por toma con el motor eSpeak NG cuando no recibe una pista de voz preparada. El audio hablado se incorpora al MP4 después de generar los clips. La calidad y el acento dependen de las voces instaladas en el servidor. La sincronización labial generada por el modelo es aproximada y no está garantizada como fonética exacta.
 
 ## Configuración segura del servidor
 
@@ -105,7 +107,7 @@ npm run build
 
 Las pruebas simulan las respuestas de los proveedores y FFmpeg; **no prueban una generación real**. Para probar de verdad se necesitan claves válidas, cuentas autorizadas, saldo/cuota suficiente y un servidor público HTTPS con FFmpeg. El sistema no crea cuentas, no rota claves para evitar límites y no automatiza páginas manuales ni CAPTCHA.
 
-La estabilidad de identidad de personajes depende de las funciones de referencia de cada modelo. Agnes recibe hasta cinco referencias; CogVideoX-3 usa una sola imagen inicial. La consistencia entre tomas generadas por distintos proveedores no está garantizada.
+La estabilidad de identidad depende del proveedor. Agnes recibe referencias de personajes y fondos al inicio de cada toma; los siguientes clips usan fotogramas clave publicados temporalmente por el servidor. CogVideoX-3 usa una sola imagen inicial. La consistencia entre tomas generadas por distintos proveedores no está garantizada.
 
 ## Pendiente antes de publicar
 
